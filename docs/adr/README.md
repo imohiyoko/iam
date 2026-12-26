@@ -134,6 +134,7 @@
 | [0123](0123-jwt-access-tokens.md) | JWT のアクセストークン（RFC 9068）は既定オフのフィーチャーにし、トークンの行を残して iam の側の検証と失効は今までどおりにする | 承認 |
 | [0124](0124-form-post-response-mode.md) | `response_mode=form_post` は既定オフのフィーチャーにし、応答を 1 回限りで預けて自動 POST の画面で返す | 承認 |
 | [0128](0128-session-binding.md) | ログインの後のセッションの端末・接続元の変化を見て、乗っ取りの兆候を記録し、リスク・失効・通知につなぐ | 承認 |
+| [0130](0130-scoped-and-self-releasable-locks.md) | 高リスクのユーザー・Org のロックは停止を広げて作り、適用範囲（連携先・操作の名前空間）・本人による解除・印だけのロックを足す | 承認 |
 | [0127](0127-standard-claims.md) | profile・phone・address の標準クレームは、カスタム属性に対応付けて出す | 承認 |
 | [0126](0126-offline-access.md) | offline_access は既定オフのフィーチャーにし、連携先ごとに許した認可だけをログアウトから切り離す | 承認 |
 | [0125](0125-rsa-xml-signatures.md) | SAML の IdP と WS-Federation の RSA-SHA256 の署名は、フィーチャー rs256 で SP・RP ごとに選べるようにする | 承認 |
