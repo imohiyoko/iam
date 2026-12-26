@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	entmemory "github.com/imohiyoko/iam/adapters/entitlements/memory"
@@ -243,6 +244,19 @@ func TestEntitlementCheckAPI(t *testing.T) {
 	}
 	if code, out := check(owner, aliceID, "Bad Feature"); code != 400 || out["error"] != "invalid_feature" {
 		t.Fatalf("bad feature: %d %v", code, out)
+	}
+	// カタログの単位の authz:check しか持たない連携先にも、形の誤りは 400。
+	for _, bad := range []string{"app.", "app", ""} {
+		if code, out := check(appChecker, aliceID, bad); code != 400 || out["error"] != "invalid_feature" {
+			t.Fatalf("bad feature %q by app checker: %d %v", bad, code, out)
+		}
+	}
+	long := strings.Repeat("u", 65)
+	if code, out := check(appChecker, long, "app.use"); code != 400 || out["error"] != "invalid_request" {
+		t.Fatalf("long user_id: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "POST", "", "/v1/admin/entitlements:check", map[string]any{"org_id": team, "user_id": aliceID, "feature": "app."}); code != 401 {
+		t.Fatalf("unauthenticated bad input: %d %v", code, out)
 	}
 	if code, out := check(owner, aliceID, "app.use"); code != 200 || out["reason"] != entitlements.ReasonPaymentRequired {
 		t.Fatalf("realm checker: %d %v", code, out)
