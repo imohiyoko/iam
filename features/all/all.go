@@ -2,6 +2,7 @@
 package all
 
 import (
+	_ "github.com/imohiyoko/iam/features/accesshistory"
 	_ "github.com/imohiyoko/iam/features/accountlockout"
 	_ "github.com/imohiyoko/iam/features/accountmerge"
 	_ "github.com/imohiyoko/iam/features/acr"

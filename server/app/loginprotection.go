@@ -48,7 +48,7 @@ func (o deviceObserver) Observe(ctx context.Context, tx port.Tx, in session.Devi
 	// #nosec G124 -- Secure・HttpOnly は付ける。SameSite=None は上の理由（認証には使わず、値だけでは何もできない）。
 	setCookie(ctx, &http.Cookie{Name: a.cookie(deviceCookie), Value: res.Token, Path: "/", Secure: true, HttpOnly: true,
 		SameSite: http.SameSiteNoneMode, MaxAge: int(a.cfg.Security.Devices.CookieTTL.D() / time.Second)})
-	return session.DeviceResult{New: res.New, Risk: res.Risk}, nil
+	return session.DeviceResult{New: res.New, Risk: res.Risk, DeviceID: res.DeviceID}, nil
 }
 
 func (s publicServer) ListMyDevices(ctx context.Context, _ publicapi.ListMyDevicesRequestObject) (publicapi.ListMyDevicesResponseObject, error) {

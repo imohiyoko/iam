@@ -951,6 +951,47 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/me/access-history:
+    get:
+      operationId: listMyAccessHistory
+      summary: 本人のアクセス履歴（フィーチャー access_history。ADR 0132）
+      description: |
+        いつ・どのサービスに・どこから（地域・回線）・何で（ブラウザ）使われたかを新しい順に `limit` 件ずつ返す。続きは
+        `next_cursor` を `after` に渡す。履歴は監査ログから少し遅れて（既定で数秒）作られる。種類は `login`（ログイン）・
+        `service`（サービスの利用。接続元は同じログインの系列のもの）・`anomaly`（普段と違う使われ方。session_binding の兆候）。
+        `proxy` は本人以外（運営者のなりすまし）の操作で、運営者の ID と接続元は返さない。接続元の IP は監査ログと同じく
+        IPv4 /24・IPv6 /48 に切り詰めたものだけを返す。地域・回線は GeoIP があるときだけ付く。
+        `sid`（ログインの系列）を `/v1/me/sessions` の失効に、`device_id` を `/v1/me/devices` に結び付けられる。
+        動いていなければ 404。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: after, in: query, schema: { type: string } }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: until, in: query, schema: { type: string, format: date-time } }
+        - { name: kind, in: query, schema: { type: string, enum: [login, service, anomaly] } }
+        - { name: client_id, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: proxy, in: query, description: 真なら本人以外の操作だけ, schema: { type: boolean } }
+        - { name: unusual, in: query, description: 真なら普段と違うものだけ, schema: { type: boolean } }
+      responses:
+        "200":
+          description: 新しい順
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entries]
+                properties:
+                  entries:
+                    type: array
+                    items: { $ref: "#/components/schemas/AccessHistoryEntry" }
+                  next_cursor: { type: string, description: 続きがあるときだけ }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /v1/me/methods:
     get:
       operationId: listMyMethods
@@ -3537,6 +3578,32 @@ components:
         country: { type: string, description: 最後のログインの国（ISO 3166-1 alpha-2。フィーチャー login_risk と GeoIP があるときだけ） }
         confirmed: { type: boolean, description: 強い認証（AAL2 以上）のログインに使われたか }
         current: { type: boolean, description: 今のリクエストの端末か }
+    AccessHistoryEntry:
+      type: object
+      required: [id, kind, occurred_at, proxy, unusual]
+      properties:
+        id: { type: string }
+        kind: { type: string, enum: [login, service, anomaly] }
+        occurred_at: { type: string, format: date-time }
+        sid: { type: string, description: ログインの系列の ID（port の SID。セッションの ID を入れ替えても変わらない）。本人以外の操作には無い }
+        session_id: { type: string, description: その時の公開のセッション ID（ses_…） }
+        device_id: { type: string, description: 端末の ID（/v1/me/devices の id。フィーチャー device_recognition が動いているときだけ） }
+        client_id: { type: string, description: 使ったサービス（連携先）の公開 ID（kind が service のとき） }
+        client_name: { type: string, description: 使ったサービスの名前 }
+        proxy: { type: boolean, description: 本人以外（運営者のなりすまし）の操作か }
+        unusual: { type: boolean, description: 普段と違う使われ方か }
+        network: { type: string, description: 接続元の IP を切り詰めたもの（IPv4 /24・IPv6 /48） }
+        browser: { type: string, description: ブラウザと OS の大分類（"Chrome on Windows" など） }
+        country: { type: string, description: 接続元の国（ISO 3166-1 alpha-2） }
+        region: { type: string, description: 接続元の地域（ISO 3166-2。例 JP-13） }
+        asn: { type: integer, format: int64, description: 接続元の回線の ASN }
+        asn_org: { type: string, description: 接続元の回線の事業者 }
+        location_inherited: { type: boolean, description: 接続元を同じ系列のログインから写したか（サービスの利用） }
+        auth_methods:
+          type: array
+          items: { type: string }
+          description: 使った認証手段（amr。ログインのとき）
+        signal: { type: string, description: 兆候の種類（kind が anomaly のとき。ADR 0128） }
     Session:
       type: object
       required: [id, authenticated_at, last_seen_at, expires_at, auth_methods, current]

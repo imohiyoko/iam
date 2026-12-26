@@ -936,6 +936,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 | IP アドレス | 30日 | IPv4 /24、IPv6 /48 に切り詰め |
 | User-Agent | 30日 | ブラウザと OS の大分類のみ |
 | 失効・期限切れセッション | 7日 | 削除 |
+| アクセス履歴（ADR 0132） | 90日 | 削除 |
 | 配送済みの outbox・予約イベント | 7日 | 削除 |
 | 無効化した認証情報 | 監査ログと同じ | 削除（passkey の拒否リストは残す。未実装） |
 
@@ -1243,6 +1244,11 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   CIDR〔/24・/64〕・ASN・国と、そこで使うブラウザの種類の回数。本人のデータ鍵で暗号化）を系列が新しいネットワークから使われるたびに
   育て、育った後は一覧に無いものを `unfamiliar_network`（CIDR も ASN も無い）・`unfamiliar_browser` にする。運営者は
   `GET /v1/admin/users/{id}/networks`（`users:read` と `audit:read_client_data`）
+- `access_history`（ADR 0132）：本人に見せるアクセス履歴。監査ログを seq の順に後から読み、ログイン（`session.created`）・
+  サービスの利用（`oidc.authorized`。接続元と端末は同じ系列のログインから写す）・運営者のなりすまし（`oidc.impersonated`。`proxy`）・
+  兆候（`session.anomaly_detected`。`unusual`）を、切り詰めた接続元・ブラウザの大分類・地域と回線（GeoIP の `Region`・`ASNOrg`）・
+  系列（`sid`）・端末の ID 付きで `authn_access_history` に作る（本人のデータ鍵で暗号化。元の seq で一意）。ログインの経路は待たず、
+  読めなければ次の回に読み直す。本人は `GET /v1/me/access-history`。保持は `security.access_history.retention`（既定 90 日）
 
 ### 11.18 本人の Personal Access Token
 

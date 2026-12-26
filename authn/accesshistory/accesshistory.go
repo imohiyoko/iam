@@ -1,0 +1,491 @@
+// Package accesshistory は本人に見せるアクセス履歴を、監査ログから作る（フィーチャー access_history。ADR 0132）。
+//
+// 履歴の 1 件は「いつ・どのサービスに・どこから（地域・回線）・何で（ブラウザ）」で、次の監査ログのイベントから作る。
+//
+//   - session.created（制限の無いユーザーのセッション。バックチャネルを除く）：ログイン
+//   - oidc.authorized（認可コードの交換）：サービスの利用。場所と端末は同じ系列のログインの行から写す（交換は連携先の
+//     サーバーから来るため、要求の接続元は本人のものではない）
+//   - oidc.impersonated（運営者のなりすまし）：本人以外の操作。運営者の接続元は本人に見せない
+//   - session.anomaly_detected（session_binding の兆候）：普段と違う使われ方
+//
+// 監査ログを seq の順に後から読む（Projector）ので、ログインや各サービスの経路は何も待たない。読めない・書けないときは
+// 次の回に同じ位置から読み直す。履歴は本人に見せるための写しで、正は監査ログにある。
+package accesshistory
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/netip"
+	"slices"
+	"time"
+
+	"github.com/imohiyoko/iam/shared/audit"
+	"github.com/imohiyoko/iam/shared/clock"
+	"github.com/imohiyoko/iam/shared/errs"
+	"github.com/imohiyoko/iam/shared/feature"
+	"github.com/imohiyoko/iam/shared/id"
+	"github.com/imohiyoko/iam/shared/pii"
+	"github.com/imohiyoko/iam/shared/port"
+)
+
+// Feature は本人に見せるアクセス履歴（既定オフ）。地域・回線は GeoIP があるときだけ、端末の ID は device_recognition が
+// 動いているときだけ付く。
+var Feature = feature.Feature{Name: feature.AccessHistory, DataVersion: 1}
+
+// 履歴の種類。
+const (
+	// KindLogin はログイン（制限の無いセッションの発行）。
+	KindLogin = "login"
+	// KindService はサービス（連携先）の利用（認可コードの交換）。
+	KindService = "service"
+	// KindAnomaly は普段と違う使われ方（session_binding の兆候）。
+	KindAnomaly = "anomaly"
+)
+
+// Kinds は履歴の種類の一覧。
+var Kinds = []string{KindLogin, KindService, KindAnomaly}
+
+// 元にする監査ログのイベント。
+const (
+	eventSessionCreated = "session.created"
+	eventAuthorized     = "oidc.authorized"
+	eventImpersonated   = "oidc.impersonated"
+	eventAnomaly        = "session.anomaly_detected"
+)
+
+// Data は履歴の 1 件の詳細（ユーザーのデータ鍵で暗号化して置く）。
+type Data struct {
+	// SessionID はその時の公開のセッション ID。
+	SessionID string `json:"session_id,omitempty"`
+	// DeviceID は端末の公開 ID（/v1/me/devices の id）。
+	DeviceID string `json:"device_id,omitempty"`
+	// Network は接続元の IP を切り詰めたもの（IPv4 /24・IPv6 /48。監査ログと同じ）。
+	Network string `json:"network,omitempty"`
+	// Browser は User-Agent のブラウザと OS の大分類（"Chrome on Windows" など）。
+	Browser string `json:"browser,omitempty"`
+	// Country・Region・ASN・ASNOrg は接続元の場所と回線（GeoIP）。
+	Country string `json:"country,omitempty"`
+	Region  string `json:"region,omitempty"`
+	ASN     uint32 `json:"asn,omitempty"`
+	ASNOrg  string `json:"asn_org,omitempty"`
+	// Inherited は接続元をその系列のログインの行から写したか（サービスの利用）。
+	Inherited bool `json:"inherited,omitempty"`
+	// Methods は使った認証手段（amr。ログイン）。
+	Methods []string `json:"methods,omitempty"`
+	// Signal は兆候の種類（普段と違う使われ方）。
+	Signal string `json:"signal,omitempty"`
+	// ActorID は本人以外の操作の行為者（運営者の公開 ID）。本人の API には出さない。
+	ActorID string `json:"actor_id,omitempty"`
+}
+
+// Entry は復号した履歴の 1 件。
+type Entry struct {
+	ID         string
+	Seq        int64
+	Kind       string
+	SID        string
+	ClientID   string
+	Proxy      bool
+	Unusual    bool
+	OccurredAt time.Time
+	Data
+}
+
+// Config は設定。
+type Config struct {
+	// Retention は履歴を残す期間。
+	Retention time.Duration
+	// Interval は監査ログの続きを読みに行く間隔。
+	Interval time.Duration
+	// Batch は 1 回に読むイベントの数。
+	Batch int
+}
+
+// 既定の値。
+const (
+	DefaultRetention = 90 * 24 * time.Hour
+	DefaultInterval  = 5 * time.Second
+	DefaultBatch     = 500
+	// purgeEvery は保持期間の掃除の間隔。
+	purgeEvery = time.Hour
+	purgeBatch = 1000
+	// defaultPage は照会の件数を省いたときの数。
+	defaultPage = 50
+)
+
+func aad(userID string) string { return "authn.access_history." + userID }
+
+// Service は履歴を作り（Projector）、本人に読ませる。
+type Service struct {
+	Storage port.Storage
+	// GeoIP は接続元の地域と回線を引く。nil なら付けない。
+	GeoIP   port.GeoIP
+	Crypter *pii.Crypter
+	Clock   clock.Clock
+	Log     *slog.Logger
+	Config  Config
+
+	// next は次に読む監査ログの seq（0 ならまだ決めていない）。lastPurge は最後に掃除した時刻。Run の goroutine だけが触る。
+	next      int64
+	lastPurge time.Time
+}
+
+func (s *Service) logger() *slog.Logger {
+	if s.Log == nil {
+		return slog.Default()
+	}
+	return s.Log
+}
+
+func (s *Service) retention() time.Duration {
+	if s.Config.Retention <= 0 {
+		return DefaultRetention
+	}
+	return s.Config.Retention
+}
+
+func (s *Service) batch() int {
+	if s.Config.Batch <= 0 {
+		return DefaultBatch
+	}
+	return s.Config.Batch
+}
+
+// Run は ctx が終わるまで、間隔ごとに監査ログの続きを読んで履歴を作り、保持期間を過ぎたものを消す。
+// 失敗はログに残して次の回に読み直す（ログインや各サービスを止めない）。
+func (s *Service) Run(ctx context.Context) {
+	every := s.Config.Interval
+	if every <= 0 {
+		every = DefaultInterval
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		if _, err := s.Flush(ctx); err != nil && ctx.Err() == nil {
+			s.logger().WarnContext(ctx, "access history projection failed", "error", err)
+		}
+		if err := s.purgeDue(ctx); err != nil && ctx.Err() == nil {
+			s.logger().WarnContext(ctx, "access history purge failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// Flush は監査ログの今の末尾まで読み、作った履歴の件数を返す。
+func (s *Service) Flush(ctx context.Context) (int, error) {
+	if err := s.start(ctx); err != nil {
+		return 0, err
+	}
+	total := 0
+	for {
+		n, more, err := s.step(ctx)
+		total += n
+		if err != nil || !more {
+			return total, err
+		}
+		if ctx.Err() != nil {
+			return total, ctx.Err()
+		}
+	}
+}
+
+// start は読み始めの位置を決める。履歴の最後の seq の次から読む。履歴が空なら監査ログの先頭（切り詰めた後はその続き）から
+// 読み、保持期間より前のイベントは飛ばす。複数のインスタンスが同じイベントを読んでも、同じ seq の行は 1 つしかできない。
+func (s *Service) start(ctx context.Context) error {
+	if s.next > 0 {
+		return nil
+	}
+	return s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		last, err := tx.AccessHistory().MaxSeq(ctx)
+		if err != nil {
+			return err
+		}
+		if last > 0 {
+			s.next = last + 1
+			return nil
+		}
+		s.next = 1
+		cp, err := tx.Audit().Checkpoint(ctx)
+		if cp != nil {
+			s.next = cp.Seq + 1
+		}
+		return err
+	})
+}
+
+// step は 1 回分（batch）読んで履歴を作る。読んだ数が batch に届けば more を返す。
+func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
+	var rs []audit.Record
+	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		var err error
+		rs, err = tx.Audit().Scan(ctx, s.next, s.batch())
+		return err
+	}); err != nil {
+		return 0, false, err
+	}
+	if len(rs) == 0 {
+		return 0, false, nil
+	}
+	cutoff := s.Clock.Now().Add(-s.retention())
+	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		n = 0
+		for _, r := range rs {
+			ok, err := s.project(ctx, tx, r, cutoff)
+			if err != nil {
+				return fmt.Errorf("audit seq %d: %w", r.Seq, err)
+			}
+			if ok {
+				n++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	s.next = rs[len(rs)-1].Seq + 1
+	return n, len(rs) >= s.batch(), nil
+}
+
+// candidate は監査ログのイベントから読み取った、履歴の 1 件の元。
+type candidate struct {
+	userPublicID string
+	kind         string
+	sid          string
+	clientID     string
+	proxy        bool
+	unusual      bool
+	locate       bool // 要求の接続元から場所を引くか
+	inherit      bool // 同じ系列のログインの行から接続元と端末を写すか
+	data         Data
+}
+
+// classify は監査ログのイベントが履歴になるかを判定し、なるなら元を返す。
+func classify(e audit.Event) (candidate, bool) {
+	if e.Result != audit.ResultSuccess {
+		return candidate{}, false
+	}
+	str := func(k string) string { v, _ := e.Details[k].(string); return v }
+	userActor := e.Actor.Type == "user" && e.Actor.ID != ""
+	switch e.Type {
+	case eventSessionCreated:
+		if !userActor || str("restriction") != "" || e.Details["backchannel"] == true {
+			return candidate{}, false
+		}
+		sid := str("sid")
+		if sid == "" {
+			sid = e.SessionID
+		}
+		c := candidate{userPublicID: e.Actor.ID, kind: KindLogin, sid: sid, locate: true,
+			data: Data{SessionID: e.SessionID, DeviceID: str("device_id"), Network: e.IP, Browser: e.UserAgent}}
+		if amr, ok := e.Details["amr"].([]any); ok {
+			for _, m := range amr {
+				if v, ok := m.(string); ok {
+					c.data.Methods = append(c.data.Methods, v)
+				}
+			}
+		}
+		return c, true
+	case eventAuthorized:
+		if !userActor || str("client_id") == "" {
+			return candidate{}, false
+		}
+		return candidate{userPublicID: e.Actor.ID, kind: KindService, sid: e.SessionID, clientID: str("client_id"), inherit: e.SessionID != ""}, true
+	case eventImpersonated:
+		if str("user_id") == "" || str("client_id") == "" {
+			return candidate{}, false
+		}
+		return candidate{userPublicID: str("user_id"), kind: KindService, clientID: str("client_id"), proxy: true,
+			data: Data{ActorID: e.Actor.ID}}, true
+	case eventAnomaly:
+		user := str("user_id")
+		if user == "" && userActor {
+			user = e.Actor.ID
+		}
+		if user == "" {
+			return candidate{}, false
+		}
+		return candidate{userPublicID: user, kind: KindAnomaly, sid: str("sid"), unusual: true, locate: true,
+			data: Data{SessionID: e.SessionID, Network: e.IP, Browser: e.UserAgent, Signal: str("signal")}}, true
+	}
+	return candidate{}, false
+}
+
+// project は監査ログの 1 件から履歴を作る。作れば真。本人がもういない（削除済み）・鍵が無いものは作らずに飛ばす。
+func (s *Service) project(ctx context.Context, tx port.Tx, r audit.Record, cutoff time.Time) (bool, error) {
+	var e audit.Event
+	if err := json.Unmarshal(r.Payload, &e); err != nil {
+		// 読めないイベントで後ろを止めない（チェーンの検証は監査ログの側で行う）。
+		s.logger().WarnContext(ctx, "access history: unreadable audit event", "seq", r.Seq, "error", err)
+		return false, nil
+	}
+	if e.Time.Before(cutoff) {
+		return false, nil
+	}
+	c, ok := classify(e)
+	if !ok {
+		return false, nil
+	}
+	u, err := tx.Users().GetByPublicID(ctx, e.RealmID, c.userPublicID)
+	if errors.Is(err, errs.NotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if c.inherit {
+		if err := s.inherit(ctx, tx, e.RealmID, u.ID, &c); err != nil {
+			return false, err
+		}
+	}
+	if c.locate {
+		s.locate(ctx, &c.data)
+	}
+	b, err := json.Marshal(c.data)
+	if err != nil {
+		return false, err
+	}
+	ct, err := s.Crypter.Encrypt(ctx, tx.DataKeys(), u.ID, b, aad(u.ID))
+	if errors.Is(err, pii.ErrShredded) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: id.NewExternal(id.AccessEntry), RealmID: e.RealmID, UserID: u.ID,
+		Seq: r.Seq, Kind: c.kind, SID: c.sid, ClientID: c.clientID, Proxy: c.proxy, Unusual: c.unusual, Data: ct, OccurredAt: e.Time})
+}
+
+// inherit は同じ系列のログインの行から、接続元（地域・回線・ブラウザ）と端末を写す。行が無ければ（フィーチャーを有効にする前の
+// ログインなど）何もしない。
+func (s *Service) inherit(ctx context.Context, tx port.Tx, realmID, userID string, c *candidate) error {
+	row, err := tx.AccessHistory().LastBySID(ctx, realmID, userID, c.sid, KindLogin)
+	if errors.Is(err, errs.NotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	d, err := s.open(ctx, tx, row)
+	if errors.Is(err, pii.ErrShredded) || errors.Is(err, pii.ErrDecrypt) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	c.data.SessionID, c.data.DeviceID, c.data.Network, c.data.Browser = d.SessionID, d.DeviceID, d.Network, d.Browser
+	c.data.Country, c.data.Region, c.data.ASN, c.data.ASNOrg, c.data.Inherited = d.Country, d.Region, d.ASN, d.ASNOrg, true
+	return nil
+}
+
+// locate は切り詰めた接続元から地域と回線を引く。引けなければ（GeoIP が無い・障害）付けずに続ける。
+func (s *Service) locate(ctx context.Context, d *Data) {
+	if s.GeoIP == nil || d.Network == "" {
+		return
+	}
+	p, err := netip.ParsePrefix(d.Network)
+	if err != nil {
+		return
+	}
+	loc, ok, err := s.GeoIP.Lookup(ctx, p.Addr().String())
+	if err != nil {
+		s.logger().WarnContext(ctx, "access history: geoip lookup failed", "error", err)
+		return
+	}
+	if ok {
+		d.Country, d.Region, d.ASN, d.ASNOrg = loc.Country, loc.Region, loc.ASN, loc.ASNOrg
+	}
+}
+
+func (s *Service) open(ctx context.Context, tx port.Tx, row port.AccessHistoryEntry) (Data, error) {
+	pt, err := s.Crypter.Decrypt(ctx, tx.DataKeys(), row.UserID, row.Data, aad(row.UserID))
+	if err != nil {
+		return Data{}, err
+	}
+	var d Data
+	if err := json.Unmarshal(pt, &d); err != nil {
+		return Data{}, err
+	}
+	return d, nil
+}
+
+// purgeDue は前の掃除から purgeEvery 経っていれば、保持期間を過ぎた履歴を消す。
+func (s *Service) purgeDue(ctx context.Context) error {
+	now := s.Clock.Now()
+	if !s.lastPurge.IsZero() && now.Sub(s.lastPurge) < purgeEvery {
+		return nil
+	}
+	_, err := s.Purge(ctx)
+	if err == nil {
+		s.lastPurge = now
+	}
+	return err
+}
+
+// Purge は保持期間を過ぎた履歴を消し、消した件数を返す。
+func (s *Service) Purge(ctx context.Context) (int, error) {
+	before := s.Clock.Now().Add(-s.retention())
+	total := 0
+	for {
+		var n int
+		err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+			var err error
+			n, err = tx.AccessHistory().PurgeBefore(ctx, before, purgeBatch)
+			return err
+		})
+		total += n
+		if err != nil || n < purgeBatch {
+			return total, err
+		}
+	}
+}
+
+// Query は本人の履歴の照会。
+type Query struct {
+	BeforeSeq   int64
+	Since       time.Time
+	Until       time.Time
+	Kind        string
+	ClientID    string
+	ProxyOnly   bool
+	UnusualOnly bool
+	Limit       int
+}
+
+// List は本人の履歴を新しい順に返す。復号できない行（鍵が無いなど）は飛ばす。続きがあれば next に次の BeforeSeq を返す。
+func (s *Service) List(ctx context.Context, tx port.Tx, realmID, userID string, q Query) (out []Entry, next int64, err error) {
+	limit := q.Limit
+	if limit <= 0 {
+		limit = defaultPage
+	}
+	rows, err := tx.AccessHistory().List(ctx, port.AccessHistoryQuery{RealmID: realmID, UserID: userID, BeforeSeq: q.BeforeSeq,
+		Since: q.Since, Until: q.Until, Kind: q.Kind, ClientID: q.ClientID, ProxyOnly: q.ProxyOnly, UnusualOnly: q.UnusualOnly, Limit: limit + 1})
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = rows[limit-1].Seq
+	}
+	out = make([]Entry, 0, len(rows))
+	for _, r := range rows {
+		d, err := s.open(ctx, tx, r)
+		if err != nil {
+			s.logger().WarnContext(ctx, "access history: unreadable entry", "id", r.ID, "error", err)
+			continue
+		}
+		out = append(out, Entry{ID: r.ID, Seq: r.Seq, Kind: r.Kind, SID: r.SID, ClientID: r.ClientID, Proxy: r.Proxy, Unusual: r.Unusual,
+			OccurredAt: r.OccurredAt, Data: d})
+	}
+	return out, next, nil
+}
+
+// ValidKind は履歴の種類として知っているか。
+func ValidKind(k string) bool { return slices.Contains(Kinds, k) }

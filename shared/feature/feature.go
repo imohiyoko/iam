@@ -94,6 +94,8 @@ const (
 	StandardClaims = "standard_claims"
 	// SessionBinding はログインの後のセッションの端末・接続元の変化を見て、乗っ取りの兆候を見つける（ADR 0128）。
 	SessionBinding = "session_binding"
+	// AccessHistory は本人に見せるアクセス履歴（ログイン・サービスの利用・兆候を地域・回線・ブラウザ付きで）を監査ログから作る（ADR 0132）。
+	AccessHistory = "access_history"
 )
 
 // Feature はバイナリに含まれるフィーチャーの宣言。

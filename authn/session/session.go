@@ -143,6 +143,8 @@ type DeviceResult struct {
 	New bool
 	// Risk はログインのリスクの点数（フィーチャー login_risk。動いていなければ nil）。
 	Risk map[string]int
+	// DeviceID は端末の公開 ID（/v1/me/devices の id）。分からなければ空。監査ログ session.created に残す（アクセス履歴。ADR 0132）。
+	DeviceID string
 }
 
 // LineageHook はログインの系列（sid）が終わったことを受け取る（authn/provider）。失効と同じトランザクションで呼ぶ。
@@ -465,7 +467,11 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 	if err := tx.Sessions().Create(ctx, s); err != nil {
 		return Issued{}, err
 	}
-	details := map[string]any{"amr": in.AuthMethods}
+	// sid は系列の ID（再ログインで系列を引き継げば s.ID と違う）。device_id は端末の公開 ID（ADR 0132）。
+	details := map[string]any{"amr": in.AuthMethods, "sid": s.SID}
+	if device.DeviceID != "" {
+		details["device_id"] = device.DeviceID
+	}
 	if in.Backchannel {
 		details["backchannel"] = true
 	}

@@ -102,6 +102,7 @@ const (
 	Credential     Prefix = "crd" // 汎用の認証情報（authn_credentials。ADR 0090）
 	KnownDevice    Prefix = "dev" // 本人がログインした端末（authn_known_devices。ADR 0105）
 	PAT            Prefix = "pat" // 本人の Personal Access Token（authn_personal_access_tokens。ADR 0109）
+	AccessEntry    Prefix = "ach" // 本人に見せるアクセス履歴の 1 件（authn_access_history。ADR 0132）
 	RecoveryCode   Prefix = "rcv"
 	Notification   Prefix = "ntf"
 	Event          Prefix = "evt"

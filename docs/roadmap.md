@@ -524,6 +524,9 @@ Group のネスト、Org 階層（M7）。
   使われる、短い時間にネットワークを渡り歩くことを見つけ、`session.anomaly_detected` に残し、リスクの引き上げ（step-up）・
   系列の失効・本人への通知 `suspicious_session` を兆候ごとに選べる。ユーザーが普段使う接続元（CIDR・ASN・国）とブラウザの種類の
   一覧を育て、一覧に無いものを `unfamiliar_network`・`unfamiliar_browser` にする。運営者は一覧を API で見る
+- [x] フィーチャー `access_history`（ADR 0132）：本人に見せるアクセス履歴（ログイン・サービスの利用・運営者のなりすまし・兆候）を
+  監査ログから非同期に作り、地域・回線・ブラウザ・系列・端末付きで `GET /v1/me/access-history` に出す。GeoIP の CSV に地域と事業者の列
+- サービスからページ・機能の単位の利用を取り込む API、本人の履歴の画面、運営者の照会の API、週ごとのまとめの通知（ADR 0132 の後続）
 - ホスト型のログイン画面の CAPTCHA のウィジェット、MaxMind の mmdb の GeoIP のアダプタ、ロックの本人への通知
 - 普段の接続元の一覧をログインのリスク（`login_risk`）の材料にする。本人が自分の一覧を見る API
 - `session.anomaly_detected` を SSF の CAEP（`session-revoked`・`credential-change` など）に対応付けて連携先に送る

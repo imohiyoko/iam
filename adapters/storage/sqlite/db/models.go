@@ -8,6 +8,20 @@ import (
 	"database/sql"
 )
 
+type AuthnAccessHistory struct {
+	ID         string
+	RealmID    string
+	UserID     string
+	Seq        int64
+	Kind       string
+	Sid        string
+	ClientID   string
+	Proxy      int64
+	Unusual    int64
+	Data       []byte
+	OccurredAt string
+}
+
 type AuthnAttributeDef struct {
 	RealmID      string
 	Key          string
