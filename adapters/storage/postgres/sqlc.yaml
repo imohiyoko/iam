@@ -8,3 +8,12 @@ sql:
         package: db
         out: db
         sql_package: database/sql
+  # entitlements（ADR 0131）。IAM の表とは別のスキーマとパッケージ。
+  - engine: postgresql
+    schema: entstore/migrations
+    queries: entstore/queries
+    gen:
+      go:
+        package: db
+        out: entstore/db
+        sql_package: database/sql

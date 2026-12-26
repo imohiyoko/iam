@@ -37,8 +37,31 @@ func main() {
 	}
 }
 
+// unit は写すものの組：SQLite の側のディレクトリ（src からの相対）、クエリと Repository の実装（glue）、
+// import のパスの置き換え。entstore は entitlements の Storage（ADR 0131）。
+type unit struct {
+	dir     string
+	glue    []string
+	pkgFrom string
+	pkgTo   string
+}
+
+var units = []unit{
+	{dir: ".", glue: glue, pkgFrom: "package sqlite", pkgTo: "package postgres"},
+	{dir: "entstore", glue: []string{"repo.go"}, pkgFrom: "package entstore", pkgTo: "package entstore"},
+}
+
 func run() error {
-	qs, err := filepath.Glob(filepath.Join(src, "queries", "*.sql"))
+	for _, u := range units {
+		if err := port(u); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func port(u unit) error {
+	qs, err := filepath.Glob(filepath.Join(src, u.dir, "queries", "*.sql"))
 	if err != nil {
 		return err
 	}
@@ -48,20 +71,20 @@ func run() error {
 			return err
 		}
 		out := header("--") + convertQueries(string(b))
-		if err := os.WriteFile(filepath.Join(dst, "queries", filepath.Base(f)), []byte(out), 0o600); err != nil { // #nosec G703 -- リポジトリ内のファイル名
+		if err := os.WriteFile(filepath.Join(dst, u.dir, "queries", filepath.Base(f)), []byte(out), 0o600); err != nil { // #nosec G703 -- リポジトリ内のファイル名
 			return err
 		}
 	}
-	for _, f := range glue {
-		b, err := os.ReadFile(filepath.Join(src, f)) // #nosec G304 -- リポジトリ内のファイル
+	for _, f := range u.glue {
+		b, err := os.ReadFile(filepath.Join(src, u.dir, f)) // #nosec G304 -- リポジトリ内のファイル
 		if err != nil {
 			return err
 		}
 		s := string(b)
-		s = strings.Replace(s, "package sqlite", "package postgres", 1)
-		s = strings.ReplaceAll(s, `"github.com/imohiyoko/iam/adapters/storage/sqlite/db"`, `"github.com/imohiyoko/iam/adapters/storage/postgres/db"`)
+		s = strings.Replace(s, u.pkgFrom, u.pkgTo, 1)
+		s = strings.ReplaceAll(s, `"github.com/imohiyoko/iam/adapters/storage/sqlite/`, `"github.com/imohiyoko/iam/adapters/storage/postgres/`)
 		s = strings.ReplaceAll(s, `"sqlite: `, `"postgres: `)
-		if err := os.WriteFile(filepath.Join(dst, f), []byte(header("//")+s), 0o600); err != nil { // #nosec G703 -- 決まったファイル名
+		if err := os.WriteFile(filepath.Join(dst, u.dir, f), []byte(header("//")+s), 0o600); err != nil { // #nosec G703 -- 決まったファイル名
 			return err
 		}
 	}
