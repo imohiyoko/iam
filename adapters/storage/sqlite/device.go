@@ -85,3 +85,54 @@ func (r networkProfiles) Purge(ctx context.Context, limit int) (int, error) {
 	n, err := r.q.PurgeNetworkProfiles(ctx, int64(limit))
 	return int(n), mapErr(err)
 }
+
+// deviceBlocks は本人が締め出した端末（authn_device_blocks。ADR 0133）。
+type deviceBlocks struct{ q *db.Queries }
+
+func toDeviceBlock(r db.AuthnDeviceBlock) (port.DeviceBlock, error) {
+	var p times
+	b := port.DeviceBlock{ID: r.ID, PublicID: r.PublicID, RealmID: r.RealmID, UserID: r.UserID, Lookup: r.Lookup, DeviceID: r.DeviceID,
+		ReportedSID: r.ReportedSid, TargetStartedAt: p.at(r.TargetStartedAt), CreatedAt: p.at(r.CreatedAt), ExpiresAt: p.at(r.ExpiresAt)}
+	return b, p.err
+}
+
+func (r deviceBlocks) Create(ctx context.Context, b port.DeviceBlock) error {
+	return mapErr(r.q.CreateDeviceBlock(ctx, db.CreateDeviceBlockParams{ID: b.ID, PublicID: b.PublicID, RealmID: b.RealmID, UserID: b.UserID,
+		Lookup: nonNil(b.Lookup), DeviceID: b.DeviceID, ReportedSid: b.ReportedSID, TargetStartedAt: formatTime(b.TargetStartedAt),
+		CreatedAt: formatTime(b.CreatedAt), ExpiresAt: formatTime(b.ExpiresAt)}))
+}
+
+func (r deviceBlocks) ListByUser(ctx context.Context, realmID, userID string) ([]port.DeviceBlock, error) {
+	rs, err := r.q.ListDeviceBlocksByUser(ctx, db.ListDeviceBlocksByUserParams{RealmID: realmID, UserID: userID})
+	return rows(rs, err, toDeviceBlock)
+}
+
+func (r deviceBlocks) Find(ctx context.Context, realmID, userID string, lookup []byte) (port.DeviceBlock, error) {
+	row, err := r.q.FindDeviceBlock(ctx, db.FindDeviceBlockParams{RealmID: realmID, UserID: userID, Lookup: nonNil(lookup)})
+	return one(row, err, toDeviceBlock)
+}
+
+func (r deviceBlocks) GetByPublicID(ctx context.Context, realmID, publicID string) (port.DeviceBlock, error) {
+	row, err := r.q.GetDeviceBlockByPublicID(ctx, db.GetDeviceBlockByPublicIDParams{RealmID: realmID, PublicID: publicID})
+	return one(row, err, toDeviceBlock)
+}
+
+func (r deviceBlocks) Delete(ctx context.Context, realmID, id string) error {
+	n, err := r.q.DeleteDeviceBlock(ctx, db.DeleteDeviceBlockParams{RealmID: realmID, ID: id})
+	return affected(n, err, "device block")
+}
+
+func (r deviceBlocks) DeleteByUser(ctx context.Context, realmID, userID string) (int, error) {
+	n, err := r.q.DeleteDeviceBlocksByUser(ctx, db.DeleteDeviceBlocksByUserParams{RealmID: realmID, UserID: userID})
+	return int(n), mapErr(err)
+}
+
+func (r deviceBlocks) Count(ctx context.Context) (int, error) {
+	n, err := r.q.CountDeviceBlocks(ctx)
+	return int(n), mapErr(err)
+}
+
+func (r deviceBlocks) Purge(ctx context.Context, limit int) (int, error) {
+	n, err := r.q.PurgeDeviceBlocks(ctx, int64(limit))
+	return int(n), mapErr(err)
+}

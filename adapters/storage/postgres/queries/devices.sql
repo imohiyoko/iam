@@ -37,3 +37,28 @@ SELECT count(*) FROM authn_network_profiles;
 
 -- name: PurgeNetworkProfiles :execrows
 DELETE FROM authn_network_profiles WHERE (realm_id, user_id) IN (SELECT p.realm_id, p.user_id FROM authn_network_profiles p ORDER BY p.realm_id, p.user_id LIMIT sqlc.arg(lim)::bigint);
+
+-- name: CreateDeviceBlock :exec
+INSERT INTO authn_device_blocks (id, public_id, realm_id, user_id, lookup, device_id, reported_sid, target_started_at, created_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+
+-- name: ListDeviceBlocksByUser :many
+SELECT * FROM authn_device_blocks WHERE realm_id = $1 AND user_id = $2 ORDER BY created_at, id;
+
+-- name: FindDeviceBlock :one
+SELECT * FROM authn_device_blocks WHERE realm_id = $1 AND user_id = $2 AND lookup = $3;
+
+-- name: GetDeviceBlockByPublicID :one
+SELECT * FROM authn_device_blocks WHERE realm_id = $1 AND public_id = $2;
+
+-- name: DeleteDeviceBlock :execrows
+DELETE FROM authn_device_blocks WHERE realm_id = $1 AND id = $2;
+
+-- name: DeleteDeviceBlocksByUser :execrows
+DELETE FROM authn_device_blocks WHERE realm_id = $1 AND user_id = $2;
+
+-- name: CountDeviceBlocks :one
+SELECT count(*) FROM authn_device_blocks;
+
+-- name: PurgeDeviceBlocks :execrows
+DELETE FROM authn_device_blocks WHERE id IN (SELECT b.id FROM authn_device_blocks b ORDER BY b.id LIMIT sqlc.arg(lim)::bigint);

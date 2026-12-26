@@ -1957,6 +1957,18 @@ type DeclaredContext struct {
 	Risk     *map[string]int `json:"risk,omitempty"`
 }
 
+// DeviceBlock defines model for DeviceBlock.
+type DeviceBlock struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// DeviceId 締め出した端末の ID（`/v1/me/devices` の id。端末の記録は後で消えていることがある）
+	DeviceId  *string   `json:"device_id,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id 締め出しの ID（dbk_…）
+	Id string `json:"id"`
+}
+
 // EffectiveRoleBinding defines model for EffectiveRoleBinding.
 type EffectiveRoleBinding struct {
 	// Condition 付与の条件（ADR 0084）。無ければ条件なし
@@ -4583,6 +4595,12 @@ type ServerInterface interface {
 	// RevokeAllUserCredentials 侵害時の初動として、ユーザーの全認証情報と全セッションを無効化する（4.6）
 	// (POST /v1/admin/users/{id}/credentials:revoke-all)
 	RevokeAllUserCredentials(w http.ResponseWriter, r *http.Request, id string)
+	// ListUserDeviceBlocks ユーザーが締め出した端末の一覧（期限の切れていないもの。フィーチャー takeover_response。ADR 0133）
+	// (GET /v1/admin/users/{id}/device-blocks)
+	ListUserDeviceBlocks(w http.ResponseWriter, r *http.Request, id string)
+	// RemoveUserDeviceBlock ユーザーの端末の締め出しを解く（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/admin/users/{id}/device-blocks/{block_id}:remove)
+	RemoveUserDeviceBlock(w http.ResponseWriter, r *http.Request, id string, blockId string)
 	// AddUserEmail 運営者がユーザーにメールを足す（確認の経路 `admin`。ADR 0097）
 	// (POST /v1/admin/users/{id}/emails)
 	AddUserEmail(w http.ResponseWriter, r *http.Request, id string)
@@ -8569,6 +8587,67 @@ func (siw *ServerInterfaceWrapper) RevokeAllUserCredentials(w http.ResponseWrite
 	handler.ServeHTTP(w, r)
 }
 
+// ListUserDeviceBlocks operation middleware
+func (siw *ServerInterfaceWrapper) ListUserDeviceBlocks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUserDeviceBlocks(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveUserDeviceBlock operation middleware
+func (siw *ServerInterfaceWrapper) RemoveUserDeviceBlock(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "block_id" -------------
+	var blockId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "block_id", r.PathValue("block_id"), &blockId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "block_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveUserDeviceBlock(w, r, id, blockId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AddUserEmail operation middleware
 func (siw *ServerInterfaceWrapper) AddUserEmail(w http.ResponseWriter, r *http.Request) {
 
@@ -9786,6 +9865,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}:recovery_link", wrapper.IssueRecoveryLink)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/users/{id}/lockout", wrapper.GetUserLockout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/users/{id}/networks", wrapper.GetUserNetworks)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/users/{id}/device-blocks", wrapper.ListUserDeviceBlocks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}/device-blocks/{block_id}:remove", wrapper.RemoveUserDeviceBlock)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}:unlock", wrapper.UnlockUser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/users/{id}/credentials", wrapper.ListUserCredentials)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}/credentials/{credential_id}:revoke", wrapper.RevokeUserCredential)
@@ -21087,6 +21168,131 @@ func (response RevokeAllUserCredentials404JSONResponse) VisitRevokeAllUserCreden
 	return err
 }
 
+type ListUserDeviceBlocksRequestObject struct {
+	Id string `json:"id"`
+}
+
+type ListUserDeviceBlocksResponseObject interface {
+	VisitListUserDeviceBlocksResponse(w http.ResponseWriter) error
+}
+
+type ListUserDeviceBlocks200JSONResponse struct {
+	Blocks []DeviceBlock `json:"blocks"`
+}
+
+func (response ListUserDeviceBlocks200JSONResponse) VisitListUserDeviceBlocksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserDeviceBlocks401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListUserDeviceBlocks401JSONResponse) VisitListUserDeviceBlocksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserDeviceBlocks403JSONResponse Error
+
+func (response ListUserDeviceBlocks403JSONResponse) VisitListUserDeviceBlocksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUserDeviceBlocks404JSONResponse Error
+
+func (response ListUserDeviceBlocks404JSONResponse) VisitListUserDeviceBlocksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveUserDeviceBlockRequestObject struct {
+	Id      string `json:"id"`
+	BlockId string `json:"block_id"`
+}
+
+type RemoveUserDeviceBlockResponseObject interface {
+	VisitRemoveUserDeviceBlockResponse(w http.ResponseWriter) error
+}
+
+type RemoveUserDeviceBlock204Response struct {
+}
+
+func (response RemoveUserDeviceBlock204Response) VisitRemoveUserDeviceBlockResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveUserDeviceBlock401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemoveUserDeviceBlock401JSONResponse) VisitRemoveUserDeviceBlockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveUserDeviceBlock403JSONResponse Error
+
+func (response RemoveUserDeviceBlock403JSONResponse) VisitRemoveUserDeviceBlockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveUserDeviceBlock404JSONResponse Error
+
+func (response RemoveUserDeviceBlock404JSONResponse) VisitRemoveUserDeviceBlockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AddUserEmailRequestObject struct {
 	Id   string `json:"id"`
 	Body *AddUserEmailJSONRequestBody
@@ -24665,6 +24871,12 @@ type StrictServerInterface interface {
 	// RevokeAllUserCredentials 侵害時の初動として、ユーザーの全認証情報と全セッションを無効化する（4.6）
 	// (POST /v1/admin/users/{id}/credentials:revoke-all)
 	RevokeAllUserCredentials(ctx context.Context, request RevokeAllUserCredentialsRequestObject) (RevokeAllUserCredentialsResponseObject, error)
+	// ListUserDeviceBlocks ユーザーが締め出した端末の一覧（期限の切れていないもの。フィーチャー takeover_response。ADR 0133）
+	// (GET /v1/admin/users/{id}/device-blocks)
+	ListUserDeviceBlocks(ctx context.Context, request ListUserDeviceBlocksRequestObject) (ListUserDeviceBlocksResponseObject, error)
+	// RemoveUserDeviceBlock ユーザーの端末の締め出しを解く（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/admin/users/{id}/device-blocks/{block_id}:remove)
+	RemoveUserDeviceBlock(ctx context.Context, request RemoveUserDeviceBlockRequestObject) (RemoveUserDeviceBlockResponseObject, error)
 	// AddUserEmail 運営者がユーザーにメールを足す（確認の経路 `admin`。ADR 0097）
 	// (POST /v1/admin/users/{id}/emails)
 	AddUserEmail(ctx context.Context, request AddUserEmailRequestObject) (AddUserEmailResponseObject, error)
@@ -29069,6 +29281,59 @@ func (sh *strictHandler) RevokeAllUserCredentials(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeAllUserCredentialsResponseObject); ok {
 		if err := validResponse.VisitRevokeAllUserCredentialsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUserDeviceBlocks operation middleware
+func (sh *strictHandler) ListUserDeviceBlocks(w http.ResponseWriter, r *http.Request, id string) {
+	var request ListUserDeviceBlocksRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListUserDeviceBlocks(ctx, request.(ListUserDeviceBlocksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUserDeviceBlocks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUserDeviceBlocksResponseObject); ok {
+		if err := validResponse.VisitListUserDeviceBlocksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveUserDeviceBlock operation middleware
+func (sh *strictHandler) RemoveUserDeviceBlock(w http.ResponseWriter, r *http.Request, id string, blockId string) {
+	var request RemoveUserDeviceBlockRequestObject
+
+	request.Id = id
+	request.BlockId = blockId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveUserDeviceBlock(ctx, request.(RemoveUserDeviceBlockRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveUserDeviceBlock")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveUserDeviceBlockResponseObject); ok {
+		if err := validResponse.VisitRemoveUserDeviceBlockResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

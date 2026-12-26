@@ -38,6 +38,12 @@ type deviceObserver struct{ a *App }
 
 func (o deviceObserver) Observe(ctx context.Context, tx port.Tx, in session.DeviceLogin) (session.DeviceResult, error) {
 	a := o.a
+	// 本人が締め出した端末なら、このアカウントには入れない（本人確認の後なので理由を返す。ADR 0133）。
+	if a.takeover != nil {
+		if err := a.takeover.Check(ctx, tx, in.RealmID, in.UserID, cookie(ctx, a.cookie(deviceCookie))); err != nil {
+			return session.DeviceResult{}, err
+		}
+	}
 	res, err := a.devices.Observe(ctx, tx, device.Input{RealmID: in.RealmID, UserID: in.UserID, UserPublicID: in.UserPublicID,
 		Token: cookie(ctx, a.cookie(deviceCookie)), AAL: acr.AAL(in.AuthMethods), IP: in.IP, UserAgent: in.UserAgent, RequestID: in.RequestID})
 	if err != nil {
@@ -244,7 +250,8 @@ const codeBotCheckRequired = "bot_check_required"
 // botEntry はボットの確認を求めるログインの入口か（パスは realm の接頭辞を外したもの）。
 func botEntry(path string) bool {
 	switch path {
-	case "/v1/login/email:start", "/v1/login/password", "/v1/recovery/email:start", "/v1/recovery/code:redeem", "/v1/lock-release:request":
+	case "/v1/login/email:start", "/v1/login/password", "/v1/recovery/email:start", "/v1/recovery/code:redeem", "/v1/lock-release:request",
+		"/v1/device-blocks:request-release":
 		return true
 	}
 	return strings.HasPrefix(path, "/v1/login/methods/") && strings.HasSuffix(path, ":complete")
@@ -279,7 +286,7 @@ func (a *App) withBotCheck(bw *bufferedWriter, h http.Handler) http.Handler {
 
 // loginProtection はログインの守り（ADR 0105）を組み立てる。assemble から呼ぶ（a.accounts・a.notify・a.sessions の後）。
 func (a *App) loginProtection(cfg config.Config, d Deps, plan feature.Plan) {
-	a.lockout, a.devices, a.bot, a.sessions.Devices = nil, nil, nil, nil
+	a.lockout, a.devices, a.bot, a.sessions.Devices, a.takeover = nil, nil, nil, nil, nil
 	if plan.IsActive(feature.AccountLockout) {
 		l := cfg.Security.Lockout
 		a.lockout = &lockout.Guard{Cache: d.Ephemeral, Clock: d.Clock, Config: lockout.Config{Threshold: l.Threshold, Window: l.Window.D(),
@@ -298,6 +305,9 @@ func (a *App) loginProtection(cfg config.Config, d Deps, plan feature.Plan) {
 			a.devices.GeoIP = d.GeoIP
 		}
 		a.sessions.Devices = deviceObserver{a}
+		if plan.IsActive(feature.TakeoverResponse) {
+			a.takeover = a.takeoverService(cfg, d)
+		}
 	}
 	if plan.IsActive(feature.BotProtection) {
 		b := cfg.Security.BotProtection

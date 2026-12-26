@@ -190,6 +190,15 @@ func (s *Service) list(ctx context.Context, tx port.Tx, realmID, userID string) 
 	return out, nil
 }
 
+// Lookup は端末の Cookie の値のブラインドインデックス（authn_known_devices の lookup と同じ値。締め出しの照合。ADR 0133）。
+// 形の違う値は nil を返す（どの端末にも当たらない）。
+func (s *Service) Lookup(ctx context.Context, token string) ([]byte, error) {
+	if !ValidToken(token) {
+		return nil, nil
+	}
+	return s.lookup(ctx, token)
+}
+
 func (s *Service) lookup(ctx context.Context, token string) ([]byte, error) {
 	ix, err := s.Crypter.Index(ctx, lookupPurpose, token)
 	if err != nil {
