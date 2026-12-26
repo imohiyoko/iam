@@ -370,8 +370,8 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 
 const createSuspension = `-- name: CreateSuspension :exec
 INSERT INTO authn_suspensions (id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at,
-    created_by, created_at, lifted_at, lifted_by, scope)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    created_by, created_at, lifted_at, lifted_by, scope, self_release)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateSuspensionParams struct {
@@ -390,6 +390,7 @@ type CreateSuspensionParams struct {
 	LiftedAt    sql.NullString
 	LiftedBy    string
 	Scope       string
+	SelfRelease string
 }
 
 func (q *Queries) CreateSuspension(ctx context.Context, arg CreateSuspensionParams) error {
@@ -409,6 +410,7 @@ func (q *Queries) CreateSuspension(ctx context.Context, arg CreateSuspensionPara
 		arg.LiftedAt,
 		arg.LiftedBy,
 		arg.Scope,
+		arg.SelfRelease,
 	)
 	return err
 }
@@ -1057,7 +1059,7 @@ func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (AuthnSe
 }
 
 const getSuspension = `-- name: GetSuspension :one
-SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope FROM authn_suspensions WHERE realm_id = ? AND id = ?
+SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release FROM authn_suspensions WHERE realm_id = ? AND id = ?
 `
 
 type GetSuspensionParams struct {
@@ -1085,12 +1087,13 @@ func (q *Queries) GetSuspension(ctx context.Context, arg GetSuspensionParams) (A
 		&i.LiftedBy,
 		&i.LiftReason,
 		&i.Scope,
+		&i.SelfRelease,
 	)
 	return i, err
 }
 
 const getSuspensionByPublicID = `-- name: GetSuspensionByPublicID :one
-SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope FROM authn_suspensions WHERE realm_id = ? AND public_id = ?
+SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release FROM authn_suspensions WHERE realm_id = ? AND public_id = ?
 `
 
 type GetSuspensionByPublicIDParams struct {
@@ -1118,6 +1121,7 @@ func (q *Queries) GetSuspensionByPublicID(ctx context.Context, arg GetSuspension
 		&i.LiftedBy,
 		&i.LiftReason,
 		&i.Scope,
+		&i.SelfRelease,
 	)
 	return i, err
 }
@@ -1548,7 +1552,7 @@ func (q *Queries) ListSessionsByPrincipal(ctx context.Context, arg ListSessionsB
 }
 
 const listSuspensionsByTarget = `-- name: ListSuspensionsByTarget :many
-SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope FROM authn_suspensions WHERE realm_id = ? AND target_type = ? AND target_id = ? ORDER BY starts_at, id
+SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release FROM authn_suspensions WHERE realm_id = ? AND target_type = ? AND target_id = ? ORDER BY starts_at, id
 `
 
 type ListSuspensionsByTargetParams struct {
@@ -1583,6 +1587,7 @@ func (q *Queries) ListSuspensionsByTarget(ctx context.Context, arg ListSuspensio
 			&i.LiftedBy,
 			&i.LiftReason,
 			&i.Scope,
+			&i.SelfRelease,
 		); err != nil {
 			return nil, err
 		}

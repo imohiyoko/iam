@@ -9,6 +9,7 @@ import (
 
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/credential"
+	"github.com/imohiyoko/iam/authn/lockrelease"
 	passkeym "github.com/imohiyoko/iam/authn/method/passkey"
 	"github.com/imohiyoko/iam/server/publicapi"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -191,8 +192,15 @@ func (s publicServer) FinishRegisterPasskey(ctx context.Context, req publicapi.F
 		m := myPasskey(v)
 		out = publicapi.FinishRegisterPasskey200JSONResponse{Id: m.Id, Name: m.Name, CreatedAt: m.CreatedAt, LastUsedAt: m.LastUsedAt,
 			BackupEligible: m.BackupEligible}
-		out.RecoveryCodes, err = s.initialCodes(ctx, tx, au)
-		return err
+		if out.RecoveryCodes, err = s.initialCodes(ctx, tx, au); err != nil {
+			return err
+		}
+		// passkey の登録で本人が解除できるロックがあれば、解除のリンクを送る（ADR 0130）。
+		u, err := tx.Users().Get(ctx, s.a.realm.ID, au.PrincipalID)
+		if err != nil {
+			return err
+		}
+		return s.a.lockReleaseTrigger(ctx, tx, u, lockrelease.TriggerPasskeyRegistered)
 	})
 	s.setPasskeyCookie(ctx, "", -1)
 	if err != nil {

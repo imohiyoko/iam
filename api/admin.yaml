@@ -472,6 +472,41 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /v1/admin/users/{id}/lock-release-triggers:
+    post:
+      operationId: triggerLockRelease
+      summary: 本人による解除のきっかけを知らせる（ADR 0130）
+      description: |
+        連携先で起きたきっかけ（規約への同意など）を知らせる。権限 `users:update`。
+        今有効で、そのきっかけを `self_release` に持つ停止があれば、停止より前に確認済みだったメールへ解除のリンクを送る。
+        解除するのは本人がリンクを踏んだとき。`sent` は送ったか（解除できる停止か宛先が無ければ false）。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [trigger]
+              properties:
+                trigger: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+      responses:
+        "200":
+          description: 受け付けた
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sent]
+                properties:
+                  sent: { type: boolean }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+
   /v1/admin/suspensions/{id}:lift:
     post:
       operationId: liftSuspension
@@ -4968,6 +5003,15 @@ components:
         ends_at: { type: string, format: date-time }
         external_ref: { type: string, maxLength: 200, description: 外部のシステム（課金など）の参照。冪等にする }
         scope: { $ref: '#/components/schemas/SuspensionScope' }
+        self_release:
+          type: array
+          maxItems: 10
+          items: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+          description: >-
+            本人が解除できるきっかけ（ADR 0130。ユーザーの停止だけ）。省略か空なら本人は解除できない。IAM が起こすのは
+            `request`（本人からの依頼）と `passkey_registered`。ほかの名前（`terms_accepted` など）は連携先が
+            `POST /v1/admin/users/{id}/lock-release-triggers` で知らせる。きっかけが起きると、停止より前に確認済みだった
+            メールへ解除のリンク（通知 `lock_release`）を送る。
     SuspensionScope:
       type: object
       description: >-
@@ -5000,8 +5044,9 @@ components:
         created_at: { type: string, format: date-time }
         lifted_at: { type: string, format: date-time }
         lifted_by: { type: string }
-        lift_reason: { type: string, description: 解除の理由（ADR 0130）。理由を残す前に解除した停止には無い }
+        lift_reason: { type: string, description: 解除の理由（ADR 0130）。理由を残す前に解除した停止には無い。本人が解除したら `self_release:<きっかけ>` }
         scope: { $ref: '#/components/schemas/SuspensionScope' }
+        self_release: { type: array, items: { type: string }, description: 本人が解除できるきっかけ（ADR 0130） }
     Suspensions:
       type: object
       required: [suspensions]

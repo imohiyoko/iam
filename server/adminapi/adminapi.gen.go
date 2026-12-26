@@ -3173,8 +3173,11 @@ type SuspendRequest struct {
 	Reason string `json:"reason"`
 
 	// Scope 停止の適用範囲（ADR 0130。ユーザーの停止だけ）。省略か両方が空なら全体（ログイン・セッションも止める）。 clients はその連携先への認可・トークンの発行と発行済みのトークンを、namespaces はその名前空間の操作の判定を止め、 ログインとセッションは止めない。
-	Scope    *SuspensionScope `json:"scope,omitempty"`
-	StartsAt *time.Time       `json:"starts_at,omitempty"`
+	Scope *SuspensionScope `json:"scope,omitempty"`
+
+	// SelfRelease 本人が解除できるきっかけ（ADR 0130。ユーザーの停止だけ）。省略か空なら本人は解除できない。IAM が起こすのは `request`（本人からの依頼）と `passkey_registered`。ほかの名前（`terms_accepted` など）は連携先が `POST /v1/admin/users/{id}/lock-release-triggers` で知らせる。きっかけが起きると、停止より前に確認済みだった メールへ解除のリンク（通知 `lock_release`）を送る。
+	SelfRelease *[]string  `json:"self_release,omitempty"`
+	StartsAt    *time.Time `json:"starts_at,omitempty"`
 }
 
 // Suspension defines model for Suspension.
@@ -3188,15 +3191,18 @@ type Suspension struct {
 	ExternalRef *string    `json:"external_ref,omitempty"`
 	Id          string     `json:"id"`
 
-	// LiftReason 解除の理由（ADR 0130）。理由を残す前に解除した停止には無い
+	// LiftReason 解除の理由（ADR 0130）。理由を残す前に解除した停止には無い。本人が解除したら `self_release:<きっかけ>`
 	LiftReason *string    `json:"lift_reason,omitempty"`
 	LiftedAt   *time.Time `json:"lifted_at,omitempty"`
 	LiftedBy   *string    `json:"lifted_by,omitempty"`
 	Reason     string     `json:"reason"`
 
 	// Scope 停止の適用範囲（ADR 0130。ユーザーの停止だけ）。省略か両方が空なら全体（ログイン・セッションも止める）。 clients はその連携先への認可・トークンの発行と発行済みのトークンを、namespaces はその名前空間の操作の判定を止め、 ログインとセッションは止めない。
-	Scope    *SuspensionScope `json:"scope,omitempty"`
-	StartsAt time.Time        `json:"starts_at"`
+	Scope *SuspensionScope `json:"scope,omitempty"`
+
+	// SelfRelease 本人が解除できるきっかけ（ADR 0130）
+	SelfRelease *[]string `json:"self_release,omitempty"`
+	StartsAt    time.Time `json:"starts_at"`
 
 	// TargetId 対象の公開 ID
 	TargetId   string               `json:"target_id"`
@@ -3787,6 +3793,11 @@ type AddUserEmailJSONBody struct {
 	Email string `json:"email"`
 }
 
+// TriggerLockReleaseJSONBody defines parameters for TriggerLockRelease.
+type TriggerLockReleaseJSONBody struct {
+	Trigger string `json:"trigger"`
+}
+
 // DeleteUserJSONBody defines parameters for DeleteUser.
 type DeleteUserJSONBody struct {
 	Immediate *bool `json:"immediate,omitempty"`
@@ -4007,6 +4018,9 @@ type UpdateUserAttributesJSONRequestBody = UserAttributes
 
 // AddUserEmailJSONRequestBody defines body for AddUserEmail for application/json ContentType.
 type AddUserEmailJSONRequestBody AddUserEmailJSONBody
+
+// TriggerLockReleaseJSONRequestBody defines body for TriggerLockRelease for application/json ContentType.
+type TriggerLockReleaseJSONRequestBody TriggerLockReleaseJSONBody
 
 // SuspendUserJSONRequestBody defines body for SuspendUser for application/json ContentType.
 type SuspendUserJSONRequestBody = SuspendRequest
@@ -4496,6 +4510,9 @@ type ServerInterface interface {
 	// ListUserGroups ユーザーが所属する Group の逆引き（ADR 0097）
 	// (GET /v1/admin/users/{id}/groups)
 	ListUserGroups(w http.ResponseWriter, r *http.Request, id string)
+	// TriggerLockRelease 本人による解除のきっかけを知らせる（ADR 0130）
+	// (POST /v1/admin/users/{id}/lock-release-triggers)
+	TriggerLockRelease(w http.ResponseWriter, r *http.Request, id string)
 	// GetUserLockout ユーザーのアカウント単位のロックアウトの状態（フィーチャー account_lockout。ADR 0105）
 	// (GET /v1/admin/users/{id}/lockout)
 	GetUserLockout(w http.ResponseWriter, r *http.Request, id string)
@@ -8511,6 +8528,32 @@ func (siw *ServerInterfaceWrapper) ListUserGroups(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// TriggerLockRelease operation middleware
+func (siw *ServerInterfaceWrapper) TriggerLockRelease(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TriggerLockRelease(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetUserLockout operation middleware
 func (siw *ServerInterfaceWrapper) GetUserLockout(w http.ResponseWriter, r *http.Request) {
 
@@ -9592,6 +9635,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}:legal-hold", wrapper.SetUserLegalHold)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/users/{id}/suspensions", wrapper.ListUserSuspensions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}/suspensions", wrapper.SuspendUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}/lock-release-triggers", wrapper.TriggerLockRelease)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/suspensions/{id}:lift", wrapper.LiftSuspension)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sessions/{id}:revoke", wrapper.RevokeSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sessions/{id}:risk", wrapper.SetSessionRisk)
@@ -20961,6 +21005,101 @@ func (response ListUserGroups404JSONResponse) VisitListUserGroupsResponse(w http
 	return err
 }
 
+type TriggerLockReleaseRequestObject struct {
+	Id   string `json:"id"`
+	Body *TriggerLockReleaseJSONRequestBody
+}
+
+type TriggerLockReleaseResponseObject interface {
+	VisitTriggerLockReleaseResponse(w http.ResponseWriter) error
+}
+
+type TriggerLockRelease200JSONResponse struct {
+	Sent bool `json:"sent"`
+}
+
+func (response TriggerLockRelease200JSONResponse) VisitTriggerLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TriggerLockRelease400JSONResponse struct{ ErrorJSONResponse }
+
+func (response TriggerLockRelease400JSONResponse) VisitTriggerLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TriggerLockRelease401JSONResponse Error
+
+func (response TriggerLockRelease401JSONResponse) VisitTriggerLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TriggerLockRelease403JSONResponse Error
+
+func (response TriggerLockRelease403JSONResponse) VisitTriggerLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TriggerLockRelease404JSONResponse Error
+
+func (response TriggerLockRelease404JSONResponse) VisitTriggerLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TriggerLockRelease429JSONResponse Error
+
+func (response TriggerLockRelease429JSONResponse) VisitTriggerLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetUserLockoutRequestObject struct {
 	Id string `json:"id"`
 }
@@ -24142,6 +24281,9 @@ type StrictServerInterface interface {
 	// ListUserGroups ユーザーが所属する Group の逆引き（ADR 0097）
 	// (GET /v1/admin/users/{id}/groups)
 	ListUserGroups(ctx context.Context, request ListUserGroupsRequestObject) (ListUserGroupsResponseObject, error)
+	// TriggerLockRelease 本人による解除のきっかけを知らせる（ADR 0130）
+	// (POST /v1/admin/users/{id}/lock-release-triggers)
+	TriggerLockRelease(ctx context.Context, request TriggerLockReleaseRequestObject) (TriggerLockReleaseResponseObject, error)
 	// GetUserLockout ユーザーのアカウント単位のロックアウトの状態（フィーチャー account_lockout。ADR 0105）
 	// (GET /v1/admin/users/{id}/lockout)
 	GetUserLockout(ctx context.Context, request GetUserLockoutRequestObject) (GetUserLockoutResponseObject, error)
@@ -28559,6 +28701,39 @@ func (sh *strictHandler) ListUserGroups(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListUserGroupsResponseObject); ok {
 		if err := validResponse.VisitListUserGroupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TriggerLockRelease operation middleware
+func (sh *strictHandler) TriggerLockRelease(w http.ResponseWriter, r *http.Request, id string) {
+	var request TriggerLockReleaseRequestObject
+
+	request.Id = id
+
+	var body TriggerLockReleaseJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.TriggerLockRelease(ctx, request.(TriggerLockReleaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TriggerLockRelease")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TriggerLockReleaseResponseObject); ok {
+		if err := validResponse.VisitTriggerLockReleaseResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
