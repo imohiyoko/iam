@@ -24,7 +24,21 @@ func toSuspension(r db.AuthnSuspension) (port.Suspension, error) {
 			return port.Suspension{}, err
 		}
 	}
+	if r.SelfRelease != "" {
+		if err := json.Unmarshal([]byte(r.SelfRelease), &s.SelfRelease); err != nil {
+			return port.Suspension{}, err
+		}
+	}
 	return s, p.err
+}
+
+// suspensionSelfRelease は本人による解除のきっかけの列の値（無ければ空）。
+func suspensionSelfRelease(triggers []string) (string, error) {
+	if len(triggers) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(triggers)
+	return string(b), err
 }
 
 // suspensionScope は適用範囲の列の値（全体なら空）。
@@ -41,10 +55,14 @@ func (r suspensions) Create(ctx context.Context, s port.Suspension) error {
 	if err != nil {
 		return err
 	}
+	selfRelease, err := suspensionSelfRelease(s.SelfRelease)
+	if err != nil {
+		return err
+	}
 	return mapErr(r.q.CreateSuspension(ctx, db.CreateSuspensionParams{ID: s.ID, PublicID: s.PublicID, RealmID: s.RealmID,
 		TargetType: string(s.TargetType), TargetID: s.TargetID, Category: s.Category, Reason: s.Reason, ExternalRef: s.ExternalRef,
 		StartsAt: formatTime(s.StartsAt), EndsAt: nullTime(s.EndsAt), CreatedBy: s.CreatedBy, CreatedAt: formatTime(s.CreatedAt),
-		LiftedAt: nullTime(s.LiftedAt), LiftedBy: s.LiftedBy, Scope: scope}))
+		LiftedAt: nullTime(s.LiftedAt), LiftedBy: s.LiftedBy, Scope: scope, SelfRelease: selfRelease}))
 }
 
 func (r suspensions) GetByPublicID(ctx context.Context, realmID, publicID string) (port.Suspension, error) {

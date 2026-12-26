@@ -1494,6 +1494,23 @@ type AcceptInvitationJSONBody struct {
 	Token       string `json:"token"`
 }
 
+// CompleteLockReleaseJSONBody defines parameters for CompleteLockRelease.
+type CompleteLockReleaseJSONBody struct {
+	Token string `json:"token"`
+}
+
+// RequestLockReleaseJSONBody defines parameters for RequestLockRelease.
+type RequestLockReleaseJSONBody struct {
+	Email string `json:"email"`
+}
+
+// RequestLockReleaseParams defines parameters for RequestLockRelease.
+type RequestLockReleaseParams struct {
+	// IAMBotToken ボットの確認（CAPTCHA・Turnstile など）のトークン（フィーチャー bot_protection。ADR 0105）。求められたときに無いか
+	// 通らなければ `403 bot_check_required`。
+	IAMBotToken *BotToken `json:"IAM-Bot-Token,omitempty"`
+}
+
 // StartEmailLoginJSONBody defines parameters for StartEmailLogin.
 type StartEmailLoginJSONBody struct {
 	Email string `json:"email"`
@@ -1815,6 +1832,12 @@ type RedeemRecoveryLinkJSONBody struct {
 // AcceptInvitationJSONRequestBody defines body for AcceptInvitation for application/json ContentType.
 type AcceptInvitationJSONRequestBody AcceptInvitationJSONBody
 
+// CompleteLockReleaseJSONRequestBody defines body for CompleteLockRelease for application/json ContentType.
+type CompleteLockReleaseJSONRequestBody CompleteLockReleaseJSONBody
+
+// RequestLockReleaseJSONRequestBody defines body for RequestLockRelease for application/json ContentType.
+type RequestLockReleaseJSONRequestBody RequestLockReleaseJSONBody
+
 // StartEmailLoginJSONRequestBody defines body for StartEmailLogin for application/json ContentType.
 type StartEmailLoginJSONRequestBody StartEmailLoginJSONBody
 
@@ -2006,6 +2029,12 @@ type ServerInterface interface {
 	// AcceptInvitation 招待を受け入れる（4.4）
 	// (POST /v1/invitations:accept)
 	AcceptInvitation(w http.ResponseWriter, r *http.Request)
+	// CompleteLockRelease 解除のリンクのトークンでロックを解除する（ADR 0130）
+	// (POST /v1/lock-release:complete)
+	CompleteLockRelease(w http.ResponseWriter, r *http.Request)
+	// RequestLockRelease 本人によるロックの解除を頼む（ADR 0130）
+	// (POST /v1/lock-release:request)
+	RequestLockRelease(w http.ResponseWriter, r *http.Request, params RequestLockReleaseParams)
 	// StartEmailLogin メールのコード・マジックリンクによる登録・ログインを始める
 	// (POST /v1/login/email:start)
 	StartEmailLogin(w http.ResponseWriter, r *http.Request, params StartEmailLoginParams)
@@ -2422,6 +2451,61 @@ func (siw *ServerInterfaceWrapper) AcceptInvitation(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AcceptInvitation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CompleteLockRelease operation middleware
+func (siw *ServerInterfaceWrapper) CompleteLockRelease(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompleteLockRelease(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestLockRelease operation middleware
+func (siw *ServerInterfaceWrapper) RequestLockRelease(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RequestLockReleaseParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "IAM-Bot-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("IAM-Bot-Token")]; found {
+		var IAMBotToken BotToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "IAM-Bot-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "IAM-Bot-Token", valueList[0], &IAMBotToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "IAM-Bot-Token", Err: err})
+			return
+		}
+
+		params.IAMBotToken = &IAMBotToken
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestLockRelease(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5671,6 +5755,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/login/second-factor/{method}:complete", wrapper.CompleteSecondFactorMethod)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recovery/code:redeem", wrapper.RedeemRecoveryCode)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recovery/email:start", wrapper.StartEmailRecovery)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/lock-release:request", wrapper.RequestLockRelease)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/lock-release:complete", wrapper.CompleteLockRelease)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recovery/email:verify", wrapper.VerifyEmailRecovery)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recovery/link:redeem", wrapper.RedeemRecoveryLink)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recovery:complete", wrapper.CompleteRecovery)
@@ -5951,6 +6037,104 @@ func (response AcceptInvitation409JSONResponse) VisitAcceptInvitationResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteLockReleaseRequestObject struct {
+	Body *CompleteLockReleaseJSONRequestBody
+}
+
+type CompleteLockReleaseResponseObject interface {
+	VisitCompleteLockReleaseResponse(w http.ResponseWriter) error
+}
+
+type CompleteLockRelease200JSONResponse struct {
+	Released int `json:"released"`
+}
+
+func (response CompleteLockRelease200JSONResponse) VisitCompleteLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteLockRelease400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CompleteLockRelease400JSONResponse) VisitCompleteLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestLockReleaseRequestObject struct {
+	Params RequestLockReleaseParams
+	Body   *RequestLockReleaseJSONRequestBody
+}
+
+type RequestLockReleaseResponseObject interface {
+	VisitRequestLockReleaseResponse(w http.ResponseWriter) error
+}
+
+type RequestLockRelease202Response struct {
+}
+
+func (response RequestLockRelease202Response) VisitRequestLockReleaseResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type RequestLockRelease400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RequestLockRelease400JSONResponse) VisitRequestLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestLockRelease403JSONResponse struct{ BotCheckRequiredJSONResponse }
+
+func (response RequestLockRelease403JSONResponse) VisitRequestLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestLockRelease429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response RequestLockRelease429JSONResponse) VisitRequestLockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -14538,6 +14722,12 @@ type StrictServerInterface interface {
 	// AcceptInvitation 招待を受け入れる（4.4）
 	// (POST /v1/invitations:accept)
 	AcceptInvitation(ctx context.Context, request AcceptInvitationRequestObject) (AcceptInvitationResponseObject, error)
+	// CompleteLockRelease 解除のリンクのトークンでロックを解除する（ADR 0130）
+	// (POST /v1/lock-release:complete)
+	CompleteLockRelease(ctx context.Context, request CompleteLockReleaseRequestObject) (CompleteLockReleaseResponseObject, error)
+	// RequestLockRelease 本人によるロックの解除を頼む（ADR 0130）
+	// (POST /v1/lock-release:request)
+	RequestLockRelease(ctx context.Context, request RequestLockReleaseRequestObject) (RequestLockReleaseResponseObject, error)
 	// StartEmailLogin メールのコード・マジックリンクによる登録・ログインを始める
 	// (POST /v1/login/email:start)
 	StartEmailLogin(ctx context.Context, request StartEmailLoginRequestObject) (StartEmailLoginResponseObject, error)
@@ -15023,6 +15213,70 @@ func (sh *strictHandler) AcceptInvitation(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AcceptInvitationResponseObject); ok {
 		if err := validResponse.VisitAcceptInvitationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CompleteLockRelease operation middleware
+func (sh *strictHandler) CompleteLockRelease(w http.ResponseWriter, r *http.Request) {
+	var request CompleteLockReleaseRequestObject
+
+	var body CompleteLockReleaseJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CompleteLockRelease(ctx, request.(CompleteLockReleaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CompleteLockRelease")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CompleteLockReleaseResponseObject); ok {
+		if err := validResponse.VisitCompleteLockReleaseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RequestLockRelease operation middleware
+func (sh *strictHandler) RequestLockRelease(w http.ResponseWriter, r *http.Request, params RequestLockReleaseParams) {
+	var request RequestLockReleaseRequestObject
+
+	request.Params = params
+
+	var body RequestLockReleaseJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RequestLockRelease(ctx, request.(RequestLockReleaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestLockRelease")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RequestLockReleaseResponseObject); ok {
+		if err := validResponse.VisitRequestLockReleaseResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
