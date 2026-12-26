@@ -66,6 +66,9 @@ type Config struct {
 	// OrgDomains は証明済みのドメインの確かめ直し（フィーチャー org_managed_users。ADR 0087）。
 	OrgDomains OrgDomains `yaml:"org_domains"`
 
+	// Entitlements は課金のプラン・利用権・シート（フィーチャー entitlements。ADR 0131）。
+	Entitlements Entitlements `yaml:"entitlements"`
+
 	// IDs は採番の方式（ADR 0045）。
 	IDs IDs `yaml:"ids"`
 
@@ -679,6 +682,21 @@ type Outbox struct {
 	Batch    int      `yaml:"batch"`
 }
 
+// Entitlements はフィーチャー entitlements の設定（ADR 0131）。
+type Entitlements struct {
+	// Storage は entitlements の表を置く場所。項目ごと省略すると IAM の storage と同じ設定（同じ DB の entitlements_ の表）。
+	// 別の DB を指せば、IAM の DB と別に運べる。
+	Storage Adapter `yaml:"storage"`
+}
+
+// EntitlementsStorage は entitlements の Storage の設定を返す（省略していれば storage と同じ）。
+func (c Config) EntitlementsStorage() Adapter {
+	if c.Entitlements.Storage.Driver == "" {
+		return c.Storage
+	}
+	return c.Entitlements.Storage
+}
+
 // OrgDomains は証明済みのドメインの確かめ直しの設定（ADR 0087）。
 type OrgDomains struct {
 	// Recheck は1つのドメインの TXT を確かめ直す間隔。0 なら確かめ直さない。
@@ -817,6 +835,10 @@ func Parse(b []byte) (Config, error) {
 			// driver を書き忘れたまま既定のアダプタで別の場所を使い始めないように拒否する。
 			return Config{}, fmt.Errorf("config: %s.driver is required when %s has options", p.name, p.name)
 		}
+	}
+	if c.Entitlements.Storage.Driver == "" && len(c.Entitlements.Storage.Options) > 0 {
+		// 書き忘れたまま IAM の storage の場所を使い始めないように拒否する。
+		return Config{}, errors.New("config: entitlements.storage.driver is required when entitlements.storage has options")
 	}
 	return c, c.Validate()
 }

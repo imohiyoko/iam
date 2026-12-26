@@ -60,6 +60,7 @@ func TestParseRejects(t *testing.T) {
 		"overflow days":           "dev: true\noutbox: {interval: 106752d}\n",
 		"negative min":            "dev: true\nsecurity: {session: {max_auth_age: {default: 15m, min: -1h, max: 1d}}}\n",
 		"options without driver":  "dev: true\nstorage: {path: /var/lib/iam/iam.db}\n",
+		"entitlements no driver":  "dev: true\nentitlements: {storage: {path: /var/lib/iam/ent.db}}\n",
 		"public_url path":         "dev: true\nserver: {public_url: 'https://id.example.com/iam'}\n",
 		"public_url query":        "dev: true\nserver: {public_url: 'https://id.example.com?x=1'}\n",
 		"public_url empty query":  "dev: true\nserver: {public_url: 'https://id.example.com/?'}\n",
@@ -227,5 +228,23 @@ func TestTrustedProxyPrefixes(t *testing.T) {
 		if p.String() != want[i] {
 			t.Errorf("%d: got %s, want %s", i, p, want[i])
 		}
+	}
+}
+
+// entitlements の Storage は省略すると IAM の storage と同じ設定（ADR 0131）。
+func TestEntitlementsStorage(t *testing.T) {
+	c, err := Parse([]byte("dev: true\nstorage: {driver: sqlite, path: /var/lib/iam/iam.db}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.EntitlementsStorage(); got.Driver != "sqlite" || got.Options["path"] != "/var/lib/iam/iam.db" {
+		t.Fatalf("default: %+v", got)
+	}
+	c, err = Parse([]byte("dev: true\nentitlements: {storage: {driver: postgres, dsn: 'postgres://ent'}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.EntitlementsStorage(); got.Driver != "postgres" || got.Options["dsn"] != "postgres://ent" {
+		t.Fatalf("separate: %+v", got)
 	}
 }

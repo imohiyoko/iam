@@ -58,6 +58,7 @@ import (
 	"github.com/imohiyoko/iam/authn/wsfed"
 	"github.com/imohiyoko/iam/authz/check"
 	"github.com/imohiyoko/iam/authz/manage"
+	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/server/config"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
@@ -88,6 +89,9 @@ type Deps struct {
 	GeoIP port.GeoIP
 	// BotVerifier はボットの確認のトークンを確かめる（フィーチャー bot_protection。ADR 0105）。フィーチャーが動いていれば必須。
 	BotVerifier port.BotVerifier
+	// Entitlements は課金のプラン・利用権・シートの Storage（フィーチャー entitlements。ADR 0131）。IAM の Storage とは別の
+	// ポートで、別の接続を指せる。フィーチャーが動いていれば必須。
+	Entitlements entitlements.Store
 	// DNS は Org のドメインの証明で TXT を引く。nil なら net.DefaultResolver。
 	DNS org.TXTResolver
 	// Hooks は Go のインターフェースで実装したフロー フック（11.8）。設定の hooks で url の無いものに使う。
@@ -104,6 +108,8 @@ type App struct {
 	cfg  config.Config
 	deps Deps
 	plan feature.Plan
+	// entitlements は課金のプラン・利用権・シート（フィーチャー entitlements。ADR 0131）。nil ならフィーチャーが動いていない。
+	entitlements *entitlements.Service
 	// binary はこのバイナリに含まれるフィーチャー（EnableFeature で使う）。
 	binary []feature.Feature
 	// clientSealer は監査ログの IP と User-Agent の全文を暗号化する（ADR 0063）。
@@ -294,6 +300,12 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 	}
 	if !slices.Contains(cfg.Realm.VerifiedVia, string(port.VerifiedViaCode)) {
 		d.Logger.Warn("realm.verified_via does not include code: email codes and links are disabled, and email recovery is unavailable")
+	}
+	if plan.IsActive(feature.Entitlements) {
+		if d.Entitlements == nil {
+			return nil, errors.New("app: the entitlements feature requires an entitlements storage")
+		}
+		a.entitlements = &entitlements.Service{Store: d.Entitlements, Clock: d.Clock}
 	}
 	if plan.IsActive(feature.BotProtection) && d.BotVerifier == nil {
 		return nil, errors.New("app: the bot_protection feature requires bot_check.driver")

@@ -14,11 +14,13 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
 	"github.com/imohiyoko/iam/adapters/keystore/keyfile"
 	"github.com/imohiyoko/iam/authz/role"
+	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/server/app"
 	"github.com/imohiyoko/iam/server/buildspec"
 	"github.com/imohiyoko/iam/server/config"
@@ -225,7 +227,30 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, stdout io.W
 			return fail(err)
 		}
 	}
+	if wantsEntitlements(cfg) {
+		a := cfg.EntitlementsStorage()
+		ef, err := entitlements.LookupStore(a.Driver)
+		if err != nil {
+			return fail(err)
+		}
+		es, err := ef(ctx, pc(a))
+		if err != nil {
+			return fail(err)
+		}
+		d.Entitlements = es
+		iamClose := closeFn
+		closeFn = func() { _ = es.Close(); iamClose() }
+	}
 	return d, closeFn, nil
+}
+
+// wantsEntitlements は entitlements の Storage を開くかどうか。フィーチャーがバイナリにあり、設定で有効にしたときだけ開く
+// （既定はオフ。ADR 0131）。
+func wantsEntitlements(cfg config.Config) bool {
+	if cfg.Features == nil || !slices.Contains(*cfg.Features, feature.Entitlements) {
+		return false
+	}
+	return slices.ContainsFunc(feature.Registered(), func(f feature.Feature) bool { return f.Name == feature.Entitlements })
 }
 
 func migrate(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -248,8 +273,30 @@ func migrate(ctx context.Context, args []string, stdout, stderr io.Writer) error
 	if err != nil {
 		return err
 	}
+	if err := s.Close(); err != nil {
+		return err
+	}
+	if wantsEntitlements(cfg) {
+		a := cfg.EntitlementsStorage()
+		ef, err := entitlements.LookupStore(a.Driver)
+		if err != nil {
+			return err
+		}
+		eopts := map[string]string{}
+		for k, v := range a.Options {
+			eopts[k] = v
+		}
+		eopts["auto_migrate"] = "true"
+		es, err := ef(ctx, plugin.Config{Clock: clock.System{}, Options: eopts, Dev: cfg.Dev})
+		if err != nil {
+			return err
+		}
+		if err := es.Close(); err != nil {
+			return err
+		}
+	}
 	fmt.Fprintln(stdout, "migrations applied")
-	return s.Close()
+	return nil
 }
 
 // serviceAccountCmd はサービスアカウントを作り、API キーを1回だけ表示する（2.4、ADR 0074）。
