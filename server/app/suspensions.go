@@ -124,6 +124,9 @@ func (s adminServer) suspensionView(sp port.Suspension, sub subject) adminapi.Su
 	if sp.LiftedBy != "" {
 		v.LiftedBy = &sp.LiftedBy
 	}
+	if sp.LiftReason != "" {
+		v.LiftReason = &sp.LiftReason
+	}
 	return v
 }
 

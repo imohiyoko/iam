@@ -56,13 +56,13 @@ func (r suspensions) ListByTarget(_ context.Context, realmID string, t port.Susp
 	return out, nil
 }
 
-func (r suspensions) Lift(_ context.Context, realmID, id string, at time.Time, by string) error {
+func (r suspensions) Lift(_ context.Context, realmID, id string, at time.Time, by, reason string) error {
 	s, err := get(r.t.s.suspensions, realmID, id, func(s port.Suspension) string { return s.RealmID }, "suspension")
 	if err != nil || s.LiftedAt != nil {
 		return err
 	}
 	s = cloneSuspension(s)
-	s.LiftedAt, s.LiftedBy = &at, by
+	s.LiftedAt, s.LiftedBy, s.LiftReason = &at, by, reason
 	setKey(r.t, r.t.s.suspensions, id, s)
 	return nil
 }

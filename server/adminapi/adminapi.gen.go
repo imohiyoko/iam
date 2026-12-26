@@ -2864,10 +2864,13 @@ type Suspension struct {
 	EndsAt      *time.Time `json:"ends_at,omitempty"`
 	ExternalRef *string    `json:"external_ref,omitempty"`
 	Id          string     `json:"id"`
-	LiftedAt    *time.Time `json:"lifted_at,omitempty"`
-	LiftedBy    *string    `json:"lifted_by,omitempty"`
-	Reason      string     `json:"reason"`
-	StartsAt    time.Time  `json:"starts_at"`
+
+	// LiftReason 解除の理由（ADR 0130）。理由を残す前に解除した停止には無い
+	LiftReason *string    `json:"lift_reason,omitempty"`
+	LiftedAt   *time.Time `json:"lifted_at,omitempty"`
+	LiftedBy   *string    `json:"lifted_by,omitempty"`
+	Reason     string     `json:"reason"`
+	StartsAt   time.Time  `json:"starts_at"`
 
 	// TargetId 対象の公開 ID
 	TargetId   string               `json:"target_id"`

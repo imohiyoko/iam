@@ -221,7 +221,7 @@ SELECT * FROM authn_suspensions WHERE realm_id = ? AND id = ?;
 SELECT * FROM authn_suspensions WHERE realm_id = ? AND target_type = ? AND target_id = ? ORDER BY starts_at, id;
 
 -- name: LiftSuspension :exec
-UPDATE authn_suspensions SET lifted_at = ?, lifted_by = ? WHERE realm_id = ? AND id = ? AND lifted_at IS NULL;
+UPDATE authn_suspensions SET lifted_at = ?, lifted_by = ?, lift_reason = ? WHERE realm_id = ? AND id = ? AND lifted_at IS NULL;
 
 -- name: ScheduleEvent :exec
 INSERT INTO scheduled_events (id, realm_id, ref, event_type, payload, fire_at, fired_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
