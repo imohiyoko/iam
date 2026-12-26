@@ -20,7 +20,7 @@
 | 問い | 本人か、どの Org の文脈か | 誰がいて、どういう状態か | 何ができるか |
 | 概念 | 認証手段、Org、Membership（所属の有無）、Session | User、メール、カスタム属性、停止と理由の履歴、有効期間、削除 | Group、Role、Permission |
 
-authn は Group を知らない。確かめるのは authn、アカウントの書き込みは account が行い、ホットパスはアカウントの状態を Storage から自分で読む（ADR 0129。提案中で、移行が済むまでは account のコードは `authn/account`、表は `authn_` の接頭辞にある）。
+authn は Group を知らない。確かめるのは authn、アカウントの書き込みは account が行い、ホットパスはアカウントの状態を Storage から自分で読む（ADR 0129。移行が済むまでは account のコードは `authn/account`、表は `authn_` の接頭辞にある）。
 
 ### 2.2 リポジトリ構成
 
@@ -29,7 +29,7 @@ authn は Group を知らない。確かめるのは authn、アカウントの�
 ```
 iam/
 ├── authn/      # 認証手段、Org、Membership、Session（ポートを定義）
-├── account/    # User、メール、属性、停止、有効期間、削除（ポートを定義。ADR 0129 で提案中。今は authn/account）
+├── account/    # User、メール、属性、停止、有効期間、削除（ポートを定義。ADR 0129。移行までは authn/account）
 ├── authz/      # Group、Role、Permission、判定（ポートを定義）
 ├── shared/     # ID 型、エラー型、監査ログなど最小限
 ├── adapters/   # ポートの実装：storage/{sqlite,postgres,mysql} ephemeral/{memory,redis} notifier/{webhook,dev} keystore/{file,env}

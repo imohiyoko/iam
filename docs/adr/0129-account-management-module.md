@@ -1,6 +1,6 @@
 # 0129. アカウント管理を認証・認可と並ぶモジュール account にし、同じバイナリの役割 account として分けて動かせるようにする
 
-- 状態: 提案
+- 状態: 承認
 - 日付: 2026-12-26
 - 関連: [design.md](../design.md) 2.1、2.2、3.1、4.7、11.7、13.5、[0001](0001-authn-authz-monorepo.md)、[0053](0053-user-suspension-and-validity.md)、
   [0080](0080-custom-attributes.md)、[0081](0081-flow-hooks.md)、[0084](0084-auth-context-and-risk-in-authz.md)、[0091](0091-process-roles.md)、
@@ -48,8 +48,8 @@
 
 ### モジュールと役割
 
-- `authn/account` をトップレベルの `account/` に上げ、`authn`・`authz` と並ぶモジュールにする。`authn` と `authz` は
-  `account/state` とポートのインターフェースだけを import し、`account` の実装を import しないことを `internal/archtest` で確かめる
+- `authn/account` をトップレベルの `account/` に上げ、`authn`・`authz` と並ぶモジュールにする。`authn` は
+  `account/state` とポートのインターフェースだけを import し、`authz` は `account` を import しないことを `internal/archtest` で確かめる
 - テーブルの接頭辞を `account_` にする（`account_users`・`account_user_emails`・`account_suspensions` など）。まだ利用者が
   いないので、移行の期間や読み替えは設けない（0121 と同じ）
 - 0091 の役割に `account` を足す。経路はどれもちょうど 1 つの役割に属する
