@@ -395,6 +395,9 @@ const (
 	RestrictionRecovery SessionRestriction = "recovery"
 	// RestrictionDeletion はアカウントの削除の猶予期間の間のログインで、削除の取り消しだけができる（4.10）。
 	RestrictionDeletion SessionRestriction = "deletion_pending"
+	// RestrictionRemediation は本人が解除できるロック（停止）の間のログインで、解除のきっかけ（passkey の登録など）だけができる
+	// （ADR 0130）。ロックを外すのはメールの解除のリンク。
+	RestrictionRemediation SessionRestriction = "remediation"
 )
 
 // SessionRepo は sessions の Repository。

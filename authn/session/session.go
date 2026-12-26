@@ -284,6 +284,8 @@ type Issued struct {
 	Replaced string
 	// SecondFactorMethods は、制限つき（2要素目の確認待ち）のときに使える2要素目の種類。
 	SecondFactorMethods []string
+	// ReleaseTriggers は、解除のきっかけだけのセッション（RestrictionRemediation）で、ロックを外せるきっかけ（ADR 0130）。
+	ReleaseTriggers []string
 	// OrgChoices は選ばせるべき Org の候補（公開 ID。4.4）。空なら選ばせなくてよい。
 	OrgChoices []string
 	// OrgPublicID は active な Org の公開 ID（Org がオフなら空）。
@@ -325,6 +327,18 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 	// 削除の猶予期間の間は、本人確認（2要素目まで）の後に取り消しだけができる（4.10）。
 	if restriction == port.RestrictionNone && u.DeletionScheduledAt != nil {
 		restriction = port.RestrictionDeletion
+	}
+	// 本人が解除できるロックだけで止まっていれば、本人確認（2要素目まで）の後に解除のきっかけだけができる（ADR 0130）。
+	// 呼び出し側（ログイン）が、ロックより前に登録した認証情報で通ったことを確かめている。
+	var releaseTriggers []string
+	if restriction == port.RestrictionNone && !in.Backchannel {
+		rem, err := accountstate.SelfReleaseOnly(ctx, tx, u, now)
+		if err != nil {
+			return Issued{}, err
+		}
+		if rem != nil {
+			restriction, releaseTriggers = port.RestrictionRemediation, rem.Triggers
+		}
 	}
 	ev := in.Evidence
 	ev.AMR = in.AuthMethods
@@ -528,7 +542,7 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 		})
 	}
 	return Issued{Session: s, Token: token, Warnings: warnings, Replaced: replaced, SecondFactorMethods: methods, OrgChoices: choices,
-		OrgPublicID: orgPublicID, current: retired}, err
+		OrgPublicID: orgPublicID, ReleaseTriggers: releaseTriggers, current: retired}, err
 }
 
 // carry は前の段の警告のうち、新しい評価に無いコードのものを足す。
@@ -961,8 +975,12 @@ func (m *Manager) checkSession(ctx context.Context, tx port.Tx, s port.Session, 
 	// 停止と有効期間は時刻から計算する。認証の後に始まった停止は、解除されてもこのセッションを戻さない（4.7）。
 	// 復旧専用のセッションは security_risk の停止を見ない（認証手段を入れ替えてから、セキュリティ担当が解除する。4.12）。
 	var ignore []string
-	if s.Restriction == port.RestrictionRecovery {
+	switch s.Restriction {
+	case port.RestrictionRecovery:
 		ignore = accountstate.RecoveryIgnores
+	case port.RestrictionRemediation, port.RestrictionSecondFactor, port.RestrictionEnroll:
+		// 本人が解除できるロックの間は、2要素目の段と解除のきっかけだけのセッションが使える（ADR 0130）。
+		ignore = []string{accountstate.IgnoreSelfReleasable}
 	}
 	// 削除の予定があれば、取り消し専用（と、そこへ至る途中の段）のセッションだけが使える（4.10）。
 	if u.DeletionScheduledAt != nil && s.Restriction == port.RestrictionNone {

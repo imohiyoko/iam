@@ -60,6 +60,7 @@ const (
 	CancelDeletion LoginResultNext = "cancel_deletion"
 	Enroll         LoginResultNext = "enroll"
 	Recovery       LoginResultNext = "recovery"
+	Remediation    LoginResultNext = "remediation"
 	SecondFactor   LoginResultNext = "second_factor"
 )
 
@@ -71,6 +72,8 @@ func (e LoginResultNext) Valid() bool {
 	case Enroll:
 		return true
 	case Recovery:
+		return true
+	case Remediation:
 		return true
 	case SecondFactor:
 		return true
@@ -697,7 +700,9 @@ type LoginResult struct {
 	// Next セッションが制限つきのときの次の手順（4.1、2.8、4.12）。`second_factor` は2要素目の確認待ち、`enroll` は2要素目の
 	// 登録だけ、`recovery` は新しい認証手段の登録と復旧の完了だけができる。`cancel_deletion` はアカウントの削除の
 	// 猶予期間の間で、`/v1/me/account:cancel-deletion` とログアウトだけができる（4.10）。制限つきのセッションは短い期限で失効し、
-	// 決まった API にしか使えない（他は未ログインの扱い）。
+	// 決まった API にしか使えない（他は未ログインの扱い）。`remediation` は本人が解除できるロックの間で、解除のきっかけ
+	// （`release_triggers`。passkey の登録など）とログアウトだけができる。きっかけの後、ロックより前に確認済みだったメールに
+	// 解除のリンクが届く（ADR 0130）。ロックより前に登録した認証手段でのログインに限る。
 	Next *LoginResultNext `json:"next,omitempty"`
 
 	// OrgChoices ログインの手がかりに結び付いた Org が複数あり、前回の Org がその中に無いときの候補（公開 ID）。
@@ -706,6 +711,9 @@ type LoginResult struct {
 
 	// OrgId セッションが入った Org（公開 ID。Org がオフなら無し。4.4）
 	OrgId *string `json:"org_id,omitempty"`
+
+	// ReleaseTriggers `next: remediation` のとき、ロックを外せるきっかけ（`passkey_registered`、`request`、連携先のもの）
+	ReleaseTriggers *[]string `json:"release_triggers,omitempty"`
 
 	// SecondFactorMethods `next: second_factor` のとき使える2要素目（`passkey`、`totp`、認証方式のプラグインの名前（`hotp` など））
 	SecondFactorMethods *[]string `json:"second_factor_methods,omitempty"`
@@ -724,7 +732,9 @@ type LoginResult struct {
 // LoginResultNext セッションが制限つきのときの次の手順（4.1、2.8、4.12）。`second_factor` は2要素目の確認待ち、`enroll` は2要素目の
 // 登録だけ、`recovery` は新しい認証手段の登録と復旧の完了だけができる。`cancel_deletion` はアカウントの削除の
 // 猶予期間の間で、`/v1/me/account:cancel-deletion` とログアウトだけができる（4.10）。制限つきのセッションは短い期限で失効し、
-// 決まった API にしか使えない（他は未ログインの扱い）。
+// 決まった API にしか使えない（他は未ログインの扱い）。`remediation` は本人が解除できるロックの間で、解除のきっかけ
+// （`release_triggers`。passkey の登録など）とログアウトだけができる。きっかけの後、ロックより前に確認済みだったメールに
+// 解除のリンクが届く（ADR 0130）。ロックより前に登録した認証手段でのログインに限る。
 type LoginResultNext string
 
 // Me defines model for Me.
