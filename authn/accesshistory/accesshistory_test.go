@@ -375,6 +375,13 @@ func TestProjectOneInstanceAtATime(t *testing.T) {
 	if got, want := accesshistory.Next(a), accesshistory.Next(b); got != want {
 		t.Errorf("a resumes at %d, b had read to %d", got, want)
 	}
+	// 無効にして履歴を消した後は、残っている位置を使わずに作り直す。
+	f.k.Tx(t, func(ctx context.Context, tx port.Tx) error { _, err := tx.AccessHistory().Purge(ctx, 100); return err })
+	c := &accesshistory.Service{Storage: f.k.Storage, Cache: cache, Crypter: f.k.Crypter, Clock: f.k.Clock}
+	f.k.Clock.Advance(time.Minute)
+	if n, err := c.Flush(f.ctx); err != nil || n != 2 {
+		t.Errorf("rebuild = %d, %v", n, err)
+	}
 }
 
 func TestProjectHandoffKeepsTheFailureCount(t *testing.T) {

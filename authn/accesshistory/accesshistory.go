@@ -152,6 +152,8 @@ type Service struct {
 	lastPurge time.Time
 	failSeq   int64
 	failures  int
+	// last は履歴の最後の seq（共有の位置が今も使えるかの判断に使う）。
+	last int64
 	// until は今の時間枠の終わり（ゼロなら枠なし）。過ぎたら読むのをやめ、位置も書かない。
 	until time.Time
 	// leased は今の時間枠の印を持っているか。持っていない間に進んだ分は、取り直したときに履歴の最後の位置から読み直す。
@@ -262,7 +264,10 @@ func (s *Service) lease(ctx context.Context) (time.Time, bool, error) {
 // position は読んだ位置。共有の EphemeralStore に置き、時間枠の次の持ち主が引き継ぐ（履歴の行の無いイベントを読み直さず、
 // 失敗の回数も数え直さない）。消えていれば、履歴の最後の seq の次から読む。
 type position struct {
-	Next     int64 `json:"next"`
+	Next int64 `json:"next"`
+	// Last は書いたときの履歴の最後の seq。今の最後より大きければ、その後に履歴を消した（無効にした、保持期間が過ぎた）ので
+	// 位置は使わずに作り直す。
+	Last     int64 `json:"last"`
 	FailSeq  int64 `json:"fail_seq,omitempty"`
 	Failures int   `json:"failures,omitempty"`
 }
@@ -280,13 +285,14 @@ func (s *Service) savePosition(ctx context.Context) {
 	if s.Cache == nil || !s.Cache.Shared() || s.next <= 0 || s.expired() {
 		return
 	}
-	b, _ := json.Marshal(position{Next: s.next, FailSeq: s.failSeq, Failures: s.failures})
+	b, _ := json.Marshal(position{Next: s.next, Last: s.last, FailSeq: s.failSeq, Failures: s.failures})
 	if err := s.Cache.Set(context.WithoutCancel(ctx), positionKey, b, positionTTL); err != nil {
 		s.logger().WarnContext(ctx, "access history: saving the position failed", "error", err)
 	}
 }
 
-func (s *Service) loadPosition(ctx context.Context) {
+func (s *Service) loadPosition(ctx context.Context, last int64) {
+	s.last = last
 	if s.Cache == nil || !s.Cache.Shared() {
 		return
 	}
@@ -296,7 +302,7 @@ func (s *Service) loadPosition(ctx context.Context) {
 		return
 	}
 	var p position
-	if !ok || json.Unmarshal(b, &p) != nil || p.Next < s.next {
+	if !ok || json.Unmarshal(b, &p) != nil || p.Next < s.next || p.Last > last {
 		return
 	}
 	s.next, s.failSeq, s.failures = p.Next, p.FailSeq, p.Failures
@@ -308,9 +314,10 @@ func (s *Service) start(ctx context.Context) error {
 	if s.next > 0 {
 		return nil
 	}
+	var last int64
 	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
-		last, err := tx.AccessHistory().MaxSeq(ctx)
-		if err != nil {
+		var err error
+		if last, err = tx.AccessHistory().MaxSeq(ctx); err != nil {
 			return err
 		}
 		if last > 0 {
@@ -327,7 +334,7 @@ func (s *Service) start(ctx context.Context) error {
 		s.next = 0
 		return err
 	}
-	s.loadPosition(ctx)
+	s.loadPosition(ctx, last)
 	return nil
 }
 
@@ -538,6 +545,9 @@ func (s *Service) project(ctx context.Context, r audit.Record, cutoff time.Time)
 		return tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: id.NewExternal(id.AccessEntry), RealmID: e.RealmID, UserID: u.ID,
 			Seq: r.Seq, Kind: c.kind, SID: c.sid, ClientID: c.clientID, Proxy: c.proxy, Unusual: c.unusual, Data: ct, OccurredAt: e.Time})
 	})
+	if err == nil && !skip {
+		s.last = max(s.last, r.Seq)
+	}
 	return err == nil && !skip, err
 }
 
