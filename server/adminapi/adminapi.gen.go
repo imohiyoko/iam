@@ -2850,8 +2850,11 @@ type SuspendRequest struct {
 	ExternalRef *string `json:"external_ref,omitempty"`
 
 	// Reason 内部向けの理由（監査ログに出し、本人には見せない）
-	Reason   string     `json:"reason"`
-	StartsAt *time.Time `json:"starts_at,omitempty"`
+	Reason string `json:"reason"`
+
+	// Scope 停止の適用範囲（ADR 0130。ユーザーの停止だけ）。省略か両方が空なら全体（ログイン・セッションも止める）。 clients はその連携先への認可・トークンの発行と発行済みのトークンを、namespaces はその名前空間の操作の判定を止め、 ログインとセッションは止めない。
+	Scope    *SuspensionScope `json:"scope,omitempty"`
+	StartsAt *time.Time       `json:"starts_at,omitempty"`
 }
 
 // Suspension defines model for Suspension.
@@ -2870,7 +2873,10 @@ type Suspension struct {
 	LiftedAt   *time.Time `json:"lifted_at,omitempty"`
 	LiftedBy   *string    `json:"lifted_by,omitempty"`
 	Reason     string     `json:"reason"`
-	StartsAt   time.Time  `json:"starts_at"`
+
+	// Scope 停止の適用範囲（ADR 0130。ユーザーの停止だけ）。省略か両方が空なら全体（ログイン・セッションも止める）。 clients はその連携先への認可・トークンの発行と発行済みのトークンを、namespaces はその名前空間の操作の判定を止め、 ログインとセッションは止めない。
+	Scope    *SuspensionScope `json:"scope,omitempty"`
+	StartsAt time.Time        `json:"starts_at"`
 
 	// TargetId 対象の公開 ID
 	TargetId   string               `json:"target_id"`
@@ -2882,6 +2888,15 @@ type Suspension struct {
 
 // SuspensionTargetType defines model for Suspension.TargetType.
 type SuspensionTargetType string
+
+// SuspensionScope 停止の適用範囲（ADR 0130。ユーザーの停止だけ）。省略か両方が空なら全体（ログイン・セッションも止める）。 clients はその連携先への認可・トークンの発行と発行済みのトークンを、namespaces はその名前空間の操作の判定を止め、 ログインとセッションは止めない。
+type SuspensionScope struct {
+	// Clients 連携先の client_id
+	Clients *[]string `json:"clients,omitempty"`
+
+	// Namespaces 操作の名前空間（payment:send なら payment）
+	Namespaces *[]string `json:"namespaces,omitempty"`
+}
 
 // Suspensions defines model for Suspensions.
 type Suspensions struct {

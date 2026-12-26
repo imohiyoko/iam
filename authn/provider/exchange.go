@@ -666,6 +666,34 @@ func (t *Tokens) RecordImpersonationDenied(ctx context.Context, tx port.Tx, d *I
 // grantAliveUntil は認可が今使えるか（失効・期限、ログインの系列、Org、交換の元の認可、なりすましの本人）を確かめ、次に状態が
 // 変わりうる時刻を返す。使えなければ ErrInvalidToken。交換の認可は、そのフィーチャーが止まっていれば使えない（fail-closed）。
 func (t *Tokens) grantAliveUntil(ctx context.Context, tx port.Tx, g port.Grant, now time.Time) (time.Time, error) {
+	next, err := t.grantStateUntil(ctx, tx, g, now)
+	if err != nil {
+		return next, err
+	}
+	return clientUnlockedUntil(ctx, tx, g, now, next)
+}
+
+// clientUnlockedUntil は、本人に認可の連携先を範囲にした停止（ADR 0130）が認可の後に効いていれば ErrInvalidToken を返す。
+// 予約の開始が next より前なら、その時刻を返す（キャッシュの期限）。本人のいない認可（サービスアカウント）は見ない。
+func clientUnlockedUntil(ctx context.Context, tx port.Tx, g port.Grant, now, next time.Time) (time.Time, error) {
+	if g.UserID == "" {
+		return next, nil
+	}
+	at, err := accountstate.CheckClient(ctx, tx, g.RealmID, g.UserID, g.ClientID, g.CreatedAt, now)
+	if errors.As(err, new(*accountstate.UnavailableError)) {
+		return time.Time{}, ErrInvalidToken
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	if at != nil {
+		next = earliestOf(next, *at)
+	}
+	return next, nil
+}
+
+// grantStateUntil は grantAliveUntil のうち、連携先の範囲の停止を除いた確かめ。
+func (t *Tokens) grantStateUntil(ctx context.Context, tx port.Tx, g port.Grant, now time.Time) (time.Time, error) {
 	if revoked(g, now) {
 		return time.Time{}, ErrInvalidToken
 	}

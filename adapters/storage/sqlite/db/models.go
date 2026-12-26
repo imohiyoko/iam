@@ -374,6 +374,7 @@ type AuthnSuspension struct {
 	LiftedAt    sql.NullString
 	LiftedBy    string
 	LiftReason  string
+	Scope       string
 }
 
 type AuthnUser struct {

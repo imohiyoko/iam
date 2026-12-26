@@ -4686,6 +4686,16 @@ components:
         starts_at: { type: string, format: date-time }
         ends_at: { type: string, format: date-time }
         external_ref: { type: string, maxLength: 200, description: 外部のシステム（課金など）の参照。冪等にする }
+        scope: { $ref: '#/components/schemas/SuspensionScope' }
+    SuspensionScope:
+      type: object
+      description: >-
+        停止の適用範囲（ADR 0130。ユーザーの停止だけ）。省略か両方が空なら全体（ログイン・セッションも止める）。
+        clients はその連携先への認可・トークンの発行と発行済みのトークンを、namespaces はその名前空間の操作の判定を止め、
+        ログインとセッションは止めない。
+      properties:
+        clients: { type: array, maxItems: 20, items: { type: string }, description: 連携先の client_id }
+        namespaces: { type: array, maxItems: 20, items: { type: string }, description: 操作の名前空間（payment:send なら payment） }
     LiftRequest:
       type: object
       required: [reason]
@@ -4710,6 +4720,7 @@ components:
         lifted_at: { type: string, format: date-time }
         lifted_by: { type: string }
         lift_reason: { type: string, description: 解除の理由（ADR 0130）。理由を残す前に解除した停止には無い }
+        scope: { $ref: '#/components/schemas/SuspensionScope' }
     Suspensions:
       type: object
       required: [suspensions]

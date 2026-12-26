@@ -2,6 +2,7 @@ package account
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ const (
 const (
 	maxReason      = 1000
 	maxExternalRef = 200
+	maxScope       = 20
 )
 
 var (
@@ -35,6 +37,8 @@ var (
 	// ErrReason は理由が空か長すぎる（管理操作は理由を必須にする。4.13）。
 	ErrReason             = errs.WithCode(errs.KindInvalid, "invalid_reason", "reason is required and at most 1000 bytes")
 	ErrExternalRefTooLong = errs.WithCode(errs.KindInvalid, "invalid_external_ref", "external_ref too long")
+	// ErrInvalidScope は適用範囲が使えない（ユーザー以外の停止、多すぎる、知らない連携先・名前空間。ADR 0130）。
+	ErrInvalidScope = errs.WithCode(errs.KindInvalid, "invalid_scope", "scope is only for user suspensions, at most 20 clients and 20 namespaces")
 )
 
 // Suspend は停止の指定。
@@ -48,6 +52,9 @@ type Suspend struct {
 	EndsAt *time.Time
 	// ExternalRef は外部のシステムの参照。同じ対象・種別・参照の停止があれば、新しく作らずそれを返す（冪等）。
 	ExternalRef string
+	// Scope は適用範囲（ADR 0130）。ゼロ値なら全体。範囲を限れるのはユーザーの停止だけ。Clients は連携先の公開の
+	// client_id で渡し、保存の前に内部 ID にする（知らない連携先は ErrInvalidScope）。名前空間の形は呼び出し側で確かめる。
+	Scope port.SuspensionScope
 }
 
 // Categories は使える停止の種別。
@@ -88,6 +95,9 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 	if len(in.ExternalRef) > maxExternalRef {
 		return port.Suspension{}, false, ErrExternalRefTooLong
 	}
+	if !in.Scope.Global() && (t.Type != port.SuspensionTargetUser || len(in.Scope.Clients) > maxScope || len(in.Scope.Namespaces) > maxScope) {
+		return port.Suspension{}, false, ErrInvalidScope
+	}
 	now := s.Clock.Now()
 	start := now
 	if in.StartsAt != nil && in.StartsAt.After(now) {
@@ -111,10 +121,14 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 			return port.Suspension{}, false, ErrLastRealmOwner
 		}
 	}
+	scope, err := internalScope(ctx, tx, realmID, in.Scope)
+	if err != nil {
+		return port.Suspension{}, false, err
+	}
 	sp := port.Suspension{
 		ID: id.New(id.Suspension), PublicID: id.NewExternal(id.Suspension), RealmID: realmID,
 		TargetType: t.Type, TargetID: t.ID, Category: in.Category, Reason: in.Reason,
-		ExternalRef: in.ExternalRef, StartsAt: start, EndsAt: in.EndsAt, CreatedBy: actor.ID, CreatedAt: now,
+		ExternalRef: in.ExternalRef, StartsAt: start, EndsAt: in.EndsAt, CreatedBy: actor.ID, CreatedAt: now, Scope: scope,
 	}
 	if err := tx.Suspensions().Create(ctx, sp); err != nil {
 		return port.Suspension{}, false, err
@@ -139,7 +153,28 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 	if sp.ExternalRef != "" {
 		details["external_ref"] = sp.ExternalRef
 	}
+	if !sp.Scope.Global() {
+		details["scope"] = map[string]any{"clients": in.Scope.Clients, "namespaces": in.Scope.Namespaces}
+	}
 	return sp, true, s.record(ctx, tx, realmID, t.label()+".suspended", actor, requestID, details)
+}
+
+// internalScope は適用範囲の連携先を公開の client_id から内部 ID にする。
+func internalScope(ctx context.Context, tx port.Tx, realmID string, in port.SuspensionScope) (port.SuspensionScope, error) {
+	out := port.SuspensionScope{Namespaces: slices.Clone(in.Namespaces)}
+	for _, c := range in.Clients {
+		cl, err := tx.Clients().GetByPublicID(ctx, realmID, c)
+		if errors.Is(err, errs.NotFound) {
+			return port.SuspensionScope{}, ErrInvalidScope
+		}
+		if err != nil {
+			return port.SuspensionScope{}, err
+		}
+		if !slices.Contains(out.Clients, cl.ID) {
+			out.Clients = append(out.Clients, cl.ID)
+		}
+	}
+	return out, nil
 }
 
 func validReason(r string) bool { return strings.TrimSpace(r) != "" && len(r) <= maxReason }

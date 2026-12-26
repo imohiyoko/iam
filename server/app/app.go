@@ -482,7 +482,8 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 		a.accounts.Orgs, a.sessions.Orgs = a.orgs, a.orgs
 	}
 	// 判定の材料のキャッシュは、セッションの検証と同じ反映の遅れの上限（5.3）まで。
-	a.authz = &check.Checker{Storage: d.Storage, Clock: d.Clock, TTL: ss.ValidityMaxDelay.D(), NestedGroups: plan.IsActive(feature.NestedGroups)}
+	a.authz = &check.Checker{Storage: d.Storage, Clock: d.Clock, TTL: ss.ValidityMaxDelay.D(), NestedGroups: plan.IsActive(feature.NestedGroups),
+		Locks: authzLocks{}}
 	if a.orgs != nil {
 		a.authz.Members, a.authz.Hierarchy = authzMembers{}, a.orgs.Hierarchy
 	}
