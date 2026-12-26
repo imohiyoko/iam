@@ -945,3 +945,26 @@ func TestAssuranceLevelChange(t *testing.T) {
 		}
 	}
 }
+
+// TestTransmitterSkipsNonBlockingSuspensions は、範囲を限った停止と印だけの停止（blocks_login: false。ADR 0130）を
+// account-disabled として送らないことを確かめる。
+func TestTransmitterSkipsNonBlockingSuspensions(t *testing.T) {
+	e := newTxEnv(t)
+	u := e.k.SeedUser(t)
+	reqd := []string{ssf.EventAccountDisabled}
+	var s port.SSFStream
+	e.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		var err error
+		if s, err = e.tr.Create(ctx, tx, e.k.RealmID, receiver, ssf.StreamInput{Delivery: &ssf.Delivery{Method: ssf.DeliveryPollURN}, EventsRequested: &reqd}); err != nil {
+			return err
+		}
+		return e.tr.AddSubject(ctx, tx, e.k.RealmID, issuer, receiver, s.ID, &ssf.Subject{Format: ssf.FormatIssSub, Iss: issuer, Sub: u.PublicID})
+	})
+	now := e.k.Clock.Now().Format(time.RFC3339Nano)
+	e.record(t, audit.Event{Type: "user.suspended", Details: map[string]any{"user_id": u.PublicID, "starts_at": now, "blocks_login": false}})
+	e.record(t, audit.Event{Type: "user.suspension_started", Details: map[string]any{"user_id": u.PublicID, "blocks_login": false}})
+	e.record(t, audit.Event{Type: "user.suspended", Details: map[string]any{"user_id": u.PublicID, "starts_at": now}})
+	if got := e.poll(t, s.ID, ssf.PollRequest{}); len(got.Sets) != 1 {
+		t.Fatalf("poll = %+v", got)
+	}
+}

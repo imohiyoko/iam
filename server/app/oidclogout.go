@@ -28,8 +28,8 @@ func (a *App) endOnSuspensionStart(ctx context.Context, tx port.Tx, e port.Sched
 	if err != nil {
 		return err
 	}
-	if sp.LiftedAt != nil || sp.TargetType != port.SuspensionTargetUser {
-		return nil
+	if sp.LiftedAt != nil || sp.TargetType != port.SuspensionTargetUser || !sp.BlocksLogin() {
+		return nil // 範囲を限った停止と印だけの停止はセッションを止めない（ADR 0130）
 	}
 	return a.sessions.EndUserTx(ctx, tx, e.RealmID, sp.TargetID, session.ReasonSuspended, "")
 }
