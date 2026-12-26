@@ -7,7 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/imohiyoko/iam/authn/account"
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	passkeym "github.com/imohiyoko/iam/authn/method/passkey"
 	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authn/session"
@@ -734,7 +735,7 @@ func (s publicServer) AcceptInvitation(ctx context.Context, req publicapi.Accept
 				IP: c.IP, UserAgent: c.UserAgent, RequestID: c.RequestID, ReplaceToken: replace, OrgID: acc.Joined.Org.ID,
 			}
 			is, err := s.a.sessions.Issue(ctx, tx, in)
-			if _, ok := errors.AsType[*account.UnavailableError](err); ok {
+			if _, ok := errors.AsType[*accountstate.UnavailableError](err); ok {
 				// 招待された Org のログインポリシー（passkey 必須など）を満たさなければ、参加は済ませて個人 Org に入る。
 				in.OrgID = ""
 				is, err = s.a.sessions.Issue(ctx, tx, in)

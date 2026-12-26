@@ -17,7 +17,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/imohiyoko/iam/authn/account"
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
@@ -117,7 +118,7 @@ func (s *Service) redeem(ctx context.Context, realmID, token string, c Client, r
 	seal, used, typ, method := purpose, "loginlink:v1:used:", "login.succeeded", "login_link"
 	var ignore []string
 	if recovery {
-		seal, used, typ, method, ignore = purposeRecovery, "recoverylink:v1:used:", "recovery.started", "operator_link", account.RecoveryIgnores
+		seal, used, typ, method, ignore = purposeRecovery, "recoverylink:v1:used:", "recovery.started", "operator_link", accountstate.RecoveryIgnores
 	}
 	sealed, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil || len(token) > 1024 {
@@ -152,7 +153,7 @@ func (s *Service) redeem(ctx context.Context, realmID, token string, c Client, r
 		if err != nil {
 			return err
 		}
-		if _, err := account.Check(ctx, tx, u, now, now, ignore...); err != nil {
+		if _, err := accountstate.Check(ctx, tx, u, now, now, ignore...); err != nil {
 			return err
 		}
 		if out, err = s.Sessions.Issue(ctx, tx, session.Issue{

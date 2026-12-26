@@ -597,7 +597,7 @@ func otherOwners(ctx context.Context, tx port.Tx, realmID, userID string, now ti
 	return n, nil
 }
 
-// usableAt はユーザーが now に有効期間の内で、停止中でないかを返す（account.Check と同じ規則。authz は authn を import しない）。
+// usableAt はユーザーが now に有効期間の内で、停止中でないかを返す（account/state の Check と同じ規則。authz は authn・account を import しない。ADR 0129）。
 func usableAt(ctx context.Context, tx port.Tx, u port.User, now time.Time) (bool, error) {
 	if (u.ValidFrom != nil && now.Before(*u.ValidFrom)) || (u.ValidUntil != nil && !now.Before(*u.ValidUntil)) {
 		return false, nil

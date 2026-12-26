@@ -23,6 +23,8 @@ import (
 	"slices"
 	"time"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/notify"
 	"github.com/imohiyoko/iam/authn/session"
@@ -399,7 +401,7 @@ func (s *Service) verify(ctx context.Context, realmID string, in Verify) (Verifi
 		if err != nil {
 			return err
 		}
-		if _, err := account.Check(ctx, tx, u, now, now); err != nil {
+		if _, err := accountstate.Check(ctx, tx, u, now, now); err != nil {
 			return err
 		}
 		is, err := s.Sessions.Issue(ctx, tx, session.Issue{
@@ -514,7 +516,7 @@ func (s *Service) verifyRecovery(ctx context.Context, realmID string, in Verify)
 		if err != nil {
 			return err
 		}
-		if _, err := account.Check(ctx, tx, u, now, now, account.RecoveryIgnores...); err != nil {
+		if _, err := accountstate.Check(ctx, tx, u, now, now, accountstate.RecoveryIgnores...); err != nil {
 			return err
 		}
 		// 開始の後にメールが外されていれば通さない。

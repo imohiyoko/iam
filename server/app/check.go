@@ -6,7 +6,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/imohiyoko/iam/authn/account"
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/pat"
 	"github.com/imohiyoko/iam/authn/provider"
 	"github.com/imohiyoko/iam/authn/serviceaccount"
@@ -303,11 +304,11 @@ func (s adminServer) checkUser(ctx context.Context, tx port.Tx, publicID string)
 		return check.Principal{}, nil, err
 	}
 	now := s.a.deps.Clock.Now()
-	if _, err := account.Check(ctx, tx, u, now, now); err != nil {
-		if ue, ok := errors.AsType[*account.UnavailableError](err); ok {
+	if _, err := accountstate.Check(ctx, tx, u, now, now); err != nil {
+		if ue, ok := errors.AsType[*accountstate.UnavailableError](err); ok {
 			return check.Principal{}, unavailableReasons(ue), nil
 		}
-		if errors.Is(err, account.ErrInactive) {
+		if errors.Is(err, accountstate.ErrInactive) {
 			return check.Principal{}, []string{"inactive"}, nil
 		}
 		return check.Principal{}, nil, err
@@ -316,7 +317,7 @@ func (s adminServer) checkUser(ctx context.Context, tx port.Tx, publicID string)
 }
 
 // unavailableReasons は使えない主体の理由のコード。空でも nil にしない（nil は「使える」の意味なので）。
-func unavailableReasons(ue *account.UnavailableError) []string {
+func unavailableReasons(ue *accountstate.UnavailableError) []string {
 	if r := ue.Reasons(); r != nil {
 		return r
 	}
@@ -331,7 +332,7 @@ func (s adminServer) checkServiceAccount(ctx context.Context, tx port.Tx, accoun
 		return check.Principal{}, nil, err
 	}
 	if err := serviceaccount.Available(ctx, tx, a, s.a.deps.Clock.Now()); err != nil {
-		if ue, ok := errors.AsType[*account.UnavailableError](err); ok {
+		if ue, ok := errors.AsType[*accountstate.UnavailableError](err); ok {
 			return check.Principal{}, unavailableReasons(ue), nil
 		}
 		if errors.Is(err, serviceaccount.ErrDeleted) {

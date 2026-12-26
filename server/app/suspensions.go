@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"slices"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authn/serviceaccount"
@@ -20,7 +22,7 @@ import (
 
 // suspensionPerm は種別を停止・解除する権限。realm で足した種別は realm:owner（suspensions:*）だけ。
 func suspensionPerm(category string) string {
-	if slices.Contains(account.BuiltinCategories, category) {
+	if slices.Contains(accountstate.BuiltinCategories, category) {
 		return role.SuspensionPerm(category)
 	}
 	return role.PermSuspensionsAny

@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/serviceaccount"
 	"github.com/imohiyoko/iam/authn/session"
@@ -387,7 +389,7 @@ func (e ssfEffects) RevokePassword(ctx context.Context, tx port.Tx, realmID stri
 }
 
 func (e ssfEffects) Suspend(ctx context.Context, tx port.Tx, realmID string, u port.User, ref, reason string, actor audit.Actor, requestID string) (func(), error) {
-	sp, created, err := e.a.accounts.SuspendUser(ctx, tx, realmID, u, account.Suspend{Category: account.CategorySecurityRisk, Reason: reason,
+	sp, created, err := e.a.accounts.SuspendUser(ctx, tx, realmID, u, account.Suspend{Category: accountstate.CategorySecurityRisk, Reason: reason,
 		ExternalRef: ref}, actor, requestID)
 	if errors.Is(err, account.ErrLastRealmOwner) {
 		return nil, ssf.ErrNotApplied

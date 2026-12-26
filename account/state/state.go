@@ -1,4 +1,8 @@
-package account
+// Package state はアカウントが使えるかの判定を持つ（design.md 4.7〜4.9、ADR 0129）。
+//
+// 読むだけのパッケージで、認証（セッション・トークンの検証、ログイン）と Org はアカウント管理の実装ではなくここを import する。
+// アカウント管理を同期で呼ばず、Storage から状態を自分で読む（ADR 0091）。
+package state
 
 import (
 	"context"
@@ -9,6 +13,17 @@ import (
 
 	"github.com/imohiyoko/iam/shared/port"
 )
+
+// 停止の種別（design.md 4.7）。realm で足せる（account.Service.ExtraCategories）。
+const (
+	CategoryTOSViolation    = "tos_violation"
+	CategoryCustomerRequest = "customer_request"
+	CategorySecurityRisk    = "security_risk"
+	CategoryBilling         = "billing"
+)
+
+// BuiltinCategories は組み込みの停止の種別。
+var BuiltinCategories = []string{CategoryTOSViolation, CategoryCustomerRequest, CategorySecurityRisk, CategoryBilling}
 
 // CodeOutsideValidity は有効期間の外の拒否理由（4.9）。
 const CodeOutsideValidity = "outside_validity"
