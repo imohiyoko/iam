@@ -41,6 +41,8 @@ var (
 	// ErrInvalidScope は適用範囲が使えない（ユーザー以外の停止、多すぎる、知らない連携先・名前空間。ADR 0130）。
 	ErrInvalidScope = errs.WithCode(errs.KindInvalid, "invalid_scope", "scope is only for user suspensions, at most 20 clients and 20 namespaces")
 	// ErrInvalidSelfRelease は本人による解除のきっかけが使えない（ユーザー以外の停止、多すぎる、名前の形が違う。ADR 0130）。
+	// ErrInvalidEffect は効き方が使えない（知らない値、印だけの停止に適用範囲・本人による解除を付けた。ADR 0130）。
+	ErrInvalidEffect      = errs.WithCode(errs.KindInvalid, "invalid_effect", "effect must be empty or flag, and a flag has no scope or self_release")
 	ErrInvalidSelfRelease = errs.WithCode(errs.KindInvalid, "invalid_self_release", "self_release is only for user suspensions, at most 10 triggers of [a-z][a-z0-9_]* up to 64 bytes")
 )
 
@@ -73,6 +75,8 @@ type Suspend struct {
 	Scope port.SuspensionScope
 	// SelfRelease は本人が解除できるきっかけ（ADR 0130）。空なら本人は解除できない。本人が解除できるのはユーザーの停止だけ。
 	SelfRelease []string
+	// Effect は効き方（ADR 0130）。空なら止める。port.SuspensionEffectFlag なら印だけ（何も止めず、本人には出さない）。
+	Effect string
 }
 
 // Categories は使える停止の種別。
@@ -120,6 +124,9 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 		slices.ContainsFunc(in.SelfRelease, func(x string) bool { return !ValidTrigger(x) })) {
 		return port.Suspension{}, false, ErrInvalidSelfRelease
 	}
+	if (in.Effect != "" && in.Effect != port.SuspensionEffectFlag) || (in.Effect == port.SuspensionEffectFlag && (!in.Scope.Global() || len(in.SelfRelease) > 0)) {
+		return port.Suspension{}, false, ErrInvalidEffect
+	}
 	now := s.Clock.Now()
 	start := now
 	if in.StartsAt != nil && in.StartsAt.After(now) {
@@ -134,7 +141,7 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 		}
 	}
 	// 最後の使える realm:owner は止めない（止めると管理 API だけでは realm を管理できる人がいなくなる。予約も同じ）。
-	if t.Type == port.SuspensionTargetUser && s.Roles != nil {
+	if t.Type == port.SuspensionTargetUser && s.Roles != nil && in.Effect != port.SuspensionEffectFlag {
 		last, err := s.Roles.IsLastOwner(ctx, tx, realmID, t.ID, now)
 		if err != nil {
 			return port.Suspension{}, false, err
@@ -151,13 +158,17 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 		ID: id.New(id.Suspension), PublicID: id.NewExternal(id.Suspension), RealmID: realmID,
 		TargetType: t.Type, TargetID: t.ID, Category: in.Category, Reason: in.Reason,
 		ExternalRef: in.ExternalRef, StartsAt: start, EndsAt: in.EndsAt, CreatedBy: actor.ID, CreatedAt: now, Scope: scope,
-		SelfRelease: dedupe(in.SelfRelease),
+		SelfRelease: dedupe(in.SelfRelease), Effect: in.Effect,
 	}
 	if err := tx.Suspensions().Create(ctx, sp); err != nil {
 		return port.Suspension{}, false, err
 	}
 	key := t.label() + "_id"
 	boundary := map[string]any{key: t.PublicID, "suspension_id": sp.PublicID, "category": sp.Category}
+	// ログインを止めない停止は、境界のイベントで連携先に知らせない（SSF の account-disabled など。ADR 0130）。
+	if !sp.BlocksLogin() {
+		boundary["blocks_login"] = false
+	}
 	if start.After(now) {
 		if err := eventlog.Schedule(ctx, tx, s.Clock, realmID, sp.PublicID, t.label()+".suspension_started", start, boundary); err != nil {
 			return port.Suspension{}, false, err
@@ -181,6 +192,12 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 	}
 	if len(sp.SelfRelease) > 0 {
 		details["self_release"] = sp.SelfRelease
+	}
+	if sp.Effect != "" {
+		details["effect"] = sp.Effect
+	}
+	if !sp.BlocksLogin() {
+		details["blocks_login"] = false
 	}
 	return sp, true, s.record(ctx, tx, realmID, t.label()+".suspended", actor, requestID, details)
 }

@@ -91,12 +91,19 @@ func translate(ctx context.Context, tx port.Tx, e audit.Event) ([]item, error) {
 	case "session.created":
 		return assurance(ctx, tx, e, user)
 	case "user.suspended":
+		// 範囲を限った停止と印だけの停止はアカウントを止めないので送らない（ADR 0130）。
+		if blocks, ok := e.Details["blocks_login"].(bool); ok && !blocks {
+			return nil, nil
+		}
 		// 予約の停止は、始まったとき（user.suspension_started）に送る。
 		if starts, err := time.Parse(time.RFC3339Nano, detail(e, "starts_at")); err != nil || starts.After(e.Time) {
 			return nil, nil
 		}
 		return disabled(e, user), nil
 	case "user.suspension_started", "user.validity_ended":
+		if blocks, ok := e.Details["blocks_login"].(bool); ok && !blocks {
+			return nil, nil
+		}
 		return disabled(e, user), nil
 	case "user.deleted":
 		if user == "" {

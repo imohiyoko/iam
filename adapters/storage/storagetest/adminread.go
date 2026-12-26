@@ -76,7 +76,12 @@ func testUserSearch(t *testing.T, h Harness) {
 		sc.StartsAt = now.Add(time.Hour)
 		sd := newSuspension(r, d.ID)
 		sd.EndsAt = ptr(now)
-		for _, x := range []port.Suspension{sb, sa, sc, sd} {
+		// 印だけの停止と範囲を限った停止は、停止中に数えない（ログインを止めない。ADR 0130）。
+		fa := newSuspension(r, a.ID)
+		fa.Effect = port.SuspensionEffectFlag
+		pa := newSuspension(r, a.ID)
+		pa.Scope = port.SuspensionScope{Namespaces: []string{"payment"}}
+		for _, x := range []port.Suspension{sb, sa, sc, sd, fa, pa} {
 			if err := tx.Suspensions().Create(ctx, x); err != nil {
 				return err
 			}

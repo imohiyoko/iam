@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -257,5 +258,53 @@ func TestRemediationSession(t *testing.T) {
 	}
 	if status, res, _ := l.passkeyLogin(t, old); status != 200 || res["next"] != nil {
 		t.Fatalf("login after release: %d %v", status, res)
+	}
+}
+
+// TestFlagSuspension は、印だけの停止（effect: flag。ADR 0130）がログインもセッションも止めず、一覧には残ることを確かめる。
+func TestFlagSuspension(t *testing.T) {
+	l := newLoginEnv(t)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	_, cookie := l.login(t, "erin@example.com")
+	erin := l.userID(t, "erin@example.com")
+	path := "/v1/admin/users/" + erin + "/suspensions"
+
+	for _, body := range []map[string]any{
+		{"category": "tos_violation", "reason": "x", "effect": "flag", "self_release": []string{"request"}},
+		{"category": "tos_violation", "reason": "x", "effect": "flag", "scope": map[string]any{"namespaces": []string{"payment"}}},
+	} {
+		if status, out := l.admin(t, path, owner, body); status != 400 || out["error"] != "invalid_effect" {
+			t.Fatalf("invalid flag %v: %d %v", body, status, out)
+		}
+	}
+	status, sp := l.admin(t, path, owner, map[string]any{"category": "tos_violation", "reason": "スパムの疑い 75", "effect": "flag"})
+	if status != 201 || sp["effect"] != "flag" || sp["active"] != true {
+		t.Fatalf("flag: %d %v", status, sp)
+	}
+	if status, _ := l.me(t, cookie); status != 200 {
+		t.Fatalf("session after flag: %d", status)
+	}
+	if w := l.loginVerify(t, "erin@example.com"); w.Code != 200 {
+		t.Fatalf("login after flag: %d %s", w.Code, w.Body)
+	}
+	var users struct {
+		Users []struct {
+			ID string `json:"id"`
+		} `json:"users"`
+	}
+	if status := l.adminGet(t, "/v1/admin/users?status=suspended", owner, &users); status != 200 {
+		t.Fatalf("search: %d", status)
+	}
+	for _, u := range users.Users {
+		if u.ID == erin {
+			t.Fatal("flagged user listed as suspended")
+		}
+	}
+	if status := l.adminGet(t, "/v1/admin/users?status=active", owner, &users); status != 200 || !slices.ContainsFunc(users.Users, func(u struct {
+		ID string `json:"id"`
+	}) bool {
+		return u.ID == erin
+	}) {
+		t.Fatalf("flagged user not listed as active: %d %+v", status, users)
 	}
 }

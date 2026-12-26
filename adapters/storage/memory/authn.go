@@ -117,7 +117,7 @@ func (r users) activeMember(u port.User, orgID string) bool {
 func suspendedAt(ss map[string]port.Suspension, realmID string, t port.SuspensionTarget, targetID string, now time.Time) bool {
 	for _, s := range ss {
 		if s.RealmID == realmID && s.TargetType == t && s.TargetID == targetID && !s.StartsAt.After(now) &&
-			(s.EndsAt == nil || s.EndsAt.After(now)) && (s.LiftedAt == nil || s.LiftedAt.After(now)) {
+			(s.EndsAt == nil || s.EndsAt.After(now)) && (s.LiftedAt == nil || s.LiftedAt.After(now)) && s.BlocksLogin() {
 			return true
 		}
 	}

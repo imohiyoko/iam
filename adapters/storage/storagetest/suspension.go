@@ -78,6 +78,7 @@ func testSuspensions(t *testing.T, h Harness) {
 		scoped := newSuspension(r, id.New(id.User))
 		scoped.Scope = port.SuspensionScope{Clients: []string{"cli_a"}, Namespaces: []string{"payment", "billing"}}
 		scoped.SelfRelease = []string{"request", "terms_accepted"}
+		scoped.Effect = port.SuspensionEffectFlag
 		if err := repo.Create(ctx, scoped); err != nil {
 			return err
 		}

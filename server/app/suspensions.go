@@ -131,6 +131,9 @@ func (s adminServer) suspensionView(ctx context.Context, tx port.Tx, sp port.Sus
 	if len(sp.SelfRelease) > 0 {
 		v.SelfRelease = new(slices.Clone(sp.SelfRelease))
 	}
+	if sp.Effect != "" {
+		v.Effect = new(adminapi.SuspensionEffect(sp.Effect))
+	}
 	if !sp.Scope.Global() {
 		sc := adminapi.SuspensionScope{}
 		if len(sp.Scope.Clients) > 0 {
@@ -240,6 +243,9 @@ func (s adminServer) suspend(ctx context.Context, body *adminapi.SuspendRequest,
 	if body.SelfRelease != nil {
 		in.SelfRelease = *body.SelfRelease
 	}
+	if body.Effect != nil {
+		in.Effect = string(*body.Effect)
+	}
 	var sub subject
 	var out adminapi.Suspension
 	var created bool
@@ -256,8 +262,8 @@ func (s adminServer) suspend(ctx context.Context, body *adminapi.SuspendRequest,
 			return err
 		}
 		// 今から効くユーザーの停止は、ログインの系列を終える（Back-Channel Logout。予約は始まりの時刻に scheduler で）。
-		// 範囲を限った停止はログインとセッションを止めない（ADR 0130）。
-		if created && sp.TargetType == port.SuspensionTargetUser && sp.Scope.Global() && !sp.StartsAt.After(s.a.deps.Clock.Now()) {
+		// 範囲を限った停止と印だけの停止はログインとセッションを止めない（ADR 0130）。
+		if created && sp.TargetType == port.SuspensionTargetUser && sp.BlocksLogin() && !sp.StartsAt.After(s.a.deps.Clock.Now()) {
 			if err := s.a.sessions.EndUserTx(ctx, tx, s.a.realm.ID, sp.TargetID, session.ReasonSuspended, requestID(ctx)); err != nil {
 				return err
 			}

@@ -21,7 +21,8 @@ WHERE u.realm_id = sqlc.arg(realm_id) AND u.public_id > sqlc.arg(after)
         WHERE m.realm_id = u.realm_id AND m.user_id = u.id AND m.org_id = sqlc.arg(org_id) AND m.status = 'active'))
     AND (sqlc.arg(suspended) = '' OR (sqlc.arg(suspended) = 'yes') = EXISTS (SELECT 1 FROM authn_suspensions s
         WHERE s.realm_id = u.realm_id AND s.target_type = 'user' AND s.target_id = u.id AND s.starts_at <= sqlc.arg(now)
-            AND (s.ends_at IS NULL OR s.ends_at > sqlc.arg(now)) AND (s.lifted_at IS NULL OR s.lifted_at > sqlc.arg(now))))
+            AND (s.ends_at IS NULL OR s.ends_at > sqlc.arg(now)) AND (s.lifted_at IS NULL OR s.lifted_at > sqlc.arg(now))
+            AND s.scope = '' AND s.effect = ''))
 ORDER BY u.public_id LIMIT sqlc.arg(lim);
 
 -- name: CreateEmail :exec
@@ -208,8 +209,8 @@ DELETE FROM authz_group_members WHERE member_type = 'user' AND member_id = sqlc.
 
 -- name: CreateSuspension :exec
 INSERT INTO authn_suspensions (id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at,
-    created_by, created_at, lifted_at, lifted_by, scope, self_release)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    created_by, created_at, lifted_at, lifted_by, scope, self_release, effect)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetSuspensionByPublicID :one
 SELECT * FROM authn_suspensions WHERE realm_id = ? AND public_id = ?;
