@@ -233,7 +233,7 @@ func (s *Service) start(ctx context.Context) error {
 //
 // イベントごとに短いトランザクション（読み取りと書き込み）に分け、GeoIP はトランザクションの外で引く（Storage のロックを長く
 // 持たず、ログインを待たせない）。1 件の失敗は次の回に読み直し、同じイベントで maxAttempts 回続けて失敗したら飛ばして先に進む
-// （1 人の鍵の不具合などで、全員の履歴を止めない）。
+// （1 人の鍵の不具合などで、全員の履歴を止めない）。Storage の障害は飛ばさずに読み直す。
 func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
 	var rs []audit.Record
 	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
@@ -250,6 +250,10 @@ func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
 	for _, r := range rs {
 		ok, err := s.project(ctx, r, cutoff)
 		if err != nil {
+			// Storage の障害などは何度でも読み直す。飛ばすのは、このイベントに固有の失敗（鍵・暗号・壊れた行）だけ。
+			if _, own := errors.AsType[*eventError](err); !own {
+				return n, false, fmt.Errorf("audit seq %d: %w", r.Seq, err)
+			}
 			if s.failSeq != r.Seq {
 				s.failSeq, s.failures = r.Seq, 0
 			}
@@ -266,6 +270,13 @@ func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
 	}
 	return n, len(rs) >= s.batch(), nil
 }
+
+// eventError はイベント（とその本人）に固有の失敗（鍵・暗号・壊れた行）。続けば飛ばす。ほかの失敗（Storage の障害など）は
+// 飛ばさずに読み直す。
+type eventError struct{ err error }
+
+func (e *eventError) Error() string { return e.err.Error() }
+func (e *eventError) Unwrap() error { return e.err }
 
 // candidate は監査ログのイベントから読み取った、履歴の 1 件の元。
 type candidate struct {
@@ -382,15 +393,23 @@ func (s *Service) project(ctx context.Context, r audit.Record, cutoff time.Time)
 	if err != nil {
 		return false, err
 	}
-	// 書き込み。
+	// 書き込み。読み取りの後に統合・削除されていれば作らない（統合で消した履歴を作り直さない）。
 	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		cur, err := tx.Users().Get(ctx, e.RealmID, u.ID)
+		if errors.Is(err, errs.NotFound) || (err == nil && cur.Status != port.UserActive) {
+			skip = true
+			return nil
+		}
+		if err != nil {
+			return err
+		}
 		ct, err := s.Crypter.Encrypt(ctx, tx.DataKeys(), u.ID, b, aad(u.ID))
 		if errors.Is(err, pii.ErrShredded) {
 			skip = true
 			return nil
 		}
 		if err != nil {
-			return err
+			return &eventError{err}
 		}
 		return tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: id.NewExternal(id.AccessEntry), RealmID: e.RealmID, UserID: u.ID,
 			Seq: r.Seq, Kind: c.kind, SID: c.sid, ClientID: c.clientID, Proxy: c.proxy, Unusual: c.unusual, Data: ct, OccurredAt: e.Time})
@@ -413,7 +432,7 @@ func (s *Service) inherit(ctx context.Context, tx port.Tx, realmID, userID strin
 		return nil
 	}
 	if err != nil {
-		return err
+		return &eventError{err}
 	}
 	c.data.SessionID, c.data.DeviceID, c.data.Network, c.data.Browser = d.SessionID, d.DeviceID, d.Network, d.Browser
 	c.data.Country, c.data.Region, c.data.ASN, c.data.ASNOrg, c.data.Inherited = d.Country, d.Region, d.ASN, d.ASNOrg, true

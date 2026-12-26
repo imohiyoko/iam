@@ -264,3 +264,39 @@ func TestProjectSkipsPoisonEvent(t *testing.T) {
 		t.Fatalf("logins = %+v", es) // 壊れた行は照会で飛ばし、後ろのログインは作られている
 	}
 }
+
+// flaky は書き込みのトランザクションを fail 回だけ失敗させる Storage（Storage の障害）。
+type flaky struct {
+	port.Storage
+	fail int
+}
+
+func (f *flaky) Tx(ctx context.Context, fn func(context.Context, port.Tx) error) error {
+	return f.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		if err := fn(ctx, tx); err != nil {
+			return err
+		}
+		if n, _ := tx.AccessHistory().Count(ctx); n > 0 && f.fail > 0 {
+			f.fail--
+			return errors.New("storage down")
+		}
+		return nil
+	})
+}
+
+// Storage の障害では、何度失敗してもイベントを飛ばさない。
+func TestProjectRetriesStorageFailures(t *testing.T) {
+	f := newFixture(t)
+	u := f.k.SeedUser(t)
+	st := &flaky{Storage: f.k.Storage, fail: 5}
+	s := &accesshistory.Service{Storage: st, Crypter: f.k.Crypter, Clock: f.k.Clock}
+	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_A", Details: map[string]any{"sid": "ses_A"}})
+	for i := range 5 {
+		if _, err := s.Flush(f.ctx); err == nil {
+			t.Fatalf("attempt %d succeeded", i+1)
+		}
+	}
+	if n, err := s.Flush(f.ctx); err != nil || n != 1 {
+		t.Fatalf("after recovery = %d, %v", n, err)
+	}
+}
