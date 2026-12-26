@@ -5,3 +5,6 @@ func (s *Service) SetNext(seq int64) { s.next = seq }
 
 // Next は次に読む位置。
 func Next(s *Service) int64 { return s.next }
+
+// MaxOtherAttempts は Storage の障害などで飛ばすまでに試す回数。
+const MaxOtherAttempts = maxOtherAttempts

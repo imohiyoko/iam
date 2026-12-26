@@ -377,6 +377,30 @@ func TestProjectOneInstanceAtATime(t *testing.T) {
 	}
 }
 
+func TestProjectHandoffKeepsTheFailureCount(t *testing.T) {
+	f := newFixture(t)
+	u := f.k.SeedUser(t)
+	cache := &shared{n: map[string]int64{}, v: map[string][]byte{}}
+	st := &flaky{Storage: f.k.Storage, fail: 1 << 30}
+	a := &accesshistory.Service{Storage: st, Cache: cache, Crypter: f.k.Crypter, Clock: f.k.Clock}
+	b := &accesshistory.Service{Storage: st, Cache: cache, Crypter: f.k.Crypter, Clock: f.k.Clock}
+	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_A", Details: map[string]any{"sid": "ses_A"}})
+	// 枠ごとに持ち主が入れ替わっても、失敗の回数は通しで数え、上限で飛ばす。
+	for i := range accesshistory.MaxOtherAttempts {
+		s := a
+		if i%2 == 1 {
+			s = b
+		}
+		if _, err := s.Flush(f.ctx); err == nil && i < accesshistory.MaxOtherAttempts-1 {
+			t.Fatalf("attempt %d succeeded", i+1)
+		}
+		f.k.Clock.Advance(time.Minute)
+	}
+	if got := accesshistory.Next(b); got < 2 {
+		t.Errorf("not skipped: next = %d", got)
+	}
+}
+
 func TestProjectOldLoginEventsUseTheLineage(t *testing.T) {
 	f := newFixture(t)
 	u := f.k.SeedUser(t)

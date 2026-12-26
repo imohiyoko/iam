@@ -152,6 +152,8 @@ type Service struct {
 	lastPurge time.Time
 	failSeq   int64
 	failures  int
+	// until は今の時間枠の終わり（ゼロなら枠なし）。過ぎたら読むのをやめ、位置も書かない。
+	until time.Time
 	// leased は今の時間枠の印を持っているか。持っていない間に進んだ分は、取り直したときに履歴の最後の位置から読み直す。
 	leased    bool
 	leaseSlot int64
@@ -208,13 +210,14 @@ func (s *Service) Flush(ctx context.Context) (int, error) {
 	if err != nil || !ok {
 		return 0, err
 	}
+	s.until = until
 	if err := s.start(ctx); err != nil {
 		return 0, err
 	}
 	defer s.savePosition(ctx)
 	total := 0
 	for {
-		if !until.IsZero() && !s.Clock.Now().Before(until) {
+		if s.expired() {
 			return total, nil // 時間枠が終わった（次の枠の持ち主が続きを読む）
 		}
 		n, more, err := s.step(ctx)
@@ -250,7 +253,8 @@ func (s *Service) lease(ctx context.Context) (time.Time, bool, error) {
 		return time.Time{}, false, nil
 	}
 	if !continuous {
-		s.next = 0
+		// 間にほかのインスタンスが進めたかもしれない。位置と失敗の回数は start で読み直す。
+		s.next, s.failSeq, s.failures = 0, 0, 0
 	}
 	return end, true, nil
 }
@@ -268,8 +272,12 @@ const (
 	positionTTL = 24 * time.Hour
 )
 
+// expired は今の時間枠が過ぎたか。
+func (s *Service) expired() bool { return !s.until.IsZero() && !s.Clock.Now().Before(s.until) }
+
+// savePosition は読んだ位置を書く。枠が過ぎていれば書かない（次の持ち主の進めた位置を、古い位置で上書きしない）。
 func (s *Service) savePosition(ctx context.Context) {
-	if s.Cache == nil || !s.Cache.Shared() || s.next <= 0 {
+	if s.Cache == nil || !s.Cache.Shared() || s.next <= 0 || s.expired() {
 		return
 	}
 	b, _ := json.Marshal(position{Next: s.next, FailSeq: s.failSeq, Failures: s.failures})
@@ -288,7 +296,7 @@ func (s *Service) loadPosition(ctx context.Context) {
 		return
 	}
 	var p position
-	if !ok || json.Unmarshal(b, &p) != nil || p.Next <= s.next {
+	if !ok || json.Unmarshal(b, &p) != nil || p.Next < s.next {
 		return
 	}
 	s.next, s.failSeq, s.failures = p.Next, p.FailSeq, p.Failures
@@ -342,6 +350,9 @@ func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
 	}
 	cutoff := s.Clock.Now().Add(-s.retention())
 	for _, r := range rs {
+		if s.expired() {
+			return n, false, nil
+		}
 		ok, err := s.project(ctx, r, cutoff)
 		if err != nil {
 			// このイベントに固有の失敗（鍵・暗号・壊れた行）は maxAttempts 回、ほかの失敗（Storage・KeyStore の障害など）は
