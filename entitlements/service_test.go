@@ -252,10 +252,72 @@ func TestEnd(t *testing.T) {
 	wantCode(t, err, entitlements.CodeEntitlementEnded)
 	_, err = f.svc.AssignSeat(f.ctx, realm, e.ID, "usr_2")
 	wantCode(t, err, entitlements.CodeEntitlementEnded)
-	// 割り当ては終わっている（外しても何も変わらない）
-	if err := f.svc.ReleaseSeat(f.ctx, realm, a.ID, ""); err != nil {
+	// 終了でシートの割り当ても終わっている
+	err = f.svc.Store.Tx(f.ctx, func(ctx context.Context, tx entitlements.Tx) error {
+		got, err := tx.GetSeat(ctx, realm, a.ID)
+		if err != nil {
+			return err
+		}
+		if got.EndsAt == nil || !got.EndsAt.Equal(testkit.T0) || got.EndReason != entitlements.SeatReleasedEntitlement {
+			t.Errorf("seat = %+v", got)
+		}
+		return nil
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+// hookStore は次の Tx の前に 1 回だけ before を実行する。トランザクションを待っている間に、ほかの呼び出しが先に
+// コミットした状況を作る。
+type hookStore struct {
+	entitlements.Store
+	before func()
+}
+
+func (h *hookStore) Tx(ctx context.Context, fn func(context.Context, entitlements.Tx) error) error {
+	if b := h.before; b != nil {
+		h.before = nil
+		b()
+	}
+	return h.Store.Tx(ctx, fn)
+}
+
+// 判定に使う時刻はトランザクションの中で取る。待っている間に後の時刻で割り当てられたシートも数える。
+func TestSeatTimeIsTakenInTx(t *testing.T) {
+	f := setup(t)
+	p := f.plan(seatPlan)
+	e := f.grant(entitlements.Entitlement{OrgID: "org_a", PlanID: p.ID, Seats: 1})
+	other := &entitlements.Service{Store: f.svc.Store, Clock: f.svc.Clock}
+	hooked := &entitlements.Service{Store: &hookStore{Store: f.svc.Store, before: func() {
+		f.clk.Advance(time.Second)
+		if _, err := other.AssignSeat(f.ctx, realm, e.ID, "usr_b"); err != nil {
+			t.Fatal(err)
+		}
+	}}, Clock: f.svc.Clock}
+	_, err := hooked.AssignSeat(f.ctx, realm, e.ID, "usr_a")
+	wantCode(t, err, entitlements.CodeSeatsExhausted)
+
+	hooked.Store.(*hookStore).before = func() {
+		f.clk.Advance(time.Second)
+		if _, err := other.SetSeats(f.ctx, realm, e.ID, 2); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := other.AssignSeat(f.ctx, realm, e.ID, "usr_c"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = hooked.SetSeats(f.ctx, realm, e.ID, 1)
+	wantCode(t, err, entitlements.CodeSeatsExhausted)
+}
+
+// 機能の名前は権限のカタログのリソースと同じく `.` を含められる。
+func TestDottedFeature(t *testing.T) {
+	f := setup(t)
+	p := f.plan(entitlements.Plan{Service: "docs", Features: []string{"docs.doc.export"},
+		OrgKinds: []entitlements.OrgKind{entitlements.OrgShared}, SeatMode: entitlements.SeatsAllMembers})
+	f.grant(entitlements.Entitlement{OrgID: "org_a", PlanID: p.ID})
+	f.want("org_a", "usr_1", "docs.doc.export", "")
 }
 
 // 開始前の利用権は効かない。

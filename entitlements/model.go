@@ -133,13 +133,13 @@ type Org struct {
 
 var (
 	serviceRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
-	nameRE    = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+	nameRE    = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`) // 権限のカタログのリソースと同じ形（ADR 0121）
 )
 
 // ValidService は連携先の識別子の形かを返す（権限のカタログの接頭辞と同じ形）。
 func ValidService(s string) bool { return serviceRE.MatchString(s) }
 
-// ServiceOf は機能・上限の名前（`<連携先>.<名前>`）の連携先を返す。形が違えば false。
+// ServiceOf は機能・上限の名前（`<連携先>.<名前>`。名前にも `.` を使える：`docs.doc.export`）の連携先を返す。形が違えば false。
 func ServiceOf(name string) (string, bool) {
 	for i := 0; i < len(name); i++ {
 		if name[i] == '.' {

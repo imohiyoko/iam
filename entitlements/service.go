@@ -125,17 +125,10 @@ func (s *Service) SyncOrg(ctx context.Context, o Org) error {
 // Grant は利用権を作る。プランの対象にない種類の Org には作れない（個人 Org だけのプランなど）。
 // StartsAt が空なら今から、PayerOrgID が空なら対象の Org の負担。
 func (s *Service) Grant(ctx context.Context, e Entitlement) (Entitlement, error) {
-	now := s.Clock.Now()
 	switch e.Source {
 	case SourceSubscription, SourceBenefit, SourceTrial, SourceManual:
 	default:
 		return e, invalidEnt("invalid source")
-	}
-	if e.StartsAt.IsZero() {
-		e.StartsAt = now
-	}
-	if e.EndsAt != nil && !e.EndsAt.After(e.StartsAt) {
-		return e, invalidEnt("ends_at must be after starts_at")
 	}
 	if e.PayerOrgID == "" {
 		e.PayerOrgID = e.OrgID
@@ -143,8 +136,16 @@ func (s *Service) Grant(ctx context.Context, e Entitlement) (Entitlement, error)
 	e.ID = id.New(id.Entitlement)
 	e.Status = StatusActive
 	e.SuspendReason = ""
-	e.CreatedAt = now
+	startsAt := e.StartsAt
 	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		now := s.Clock.Now()
+		e.StartsAt, e.CreatedAt = startsAt, now
+		if e.StartsAt.IsZero() {
+			e.StartsAt = now
+		}
+		if e.EndsAt != nil && !e.EndsAt.After(e.StartsAt) {
+			return invalidEnt("ends_at must be after starts_at")
+		}
 		p, err := tx.GetPlan(ctx, e.RealmID, e.PlanID)
 		if err != nil {
 			return errs.Wrap(errs.KindInvalid, err, "plan")
@@ -167,10 +168,12 @@ func (s *Service) Grant(ctx context.Context, e Entitlement) (Entitlement, error)
 	return e, err
 }
 
-// change は終了していない利用権を読み、fn で変えて書く。
-func (s *Service) change(ctx context.Context, realmID, entID string, fn func(context.Context, Tx, *Entitlement) error) (Entitlement, error) {
+// change は終了していない利用権を読み、fn で変えて書く。fn に渡す時刻はトランザクションの中で取る（直列化した順と
+// 時刻の順を揃え、先にコミットした変更を見落とさないため）。
+func (s *Service) change(ctx context.Context, realmID, entID string, fn func(context.Context, Tx, *Entitlement, time.Time) error) (Entitlement, error) {
 	var out Entitlement
 	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		now := s.Clock.Now()
 		e, err := tx.GetEntitlement(ctx, realmID, entID)
 		if err != nil {
 			return err
@@ -178,7 +181,7 @@ func (s *Service) change(ctx context.Context, realmID, entID string, fn func(con
 		if e.Status == StatusEnded {
 			return errs.WithCode(errs.KindFailedPrecondition, CodeEntitlementEnded, "entitlement has ended")
 		}
-		if err := fn(ctx, tx, &e); err != nil {
+		if err := fn(ctx, tx, &e, now); err != nil {
 			return err
 		}
 		out = e
@@ -192,7 +195,7 @@ func (s *Service) Suspend(ctx context.Context, realmID, entID, reason string) (E
 	if reason == "" {
 		return Entitlement{}, invalidEnt("reason is required")
 	}
-	return s.change(ctx, realmID, entID, func(_ context.Context, _ Tx, e *Entitlement) error {
+	return s.change(ctx, realmID, entID, func(_ context.Context, _ Tx, e *Entitlement, _ time.Time) error {
 		e.Status, e.SuspendReason = StatusSuspended, reason
 		return nil
 	})
@@ -200,7 +203,7 @@ func (s *Service) Suspend(ctx context.Context, realmID, entID, reason string) (E
 
 // Resume は一時停止を解き、同じ利用権を元どおりにする。
 func (s *Service) Resume(ctx context.Context, realmID, entID string) (Entitlement, error) {
-	return s.change(ctx, realmID, entID, func(_ context.Context, _ Tx, e *Entitlement) error {
+	return s.change(ctx, realmID, entID, func(_ context.Context, _ Tx, e *Entitlement, _ time.Time) error {
 		e.Status, e.SuspendReason = StatusActive, ""
 		return nil
 	})
@@ -208,8 +211,7 @@ func (s *Service) Resume(ctx context.Context, realmID, entID string) (Entitlemen
 
 // End は利用権を今終える。有効なシートの割り当ても今終える。データは Org に結び付くので、ここでは何も消さない。
 func (s *Service) End(ctx context.Context, realmID, entID string) (Entitlement, error) {
-	now := s.Clock.Now()
-	return s.change(ctx, realmID, entID, func(ctx context.Context, tx Tx, e *Entitlement) error {
+	return s.change(ctx, realmID, entID, func(ctx context.Context, tx Tx, e *Entitlement, now time.Time) error {
 		e.Status = StatusEnded
 		if e.EndsAt == nil || e.EndsAt.After(now) {
 			e.EndsAt = &now
@@ -233,8 +235,7 @@ func (s *Service) End(ctx context.Context, realmID, entID string) (Entitlement, 
 // SetSeats はシート数を変える。今の割り当ての数より減らすことはできない（黙って誰かを外さない。先に外す人を選ぶ）。
 // いつ減らすか（次の更新日など）は契約の側が決め、その時刻にこれを呼ぶ。
 func (s *Service) SetSeats(ctx context.Context, realmID, entID string, seats int) (Entitlement, error) {
-	now := s.Clock.Now()
-	return s.change(ctx, realmID, entID, func(ctx context.Context, tx Tx, e *Entitlement) error {
+	return s.change(ctx, realmID, entID, func(ctx context.Context, tx Tx, e *Entitlement, now time.Time) error {
 		p, err := tx.GetPlan(ctx, realmID, e.PlanID)
 		if err != nil {
 			return err
@@ -271,12 +272,13 @@ func activeSeats(list []SeatAssignment, t time.Time) int {
 // 一時停止中の利用権にも割り当てられる（支払いの後にそのまま使えるように）。割り当てとシートの数の確認は同じ
 // トランザクションで行うので、同時に割り当ててもシート数を超えない。
 func (s *Service) AssignSeat(ctx context.Context, realmID, entID, userID string) (SeatAssignment, error) {
-	now := s.Clock.Now()
-	a := SeatAssignment{ID: id.New(id.SeatAssignment), RealmID: realmID, EntitlementID: entID, UserID: userID, StartsAt: now}
+	a := SeatAssignment{ID: id.New(id.SeatAssignment), RealmID: realmID, EntitlementID: entID, UserID: userID}
 	if userID == "" {
 		return a, invalidEnt("user_id is required")
 	}
 	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		now := s.Clock.Now()
+		a.StartsAt = now
 		e, err := tx.GetEntitlement(ctx, realmID, entID)
 		if err != nil {
 			return err
@@ -311,8 +313,8 @@ func (s *Service) ReleaseSeat(ctx context.Context, realmID, seatID, reason strin
 	if reason == "" {
 		reason = SeatReleasedByAdmin
 	}
-	now := s.Clock.Now()
 	return s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		now := s.Clock.Now()
 		a, err := tx.GetSeat(ctx, realmID, seatID)
 		if err != nil {
 			return err
@@ -335,9 +337,9 @@ func (s *Service) Check(ctx context.Context, realmID, orgID, userID, feature str
 	if !ok {
 		return Decision{}, errs.New(errs.KindInvalid, "invalid feature")
 	}
-	now := s.Clock.Now()
 	var d Decision
 	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		now := s.Clock.Now()
 		ents, err := tx.ListEntitlementsByOrg(ctx, realmID, orgID)
 		if err != nil {
 			return err
