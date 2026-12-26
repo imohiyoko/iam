@@ -23,9 +23,10 @@ iam は 1 つのバイナリと 1 つのプロセスで、公開 API・管理 AP
   - `oidc`：OIDC／OAuth の Provider
   - `org`：Org とその中の管理（作成・削除・設定、メンバー・招待・停止、ドメインの所有証明、Org 専用 SSO の connection、
     Org 管理ユーザー、ログインポリシー、Quota、階層）。公開 API の `/v1/me/orgs/{id}/…` のうち管理の操作と、管理 API の `/v1/admin/orgs/…`・`/v1/admin/memberships/…`
+  - `account`：アカウント管理（ユーザー・メール・属性・停止と理由の履歴・有効期間・削除）。管理 API の `/v1/admin/users/…` と、公開 API の `/v1/me` のうちプロフィール・メール・属性・退会（[0129](0129-account-management-module.md)）
   - `authz`：認可の判定（`check`）。ほかの役割に依存せず、Storage とキャッシュだけで判定する
   - `authz-manage`：ロール・付与・Group・リスクの種類・操作の名前空間の管理（公開 API の Org の範囲と、管理 API の realm の範囲）
-  - `admin`：上の役割に入らない管理 API（ユーザー、サービスアカウント、連携先、署名鍵、realm）
+  - `admin`：上の役割に入らない管理 API（サービスアカウント、連携先、署名鍵、realm）
   - `scim`、`saml`、`worker`（予約の処理・保持期間の掃除・outbox の配信・Back-Channel Logout）
 - ログインのときの Org の決定と、セッションの検証での Org・Membership の状態の確認は、`public` と `oidc` が Storage を読んで自分で行う。
   `org` の役割を同期で呼ばない

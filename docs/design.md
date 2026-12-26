@@ -15,12 +15,12 @@
 
 ### 2.1 認証と認可の分離
 
-| | 認証 (authn) | 認可 (authz) |
-|---|---|---|
-| 問い | 誰か、どの Org の文脈か | 何ができるか |
-| 概念 | User、認証手段、Org、Membership（所属の有無）、Session | Group、Role、Permission |
+| | 認証 (authn) | アカウント管理 (account) | 認可 (authz) |
+|---|---|---|---|
+| 問い | 本人か、どの Org の文脈か | 誰がいて、どういう状態か | 何ができるか |
+| 概念 | 認証手段、Org、Membership（所属の有無）、Session | User、メール、カスタム属性、停止と理由の履歴、有効期間、削除 | Group、Role、Permission |
 
-authn は Group を知らない。
+authn は Group を知らない。確かめるのは authn、アカウントの書き込みは account が行い、ホットパスはアカウントの状態を Storage から自分で読む（ADR 0129）。
 
 ### 2.2 リポジトリ構成
 
@@ -28,7 +28,8 @@ authn は Group を知らない。
 
 ```
 iam/
-├── authn/      # User、認証手段、Org、Membership、Session（ポートを定義）
+├── authn/      # 認証手段、Org、Membership、Session（ポートを定義）
+├── account/    # User、メール、属性、停止、有効期間、削除（ポートを定義。ADR 0129）
 ├── authz/      # Group、Role、Permission、判定（ポートを定義）
 ├── shared/     # ID 型、エラー型、監査ログなど最小限
 ├── adapters/   # ポートの実装：storage/{sqlite,postgres,mysql} ephemeral/{memory,redis} notifier/{webhook,dev} keystore/{file,env}
@@ -40,7 +41,7 @@ iam/
 ```
 
 - Go モジュールは、本体（ルート）、DB の Storage アダプタごと（`adapters/storage/sqlite` など）、`cmd/iam`、`spikes` に分ける（ADR 0015）。開発時は `go.work` で束ねる
-- テーブル名は `authn_`・`authz_`・`shared_` の接頭辞でモジュールを分ける（スキーマを持つ DB ではスキーマで分けてもよい）
+- テーブル名は `authn_`・`account_`・`authz_`・`shared_` の接頭辞でモジュールを分ける（スキーマを持つ DB ではスキーマで分けてもよい）
 
 - authz が authn から受け取るのは principal の ID と Org の ID だけ。モジュール間の呼び出しは公開インターフェース経由のみ
 - DB はスキーマ（または名前空間・テーブル接頭辞）で分け、モジュールをまたぐ JOIN・外部キーは禁止（ID でのみ参照）
