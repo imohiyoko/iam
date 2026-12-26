@@ -124,6 +124,21 @@ func (a SeatAssignment) Active(t time.Time) bool {
 	return !t.Before(a.StartsAt) && (a.EndsAt == nil || t.Before(*a.EndsAt))
 }
 
+// BenefitRule は福利厚生の規則。共有 Org（負担する Org）のメンバーごとに、その人の個人 Org へプランの利用権を作る
+// （source benefit、参照は規則の ID）。所属が終われば、その時刻に Grace を足した時刻で利用権を終える（ADR 0131）。
+type BenefitRule struct {
+	ID      string
+	RealmID string
+	// OrgID は負担する共有 Org（IAM の外部 ID）。
+	OrgID  string
+	PlanID string
+	// Grace は所属の終わりから利用権の終わりまでの猶予（既定 0）。
+	Grace     time.Duration
+	CreatedAt time.Time
+	// EndedAt は規則を終えた時刻。終えた規則の利用権は終えてある。
+	EndedAt *time.Time
+}
+
 // Org は IAM の Org の写し。IAM のイベントで受け取る（ADR 0131）。
 type Org struct {
 	ID      string

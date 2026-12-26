@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	entmemory "github.com/imohiyoko/iam/adapters/entitlements/memory"
 	"github.com/imohiyoko/iam/authz/role"
@@ -343,5 +344,100 @@ func TestEntitlementsFollowIAMEvents(t *testing.T) {
 	}
 	if err := f.apply(ctx, audit.Event{Type: "org.deleted", Result: audit.ResultSuccess, RealmID: l.a.realm.ID, OrgID: team}); err != nil {
 		t.Fatalf("replay org.deleted: %v", err)
+	}
+}
+
+// 福利厚生：Org A のメンバーの個人 Org に、A の負担で個人向けのプランを付ける。抜けたら猶予の後に終わる（ADR 0131 の場面 3）。
+func TestBenefitRulesAPI(t *testing.T) {
+	l := entitlementsEnv(t)
+	ctx := context.Background()
+	f := l.a.entFollow
+	if _, err := f.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	_, alice := l.login(t, "alice@example.com")
+	team := l.sharedOrg(t, alice, "Team")
+	alicePersonal := l.personalOrgID(t, "alice@example.com")
+	aliceID := l.userID(t, "alice@example.com")
+
+	code, p := l.adminDo(t, "POST", owner, "/v1/admin/entitlement-plans", map[string]any{"service": "app", "name": "Personal",
+		"features": []string{"app.diary"}, "org_kinds": []string{"personal"}, "seat_mode": "all_members"})
+	if code != 201 {
+		t.Fatalf("plan: %d %v", code, p)
+	}
+	if code, out := l.adminDo(t, "POST", owner, "/v1/admin/orgs/"+alicePersonal+"/benefit-rules", map[string]any{"plan_id": p["id"]}); code != 409 ||
+		out["error"] != entitlements.CodeOrgKindNotAllowed {
+		t.Fatalf("personal payer: %d %v", code, out)
+	}
+	code, r := l.adminDo(t, "POST", owner, "/v1/admin/orgs/"+team+"/benefit-rules", map[string]any{"plan_id": p["id"], "grace_days": 3})
+	if code != 201 || r["grace_days"] != float64(3) {
+		t.Fatalf("rule: %d %v", code, r)
+	}
+	if code, out := l.adminDo(t, "GET", owner, "/v1/admin/orgs/"+team+"/benefit-rules", nil); code != 200 || len(out["rules"].([]any)) != 1 {
+		t.Fatalf("list: %d %v", code, out)
+	}
+	check := func(orgID, userID string) map[string]any {
+		t.Helper()
+		code, out := l.adminDo(t, "POST", owner, "/v1/admin/entitlements:check", map[string]any{"org_id": orgID, "user_id": userID, "feature": "app.diary"})
+		if code != 200 {
+			t.Fatalf("check: %d %v", code, out)
+		}
+		return out
+	}
+	// 作った時点のメンバー（オーナーの alice）にはすぐ付く。
+	if out := check(alicePersonal, aliceID); out["allowed"] != true {
+		t.Fatalf("alice: %v", out)
+	}
+	// 招待を受けたメンバーには、出来事で付く。
+	bob := l.joinOrg(t, alice, team, "bob@example.com")
+	bobPersonal, bobID := l.personalOrgID(t, "bob@example.com"), l.userID(t, "bob@example.com")
+	if out := check(bobPersonal, bobID); out["allowed"] != false {
+		t.Fatalf("bob before events: %v", out)
+	}
+	if _, err := f.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if out := check(bobPersonal, bobID); out["allowed"] != true {
+		t.Fatalf("bob after joining: %v", out)
+	}
+	// 抜けても猶予（3 日）の間は使え、過ぎたら使えない。
+	if code, body := l.mePost(t, bob, "/v1/me/orgs/"+team+":leave", nil); code != 204 {
+		t.Fatalf("leave: %d %v", code, body)
+	}
+	if _, err := f.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if out := check(bobPersonal, bobID); out["allowed"] != true {
+		t.Fatalf("bob in grace: %v", out)
+	}
+	l.advance(72*time.Hour + time.Second)
+	_, owner = l.operator(t, "root2@example.com", role.RealmOwner) // 運営者のセッションは時間で切れる
+	if out := check(bobPersonal, bobID); out["allowed"] != false || out["reason"] != entitlements.ReasonNotInPlan {
+		t.Fatalf("bob after grace: %v", out)
+	}
+	// 見直しは、残ったメンバーの利用権をそのままにする。
+	if err := f.sweepBenefits(ctx, l.a.deps.Clock.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if out := check(alicePersonal, aliceID); out["allowed"] != true {
+		t.Fatalf("alice after sweep: %v", out)
+	}
+	// 規則を終えたら、規則の利用権を今終える。
+	code, ended := l.adminDo(t, "POST", owner, "/v1/admin/benefit-rules/"+r["id"].(string)+":end", nil)
+	if code != 200 || ended["ended_at"] == nil {
+		t.Fatalf("end: %d %v", code, ended)
+	}
+	if out := check(alicePersonal, aliceID); out["allowed"] != false {
+		t.Fatalf("alice after end: %v", out)
+	}
+	for _, typ := range []string{"benefit_rule.created", "benefit_rule.ended"} {
+		if len(l.auditOf(t, typ)) != 1 {
+			t.Errorf("audit %s", typ)
+		}
+	}
+	// 2 回目の終わりは何もしない（監査ログも増えない）。
+	if code, _ := l.adminDo(t, "POST", owner, "/v1/admin/benefit-rules/"+r["id"].(string)+":end", nil); code != 200 || len(l.auditOf(t, "benefit_rule.ended")) != 1 {
+		t.Fatalf("end twice: %d", code)
 	}
 }

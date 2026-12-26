@@ -222,3 +222,81 @@ func (t *tx) GetCursor(ctx context.Context, name string) (int64, error) {
 func (t *tx) PutCursor(ctx context.Context, name string, seq int64) error {
 	return mapErr(t.q.PutCursor(ctx, db.PutCursorParams{Name: name, Seq: seq}))
 }
+
+func (t *tx) ListEntitlementsBySource(ctx context.Context, realmID string, source entitlements.Source, ref string) ([]entitlements.Entitlement, error) {
+	rows, err := t.q.ListEntitlementsBySource(ctx, db.ListEntitlementsBySourceParams{RealmID: realmID, Source: string(source), SourceRef: ref})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]entitlements.Entitlement, 0, len(rows))
+	for _, r := range rows {
+		e, err := toEntitlement(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, nil
+}
+
+func toBenefitRule(r db.EntitlementsBenefitRule) (entitlements.BenefitRule, error) {
+	b := entitlements.BenefitRule{ID: r.ID, RealmID: r.RealmID, OrgID: r.OrgID, PlanID: r.PlanID, Grace: time.Duration(r.GraceSeconds) * time.Second}
+	var err error
+	if b.CreatedAt, err = parseTime(r.CreatedAt); err != nil {
+		return b, err
+	}
+	if b.EndedAt, err = parseOptTime(r.EndedAt); err != nil {
+		return b, err
+	}
+	return b, nil
+}
+
+func toBenefitRules(rows []db.EntitlementsBenefitRule) ([]entitlements.BenefitRule, error) {
+	out := make([]entitlements.BenefitRule, 0, len(rows))
+	for _, r := range rows {
+		b, err := toBenefitRule(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+func (t *tx) GetBenefitRule(ctx context.Context, realmID, id string) (entitlements.BenefitRule, error) {
+	r, err := t.q.GetBenefitRule(ctx, db.GetBenefitRuleParams{RealmID: realmID, ID: id})
+	if err != nil {
+		return entitlements.BenefitRule{}, mapErr(err)
+	}
+	return toBenefitRule(r)
+}
+
+func (t *tx) CreateBenefitRule(ctx context.Context, b entitlements.BenefitRule) error {
+	return mapErr(t.q.CreateBenefitRule(ctx, db.CreateBenefitRuleParams{RealmID: b.RealmID, ID: b.ID, OrgID: b.OrgID, PlanID: b.PlanID,
+		GraceSeconds: int64(b.Grace / time.Second), CreatedAt: formatTime(b.CreatedAt), EndedAt: formatOptTime(b.EndedAt)}))
+}
+
+func (t *tx) UpdateBenefitRule(ctx context.Context, b entitlements.BenefitRule) error {
+	n, err := t.q.UpdateBenefitRule(ctx, db.UpdateBenefitRuleParams{GraceSeconds: int64(b.Grace / time.Second), EndedAt: formatOptTime(b.EndedAt),
+		RealmID: b.RealmID, ID: b.ID})
+	if err != nil {
+		return mapErr(err)
+	}
+	return notFoundIfNone(n, "benefit rule")
+}
+
+func (t *tx) ListBenefitRulesByOrg(ctx context.Context, realmID, orgID string) ([]entitlements.BenefitRule, error) {
+	rows, err := t.q.ListBenefitRulesByOrg(ctx, db.ListBenefitRulesByOrgParams{RealmID: realmID, OrgID: orgID})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return toBenefitRules(rows)
+}
+
+func (t *tx) ListActiveBenefitRules(ctx context.Context, afterRealm, afterID string, limit int) ([]entitlements.BenefitRule, error) {
+	rows, err := t.q.ListActiveBenefitRules(ctx, db.ListActiveBenefitRulesParams{AfterRealm: afterRealm, AfterID: afterID, Lim: int64(limit)})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return toBenefitRules(rows)
+}

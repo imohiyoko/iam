@@ -311,7 +311,7 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 		}
 		a.entitlements = &entitlements.Service{Store: d.Entitlements, Clock: d.Clock}
 		a.entFollow = &entFollower{Storage: d.Storage, Service: a.entitlements, Interval: cfg.Outbox.Interval.D(), Batch: cfg.Outbox.Batch,
-			Log: d.Logger}
+			Log: d.Logger, Clock: d.Clock}
 	}
 	if plan.IsActive(feature.BotProtection) && d.BotVerifier == nil {
 		return nil, errors.New("app: the bot_protection feature requires bot_check.driver")

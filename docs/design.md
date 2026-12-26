@@ -1299,7 +1299,12 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 - IAM の出来事は監査ログ（全 realm で 1 本）を読み進めて受け取り、位置は entitlements の Storage（`entitlements_cursors`）に置く。
   初めて動くときは今の最後から読む。`org.created` で Org の種類を写し、`membership.ended` でその人のその Org のシートを空け
   （終了の理由 `membership_ended`）、`org.deleted` でその Org の利用権を終える。出来事は少なくとも 1 回届き、操作はどれも何度呼んでも同じ。
-  有効期間（`valid_until`）が過ぎた所属と、アカウントの統合で終えた所属は出来事が無いので、まだシートを空けない
+  有効期間（`valid_until`）が過ぎた所属と、アカウントの統合で終えた所属は出来事が無いので、まだシートを空けない（福利厚生は見直しで外す）
+- 福利厚生の規則（`/v1/admin/orgs/{org_id}/benefit-rules`、`/v1/admin/benefit-rules/{rule_id}:end`）：共有 Org の使えるメンバー
+  （active で有効期間の中の Membership。停止中の人も含む）ごとに、その人の個人 Org へプランの利用権（`source: benefit`、参照は規則の ID、
+  負担はその Org）を作る。プランは個人 Org を対象にでき、シート制でないこと。作った時点のメンバーにはすぐ付け、招待の受け入れの
+  出来事と 1 時間ごとの見直しで合わせる。所属の終わりの出来事では、その時刻に猶予（`grace_days`、既定 0）を足した時刻で終え、
+  見直しで外れたと分かったときは今から猶予の後に終える。猶予の間に戻れば終わりの予定を外す。規則を終えれば規則の利用権を今終える
 - 監査ログは entitlements の変更をコミットした後で IAM の Storage に書く（`entitlement_plan.created`・`entitlement.granted`・
   `entitlement.suspended`・`entitlement.resumed`・`entitlement.ended`・`entitlement.seats_changed`・`entitlement_seat.assigned`・
   `entitlement_seat.released`）。書けなければ 500 を返すが、変更は残る

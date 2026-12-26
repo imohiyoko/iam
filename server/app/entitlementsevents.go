@@ -9,6 +9,7 @@ import (
 	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/shared/audit"
+	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/port"
 )
 
@@ -25,6 +26,7 @@ const entEventsCursor = "iam_audit"
 const (
 	eventOrgCreated      = "org.created"
 	eventMembershipEnded = "membership.ended"
+	eventInviteAccepted  = "org.invitation.accepted"
 )
 
 // entFollower は IAM の監査ログを読み、entitlements の写しとシートの割り当てを直す。
@@ -34,6 +36,9 @@ type entFollower struct {
 	Interval time.Duration
 	Batch    int
 	Log      *slog.Logger
+	Clock    clock.Clock
+	// lastSweep は福利厚生の規則を最後に全部見直した時刻。
+	lastSweep time.Time
 }
 
 // Run は Interval ごとに読み進める。読み切れなければ続けて読む。
@@ -44,6 +49,13 @@ func (f *entFollower) Run(ctx context.Context) {
 		n, err := f.Flush(ctx)
 		if err != nil && !errors.Is(err, context.Canceled) {
 			f.Log.Warn("entitlements: following IAM events failed", "error", err)
+		}
+		if now := f.Clock.Now(); now.Sub(f.lastSweep) >= benefitSweepEvery {
+			if err := f.sweepBenefits(ctx, now); err != nil && !errors.Is(err, context.Canceled) {
+				f.Log.Warn("entitlements: benefit sweep failed", "error", err)
+			} else if err == nil {
+				f.lastSweep = now
+			}
 		}
 		if err == nil && n >= f.Batch {
 			continue
@@ -124,8 +136,19 @@ func (f *entFollower) apply(ctx context.Context, e audit.Event) error {
 		if userID == "" {
 			return nil
 		}
-		_, err := f.Service.ReleaseMemberSeats(ctx, e.RealmID, e.OrgID, userID, entitlements.SeatReleasedMembership)
+		if _, err := f.Service.ReleaseMemberSeats(ctx, e.RealmID, e.OrgID, userID, entitlements.SeatReleasedMembership); err != nil {
+			return err
+		}
+		// 福利厚生は、所属の終わりの時刻に猶予を足した時刻で終える。
+		personal, err := personalOrgOf(ctx, f.Storage, e.RealmID, userID)
+		if err != nil || personal == "" {
+			return err
+		}
+		_, err = f.Service.MemberLeft(ctx, e.RealmID, e.OrgID, personal, e.Time)
 		return err
+	case eventInviteAccepted:
+		// 新しいメンバーに、その Org の福利厚生をすぐ付ける。
+		return reconcileOrgBenefits(ctx, f.Storage, f.Service, f.Clock.Now(), e.RealmID, e.OrgID)
 	case org.EventOrgDeleted:
 		// Org を消したら、その Org の利用権を終える（シートも空く）。
 		_, err := f.Service.EndOrgEntitlements(ctx, e.RealmID, e.OrgID)

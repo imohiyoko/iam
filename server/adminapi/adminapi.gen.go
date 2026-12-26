@@ -1684,6 +1684,28 @@ type BatchCheckResult struct {
 	Results []CheckResult `json:"results"`
 }
 
+// BenefitRule defines model for BenefitRule.
+type BenefitRule struct {
+	CreatedAt time.Time  `json:"created_at"`
+	EndedAt   *time.Time `json:"ended_at,omitempty"`
+	GraceDays int        `json:"grace_days"`
+	Id        string     `json:"id"`
+	OrgId     string     `json:"org_id"`
+	PlanId    string     `json:"plan_id"`
+}
+
+// BenefitRuleInput defines model for BenefitRuleInput.
+type BenefitRuleInput struct {
+	// GraceDays 所属の終わりから利用権の終わりまでの猶予（既定 0）
+	GraceDays *int   `json:"grace_days,omitempty"`
+	PlanId    string `json:"plan_id"`
+}
+
+// BenefitRules defines model for BenefitRules.
+type BenefitRules struct {
+	Rules []BenefitRule `json:"rules"`
+}
+
 // CheckRequest defines model for CheckRequest.
 type CheckRequest struct {
 	// AccessToken 主体のアクセストークン。`sid` と同じく IAM が文脈を組み立てる（`sid` より優先）。使えないか主体のものでなければ文脈なし
@@ -3986,6 +4008,9 @@ type DeleteOrgJSONRequestBody DeleteOrgJSONBody
 // SetOrgParentJSONRequestBody defines body for SetOrgParent for application/json ContentType.
 type SetOrgParentJSONRequestBody SetOrgParentJSONBody
 
+// CreateBenefitRuleJSONRequestBody defines body for CreateBenefitRule for application/json ContentType.
+type CreateBenefitRuleJSONRequestBody = BenefitRuleInput
+
 // CreatePermissionCatalogJSONRequestBody defines body for CreatePermissionCatalog for application/json ContentType.
 type CreatePermissionCatalogJSONRequestBody = PermissionCatalogCreate
 
@@ -4141,6 +4166,9 @@ type ServerInterface interface {
 	// CheckAuthz 主体が操作をできるかを判定する（4.5、check）
 	// (POST /v1/admin/authz:check)
 	CheckAuthz(w http.ResponseWriter, r *http.Request)
+	// EndBenefitRule 福利厚生の規則を終える
+	// (POST /v1/admin/benefit-rules/{rule_id}:end)
+	EndBenefitRule(w http.ResponseWriter, r *http.Request, ruleId string)
 	// ListClients 連携先（OIDC のクライアント）の一覧（5.5）
 	// (GET /v1/admin/clients)
 	ListClients(w http.ResponseWriter, r *http.Request)
@@ -4360,6 +4388,12 @@ type ServerInterface interface {
 	// SetOrgParent Org の親を設定する・外す（Org 階層。11.4、ADR 0078）
 	// (POST /v1/admin/orgs/{id}:set-parent)
 	SetOrgParent(w http.ResponseWriter, r *http.Request, id string)
+	// ListBenefitRules 共有 Org の福利厚生の規則の一覧（ADR 0131）
+	// (GET /v1/admin/orgs/{org_id}/benefit-rules)
+	ListBenefitRules(w http.ResponseWriter, r *http.Request, orgId string)
+	// CreateBenefitRule 共有 Org の福利厚生の規則を作る（ADR 0131）
+	// (POST /v1/admin/orgs/{org_id}/benefit-rules)
+	CreateBenefitRule(w http.ResponseWriter, r *http.Request, orgId string)
 	// ListOrgEntitlements Org の利用権の一覧
 	// (GET /v1/admin/orgs/{org_id}/entitlements)
 	ListOrgEntitlements(w http.ResponseWriter, r *http.Request, orgId string)
@@ -5077,6 +5111,32 @@ func (siw *ServerInterfaceWrapper) CheckAuthz(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckAuthz(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndBenefitRule operation middleware
+func (siw *ServerInterfaceWrapper) EndBenefitRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule_id" -------------
+	var ruleId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule_id", r.PathValue("rule_id"), &ruleId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndBenefitRule(w, r, ruleId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6920,6 +6980,58 @@ func (siw *ServerInterfaceWrapper) SetOrgParent(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetOrgParent(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBenefitRules operation middleware
+func (siw *ServerInterfaceWrapper) ListBenefitRules(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org_id" -------------
+	var orgId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org_id", r.PathValue("org_id"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBenefitRules(w, r, orgId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateBenefitRule operation middleware
+func (siw *ServerInterfaceWrapper) CreateBenefitRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org_id" -------------
+	var orgId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org_id", r.PathValue("org_id"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateBenefitRule(w, r, orgId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9818,6 +9930,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}/seat-assignments", wrapper.ListSeatAssignments)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}/seat-assignments", wrapper.AssignSeat)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlement-seat-assignments/{seat_id}:release", wrapper.ReleaseSeat)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/orgs/{org_id}/benefit-rules", wrapper.ListBenefitRules)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/orgs/{org_id}/benefit-rules", wrapper.CreateBenefitRule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/benefit-rules/{rule_id}:end", wrapper.EndBenefitRule)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/oauth/resources", wrapper.ListOAuthResources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/oauth/resources", wrapper.CreateOAuthResource)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/oauth/resources/{id}", wrapper.GetOAuthResource)
@@ -10708,6 +10823,70 @@ func (response CheckAuthz403JSONResponse) VisitCheckAuthzResponse(w http.Respons
 type CheckAuthz404JSONResponse Error
 
 func (response CheckAuthz404JSONResponse) VisitCheckAuthzResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndBenefitRuleRequestObject struct {
+	RuleId string `json:"rule_id"`
+}
+
+type EndBenefitRuleResponseObject interface {
+	VisitEndBenefitRuleResponse(w http.ResponseWriter) error
+}
+
+type EndBenefitRule200JSONResponse BenefitRule
+
+func (response EndBenefitRule200JSONResponse) VisitEndBenefitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndBenefitRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response EndBenefitRule401JSONResponse) VisitEndBenefitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndBenefitRule403JSONResponse Error
+
+func (response EndBenefitRule403JSONResponse) VisitEndBenefitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndBenefitRule404JSONResponse Error
+
+func (response EndBenefitRule404JSONResponse) VisitEndBenefitRuleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -16374,6 +16553,163 @@ func (response SetOrgParent404JSONResponse) VisitSetOrgParentResponse(w http.Res
 type SetOrgParent409JSONResponse Error
 
 func (response SetOrgParent409JSONResponse) VisitSetOrgParentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBenefitRulesRequestObject struct {
+	OrgId string `json:"org_id"`
+}
+
+type ListBenefitRulesResponseObject interface {
+	VisitListBenefitRulesResponse(w http.ResponseWriter) error
+}
+
+type ListBenefitRules200JSONResponse BenefitRules
+
+func (response ListBenefitRules200JSONResponse) VisitListBenefitRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBenefitRules401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListBenefitRules401JSONResponse) VisitListBenefitRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBenefitRules403JSONResponse Error
+
+func (response ListBenefitRules403JSONResponse) VisitListBenefitRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBenefitRules404JSONResponse Error
+
+func (response ListBenefitRules404JSONResponse) VisitListBenefitRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBenefitRuleRequestObject struct {
+	OrgId string `json:"org_id"`
+	Body  *CreateBenefitRuleJSONRequestBody
+}
+
+type CreateBenefitRuleResponseObject interface {
+	VisitCreateBenefitRuleResponse(w http.ResponseWriter) error
+}
+
+type CreateBenefitRule201JSONResponse BenefitRule
+
+func (response CreateBenefitRule201JSONResponse) VisitCreateBenefitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBenefitRule400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateBenefitRule400JSONResponse) VisitCreateBenefitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBenefitRule401JSONResponse Error
+
+func (response CreateBenefitRule401JSONResponse) VisitCreateBenefitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBenefitRule403JSONResponse Error
+
+func (response CreateBenefitRule403JSONResponse) VisitCreateBenefitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBenefitRule404JSONResponse Error
+
+func (response CreateBenefitRule404JSONResponse) VisitCreateBenefitRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBenefitRule409JSONResponse Error
+
+func (response CreateBenefitRule409JSONResponse) VisitCreateBenefitRuleResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -23912,6 +24248,9 @@ type StrictServerInterface interface {
 	// CheckAuthz 主体が操作をできるかを判定する（4.5、check）
 	// (POST /v1/admin/authz:check)
 	CheckAuthz(ctx context.Context, request CheckAuthzRequestObject) (CheckAuthzResponseObject, error)
+	// EndBenefitRule 福利厚生の規則を終える
+	// (POST /v1/admin/benefit-rules/{rule_id}:end)
+	EndBenefitRule(ctx context.Context, request EndBenefitRuleRequestObject) (EndBenefitRuleResponseObject, error)
 	// ListClients 連携先（OIDC のクライアント）の一覧（5.5）
 	// (GET /v1/admin/clients)
 	ListClients(ctx context.Context, request ListClientsRequestObject) (ListClientsResponseObject, error)
@@ -24131,6 +24470,12 @@ type StrictServerInterface interface {
 	// SetOrgParent Org の親を設定する・外す（Org 階層。11.4、ADR 0078）
 	// (POST /v1/admin/orgs/{id}:set-parent)
 	SetOrgParent(ctx context.Context, request SetOrgParentRequestObject) (SetOrgParentResponseObject, error)
+	// ListBenefitRules 共有 Org の福利厚生の規則の一覧（ADR 0131）
+	// (GET /v1/admin/orgs/{org_id}/benefit-rules)
+	ListBenefitRules(ctx context.Context, request ListBenefitRulesRequestObject) (ListBenefitRulesResponseObject, error)
+	// CreateBenefitRule 共有 Org の福利厚生の規則を作る（ADR 0131）
+	// (POST /v1/admin/orgs/{org_id}/benefit-rules)
+	CreateBenefitRule(ctx context.Context, request CreateBenefitRuleRequestObject) (CreateBenefitRuleResponseObject, error)
 	// ListOrgEntitlements Org の利用権の一覧
 	// (GET /v1/admin/orgs/{org_id}/entitlements)
 	ListOrgEntitlements(ctx context.Context, request ListOrgEntitlementsRequestObject) (ListOrgEntitlementsResponseObject, error)
@@ -24820,6 +25165,32 @@ func (sh *strictHandler) CheckAuthz(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckAuthzResponseObject); ok {
 		if err := validResponse.VisitCheckAuthzResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EndBenefitRule operation middleware
+func (sh *strictHandler) EndBenefitRule(w http.ResponseWriter, r *http.Request, ruleId string) {
+	var request EndBenefitRuleRequestObject
+
+	request.RuleId = ruleId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EndBenefitRule(ctx, request.(EndBenefitRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndBenefitRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndBenefitRuleResponseObject); ok {
+		if err := validResponse.VisitEndBenefitRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -26935,6 +27306,65 @@ func (sh *strictHandler) SetOrgParent(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetOrgParentResponseObject); ok {
 		if err := validResponse.VisitSetOrgParentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBenefitRules operation middleware
+func (sh *strictHandler) ListBenefitRules(w http.ResponseWriter, r *http.Request, orgId string) {
+	var request ListBenefitRulesRequestObject
+
+	request.OrgId = orgId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListBenefitRules(ctx, request.(ListBenefitRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBenefitRules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBenefitRulesResponseObject); ok {
+		if err := validResponse.VisitListBenefitRulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateBenefitRule operation middleware
+func (sh *strictHandler) CreateBenefitRule(w http.ResponseWriter, r *http.Request, orgId string) {
+	var request CreateBenefitRuleRequestObject
+
+	request.OrgId = orgId
+
+	var body CreateBenefitRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateBenefitRule(ctx, request.(CreateBenefitRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateBenefitRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateBenefitRuleResponseObject); ok {
+		if err := validResponse.VisitCreateBenefitRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

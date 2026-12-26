@@ -52,3 +52,24 @@ SELECT seq FROM entitlements_cursors WHERE name = $1;
 -- name: PutCursor :exec
 INSERT INTO entitlements_cursors (name, seq) VALUES ($1, $2)
 ON CONFLICT (name) DO UPDATE SET seq = excluded.seq;
+
+-- name: ListEntitlementsBySource :many
+SELECT * FROM entitlements_entitlements WHERE realm_id = $1 AND source = $2 AND source_ref = $3 ORDER BY created_at, id;
+
+-- name: GetBenefitRule :one
+SELECT * FROM entitlements_benefit_rules WHERE realm_id = $1 AND id = $2;
+
+-- name: CreateBenefitRule :exec
+INSERT INTO entitlements_benefit_rules (realm_id, id, org_id, plan_id, grace_seconds, created_at, ended_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: UpdateBenefitRule :execrows
+UPDATE entitlements_benefit_rules SET grace_seconds = $1, ended_at = $2 WHERE realm_id = $3 AND id = $4;
+
+-- name: ListBenefitRulesByOrg :many
+SELECT * FROM entitlements_benefit_rules WHERE realm_id = $1 AND org_id = $2 ORDER BY created_at, id;
+
+-- name: ListActiveBenefitRules :many
+SELECT * FROM entitlements_benefit_rules
+WHERE ended_at IS NULL AND (realm_id > sqlc.arg(after_realm) OR (realm_id = sqlc.arg(after_realm) AND id > sqlc.arg(after_id)))
+ORDER BY realm_id, id LIMIT sqlc.arg(lim)::bigint;

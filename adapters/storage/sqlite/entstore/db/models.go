@@ -8,6 +8,16 @@ import (
 	"database/sql"
 )
 
+type EntitlementsBenefitRule struct {
+	RealmID      string
+	ID           string
+	OrgID        string
+	PlanID       string
+	GraceSeconds int64
+	CreatedAt    string
+	EndedAt      sql.NullString
+}
+
 type EntitlementsCursor struct {
 	Name string
 	Seq  int64
