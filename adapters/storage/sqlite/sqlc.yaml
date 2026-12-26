@@ -7,3 +7,11 @@ sql:
       go:
         package: db
         out: db
+  # entitlements（ADR 0131）。IAM の表とは別のスキーマとパッケージ。
+  - engine: sqlite
+    schema: entstore/migrations
+    queries: entstore/queries
+    gen:
+      go:
+        package: db
+        out: entstore/db
