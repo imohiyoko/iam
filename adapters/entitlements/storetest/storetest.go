@@ -28,6 +28,7 @@ func Run(t *testing.T, newStore func(t *testing.T) entitlements.Store) {
 	t.Run("RealmIsolation", func(t *testing.T) { realmIsolation(t, newStore(t)) })
 	t.Run("Rollback", func(t *testing.T) { rollback(t, newStore(t)) })
 	t.Run("AssignSeatConcurrent", func(t *testing.T) { assignSeatConcurrent(t, newStore(t)) })
+	t.Run("Cursor", func(t *testing.T) { cursor(t, newStore(t)) })
 }
 
 func tx(t *testing.T, s entitlements.Store, fn func(context.Context, entitlements.Tx) error) {
@@ -290,4 +291,25 @@ func assignSeatConcurrent(t *testing.T, s entitlements.Store) {
 	if ok != 3 {
 		t.Fatalf("assigned %d seats, want 3", ok)
 	}
+}
+
+func cursor(t *testing.T, s entitlements.Store) {
+	tx(t, s, func(ctx context.Context, x entitlements.Tx) error {
+		if _, err := x.GetCursor(ctx, "iam_events"); !errors.Is(err, errs.NotFound) {
+			t.Fatalf("missing cursor: %v", err)
+		}
+		if err := x.PutCursor(ctx, "iam_events", 41); err != nil {
+			return err
+		}
+		return x.PutCursor(ctx, "iam_events", 42)
+	})
+	tx(t, s, func(ctx context.Context, x entitlements.Tx) error {
+		if seq, err := x.GetCursor(ctx, "iam_events"); err != nil || seq != 42 {
+			t.Fatalf("cursor: %d %v", seq, err)
+		}
+		if _, err := x.GetCursor(ctx, "other"); !errors.Is(err, errs.NotFound) {
+			t.Fatalf("other cursor: %v", err)
+		}
+		return nil
+	})
 }

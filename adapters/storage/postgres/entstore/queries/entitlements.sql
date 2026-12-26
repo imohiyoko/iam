@@ -45,3 +45,10 @@ WHERE realm_id = $6 AND id = $7;
 
 -- name: ListSeatsByEntitlement :many
 SELECT * FROM entitlements_seats WHERE realm_id = $1 AND entitlement_id = $2 ORDER BY starts_at, id;
+
+-- name: GetCursor :one
+SELECT seq FROM entitlements_cursors WHERE name = $1;
+
+-- name: PutCursor :exec
+INSERT INTO entitlements_cursors (name, seq) VALUES ($1, $2)
+ON CONFLICT (name) DO UPDATE SET seq = excluded.seq;

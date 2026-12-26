@@ -21,10 +21,12 @@ type state struct {
 	orgs  map[string]entitlements.Org
 	ents  map[string]entitlements.Entitlement
 	seats map[string]entitlements.SeatAssignment
+	curs  map[string]int64
 }
 
 func (s state) clone() state {
-	return state{plans: maps.Clone(s.plans), orgs: maps.Clone(s.orgs), ents: maps.Clone(s.ents), seats: maps.Clone(s.seats)}
+	return state{plans: maps.Clone(s.plans), orgs: maps.Clone(s.orgs), ents: maps.Clone(s.ents), seats: maps.Clone(s.seats),
+		curs: maps.Clone(s.curs)}
 }
 
 // Store はインメモリの entitlements.Store。
@@ -40,6 +42,7 @@ func New() *Store {
 		orgs:  map[string]entitlements.Org{},
 		ents:  map[string]entitlements.Entitlement{},
 		seats: map[string]entitlements.SeatAssignment{},
+		curs:  map[string]int64{},
 	}}
 }
 
@@ -188,4 +191,17 @@ func (t *tx) ListSeatsByEntitlement(_ context.Context, realmID, entID string) ([
 		return cmp.Or(a.StartsAt.Compare(b.StartsAt), cmp.Compare(a.ID, b.ID))
 	})
 	return out, nil
+}
+
+func (t *tx) GetCursor(_ context.Context, name string) (int64, error) {
+	seq, ok := t.s.curs[name]
+	if !ok {
+		return 0, notFound("cursor")
+	}
+	return seq, nil
+}
+
+func (t *tx) PutCursor(_ context.Context, name string, seq int64) error {
+	t.s.curs[name] = seq
+	return nil
 }

@@ -110,6 +110,8 @@ type App struct {
 	plan feature.Plan
 	// entitlements は課金のプラン・利用権・シート（フィーチャー entitlements。ADR 0131）。nil ならフィーチャーが動いていない。
 	entitlements *entitlements.Service
+	// entFollow は IAM の出来事を entitlements に反映する（ADR 0131 の実装 4。全 realm で 1 つ）。フィーチャーがオフなら nil。
+	entFollow *entFollower
 	// binary はこのバイナリに含まれるフィーチャー（EnableFeature で使う）。
 	binary []feature.Feature
 	// clientSealer は監査ログの IP と User-Agent の全文を暗号化する（ADR 0063）。
@@ -306,6 +308,8 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 			return nil, errors.New("app: the entitlements feature requires an entitlements storage")
 		}
 		a.entitlements = &entitlements.Service{Store: d.Entitlements, Clock: d.Clock}
+		a.entFollow = &entFollower{Storage: d.Storage, Service: a.entitlements, Interval: cfg.Outbox.Interval.D(), Batch: cfg.Outbox.Batch,
+			Log: d.Logger}
 	}
 	if plan.IsActive(feature.BotProtection) && d.BotVerifier == nil {
 		return nil, errors.New("app: the bot_protection feature requires bot_check.driver")
@@ -902,6 +906,12 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 	} else {
 		close(ldapDone)
 	}
+	entDone := make(chan struct{})
+	if a.entFollow != nil {
+		go func() { a.entFollow.Run(ctx); close(entDone) }()
+	} else {
+		close(entDone)
+	}
 	recheckDone := make(chan struct{})
 	if a.domainRecheck != nil {
 		go func() { a.domainRecheck.Run(ctx); close(recheckDone) }()
@@ -942,6 +952,7 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 	<-subDone
 	<-ssfDone
 	<-recheckDone
+	<-entDone
 	<-ldapDone
 	// 止める前に残りを送る（届かなければ次の起動で送る）。
 	for _, r := range relays {

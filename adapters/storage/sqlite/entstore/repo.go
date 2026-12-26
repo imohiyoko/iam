@@ -213,3 +213,12 @@ func (t *tx) ListSeatsByEntitlement(ctx context.Context, realmID, entID string) 
 	}
 	return out, nil
 }
+
+func (t *tx) GetCursor(ctx context.Context, name string) (int64, error) {
+	seq, err := t.q.GetCursor(ctx, name)
+	return seq, mapErr(err)
+}
+
+func (t *tx) PutCursor(ctx context.Context, name string, seq int64) error {
+	return mapErr(t.q.PutCursor(ctx, db.PutCursorParams{Name: name, Seq: seq}))
+}

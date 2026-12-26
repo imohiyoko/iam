@@ -421,3 +421,36 @@ func TestReads(t *testing.T) {
 		t.Fatalf("missing: %v", err)
 	}
 }
+
+// 所属の終わりでその人のシートだけを空け、Org の削除で利用権を終える。何度呼んでも同じ。
+func TestEventOperations(t *testing.T) {
+	f := setup(t)
+	p := f.plan(seatPlan)
+	e := f.grant(entitlements.Entitlement{OrgID: "org_a", PlanID: p.ID, Seats: 2})
+	f.seat(e.ID, "usr_1")
+	f.seat(e.ID, "usr_2")
+	for want := range []int{1, 0} {
+		n, err := f.svc.ReleaseMemberSeats(f.ctx, realm, "org_a", "usr_1", entitlements.SeatReleasedMembership)
+		if err != nil || n != 1-want {
+			t.Fatalf("release #%d: %d %v", want, n, err)
+		}
+	}
+	f.want("org_a", "usr_1", "crm.use", entitlements.ReasonNoSeat)
+	f.want("org_a", "usr_2", "crm.use", "")
+	for want := range []int{1, 0} {
+		n, err := f.svc.EndOrgEntitlements(f.ctx, realm, "org_a")
+		if err != nil || n != 1-want {
+			t.Fatalf("end #%d: %d %v", want, n, err)
+		}
+	}
+	f.want("org_a", "usr_2", "crm.use", entitlements.ReasonNotInPlan)
+	if seq, ok, err := f.svc.Cursor(f.ctx, "x"); err != nil || ok || seq != 0 {
+		t.Fatalf("missing cursor: %d %v %v", seq, ok, err)
+	}
+	if err := f.svc.SetCursor(f.ctx, "x", 7); err != nil {
+		t.Fatal(err)
+	}
+	if seq, ok, err := f.svc.Cursor(f.ctx, "x"); err != nil || !ok || seq != 7 {
+		t.Fatalf("cursor: %d %v %v", seq, ok, err)
+	}
+}

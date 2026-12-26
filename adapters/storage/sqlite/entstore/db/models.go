@@ -8,6 +8,11 @@ import (
 	"database/sql"
 )
 
+type EntitlementsCursor struct {
+	Name string
+	Seq  int64
+}
+
 type EntitlementsEntitlement struct {
 	RealmID       string
 	ID            string
