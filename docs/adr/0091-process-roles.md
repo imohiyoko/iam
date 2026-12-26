@@ -24,6 +24,7 @@ iam は 1 つのバイナリと 1 つのプロセスで、公開 API・管理 AP
   - `org`：Org とその中の管理（作成・削除・設定、メンバー・招待・停止、ドメインの所有証明、Org 専用 SSO の connection、
     Org 管理ユーザー、ログインポリシー、Quota、階層）。公開 API の `/v1/me/orgs/{id}/…` のうち管理の操作と、管理 API の `/v1/admin/orgs/…`・`/v1/admin/memberships/…`
   - `account`：アカウント管理（ユーザー・メール・属性・停止と理由の履歴・有効期間・削除）。管理 API の `/v1/admin/users/…`（認証手段とセッションの経路を除く）・`/v1/admin/suspensions/…` と、公開 API の `/v1/me` のうちプロフィール・メール・属性・退会（[0129](0129-account-management-module.md)）
+  - `entitlements`：課金のプラン・利用権・シートの管理と、利用権の判定（[0131](0131-entitlements-module.md)）。IAM のモジュールを import せず、IAM の情報はイベントで受け取る
   - `authz`：認可の判定（`check`）。ほかの役割に依存せず、Storage とキャッシュだけで判定する
   - `authz-manage`：ロール・付与・Group・リスクの種類・操作の名前空間の管理（公開 API の Org の範囲と、管理 API の realm の範囲）
   - `admin`：上の役割に入らない管理 API（ユーザーの認証手段とセッション、サービスアカウント、連携先、署名鍵、realm）

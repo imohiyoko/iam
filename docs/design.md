@@ -31,6 +31,7 @@ iam/
 ├── authn/      # 認証手段、Org、Membership、Session（ポートを定義）
 ├── account/    # User、メール、属性、停止、有効期間、削除（ポートを定義。ADR 0129。移行までは authn/account）
 ├── authz/      # Group、Role、Permission、判定（ポートを定義）
+├── entitlements/  # 課金のプラン、利用権、シートの割り当て（IAM の外の領域。ADR 0131）
 ├── shared/     # ID 型、エラー型、監査ログなど最小限
 ├── adapters/   # ポートの実装：storage/{sqlite,postgres,mysql} ephemeral/{memory,redis} notifier/{webhook,dev} keystore/{file,env}
 ├── server/     # HTTP（authn/authz を組み立てるだけ）、設定ファイル
@@ -41,7 +42,7 @@ iam/
 ```
 
 - Go モジュールは、本体（ルート）、DB の Storage アダプタごと（`adapters/storage/sqlite` など）、`cmd/iam`、`spikes` に分ける（ADR 0015）。開発時は `go.work` で束ねる
-- テーブル名は `authn_`・`account_`（ADR 0129 の移行の後）・`authz_`・`shared_` の接頭辞でモジュールを分ける（スキーマを持つ DB ではスキーマで分けてもよい）
+- テーブル名は `authn_`・`account_`（ADR 0129 の移行の後）・`authz_`・`entitlements_`（ADR 0131）・`shared_` の接頭辞でモジュールを分ける（スキーマを持つ DB ではスキーマで分けてもよい）
 
 - authz が authn から受け取るのは principal の ID と Org の ID だけ。モジュール間の呼び出しは公開インターフェース経由のみ
 - DB はスキーマ（または名前空間・テーブル接頭辞）で分け、モジュールをまたぐ JOIN・外部キーは禁止（ID でのみ参照）
@@ -420,7 +421,7 @@ check(principal, action, resource, context) -> allow / deny
 | `tos_violation` | 運営者 | 規約違反による停止と問い合わせ先 |
 | `customer_request` | Org の管理者と運営者 | 管理者による停止 |
 | `security_risk` | セキュリティ担当（自動停止は期限付き） | 一時停止と復旧手順。**根拠は見せない** |
-| `billing` | 課金システム（`external_ref` で冪等）と運営者 | 契約・支払いの確認 |
+| `billing` | 課金システム（`external_ref` で冪等）と運営者 | 契約・支払いの確認。契約の解除や不正で Org そのものを止めるときに使う。未払いは entitlements の利用権の一時停止で表し、ここでは止めない（ADR 0131） |
 
 - 種別は realm で追加できる。別種別が重なれば全部解除されるまで止まる。本人にはコードだけを返し `reason` は見せない。監査ログ・SIEM には種別と `reason` の両方を出す
 - 影響
