@@ -31,6 +31,7 @@ func Run(t *testing.T, newStore func(t *testing.T) entitlements.Store) {
 	t.Run("Cursor", func(t *testing.T) { cursor(t, newStore(t)) })
 	t.Run("BenefitRules", func(t *testing.T) { benefitRules(t, newStore(t)) })
 	t.Run("EntitlementsBySource", func(t *testing.T) { entitlementsBySource(t, newStore(t)) })
+	t.Run("DueEntitlements", func(t *testing.T) { dueEntitlements(t, newStore(t)) })
 }
 
 func tx(t *testing.T, s entitlements.Store, fn func(context.Context, entitlements.Tx) error) {
@@ -129,7 +130,7 @@ func entitlementRoundTrip(t *testing.T, s entitlements.Store) {
 		if len(list) != 2 || list[0].ID != "ent_2" || list[1].ID != "ent_1" {
 			return fmt.Errorf("list = %+v", list)
 		}
-		e1.Status, e1.SuspendReason, e1.Seats, e1.EndsAt = entitlements.StatusSuspended, entitlements.SuspendUnpaid, 5, nil
+		e1.Status, e1.SuspendReason, e1.Seats, e1.EndsAt, e1.SuspendedAt = entitlements.StatusSuspended, entitlements.SuspendUnpaid, 5, nil, ptr(T0.Add(time.Minute))
 		if err := tx.UpdateEntitlement(ctx, e1); err != nil {
 			return err
 		}
@@ -162,7 +163,8 @@ func sameTime(a, b *time.Time) bool {
 func sameEntitlement(a, b entitlements.Entitlement) bool {
 	return a.ID == b.ID && a.RealmID == b.RealmID && a.OrgID == b.OrgID && a.PlanID == b.PlanID && a.Seats == b.Seats &&
 		a.Source == b.Source && a.SourceRef == b.SourceRef && a.PayerOrgID == b.PayerOrgID && a.StartsAt.Equal(b.StartsAt) &&
-		sameTime(a.EndsAt, b.EndsAt) && a.Status == b.Status && a.SuspendReason == b.SuspendReason && a.CreatedAt.Equal(b.CreatedAt)
+		sameTime(a.EndsAt, b.EndsAt) && a.Status == b.Status && a.SuspendReason == b.SuspendReason &&
+		sameTime(a.SuspendedAt, b.SuspendedAt) && a.CreatedAt.Equal(b.CreatedAt)
 }
 
 func seatRoundTrip(t *testing.T, s entitlements.Store) {
@@ -387,6 +389,37 @@ func entitlementsBySource(t *testing.T, s entitlements.Store) {
 		list, err := tx.ListEntitlementsBySource(ctx, "rlm_1", entitlements.SourceBenefit, "bnr_1")
 		if err != nil || len(list) != 2 || list[0].ID != "e1" || list[1].ID != "e2" {
 			return fmt.Errorf("by source = %+v %v", list, err)
+		}
+		return nil
+	})
+}
+
+func dueEntitlements(t *testing.T, s entitlements.Store) {
+	mk := func(realm, id string, st entitlements.Status, ends *time.Time) entitlements.Entitlement {
+		return entitlements.Entitlement{ID: id, RealmID: realm, OrgID: "org_1", PlanID: "pln_1", Source: entitlements.SourceManual,
+			PayerOrgID: "org_1", StartsAt: T0, EndsAt: ends, Status: st, CreatedAt: T0}
+	}
+	now := T0.Add(time.Hour)
+	tx(t, s, func(ctx context.Context, tx entitlements.Tx) error {
+		for _, e := range []entitlements.Entitlement{
+			mk("rlm_1", "e_active", entitlements.StatusActive, nil),
+			mk("rlm_1", "e_future", entitlements.StatusActive, ptr(now.Add(time.Second))),
+			mk("rlm_1", "e_due", entitlements.StatusActive, ptr(now)),
+			mk("rlm_1", "e_ended", entitlements.StatusEnded, ptr(T0)),
+			mk("rlm_1", "e_susp", entitlements.StatusSuspended, nil),
+			mk("rlm_2", "e_a", entitlements.StatusSuspended, nil),
+		} {
+			if err := tx.CreateEntitlement(ctx, e); err != nil {
+				return err
+			}
+		}
+		page, err := tx.ListDueEntitlements(ctx, now, "", "", 2)
+		if err != nil || len(page) != 2 || page[0].ID != "e_due" || page[1].ID != "e_susp" {
+			return fmt.Errorf("page 1 = %+v %v", page, err)
+		}
+		page, err = tx.ListDueEntitlements(ctx, now, page[1].RealmID, page[1].ID, 10)
+		if err != nil || len(page) != 1 || page[0].ID != "e_a" {
+			return fmt.Errorf("page 2 = %+v %v", page, err)
 		}
 		return nil
 	})

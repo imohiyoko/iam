@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 	"unicode/utf8"
 
 	"github.com/imohiyoko/iam/authz/check"
@@ -91,9 +92,16 @@ func entPlanOut(p entitlements.Plan) adminapi.EntitlementPlan {
 	return out
 }
 
-func entOut(e entitlements.Entitlement) adminapi.Entitlement {
+// entOut は利用権を API の形にする。終えた利用権には、連携先がデータを残す期限を付ける（プランの連携先の日数。ADR 0131）。
+func (s adminServer) entOut(ctx context.Context, e entitlements.Entitlement) adminapi.Entitlement {
 	out := adminapi.Entitlement{Id: e.ID, OrgId: e.OrgID, PlanId: e.PlanID, Seats: e.Seats, Source: adminapi.EntitlementSource(e.Source),
-		PayerOrgId: e.PayerOrgID, StartsAt: e.StartsAt, EndsAt: e.EndsAt, Status: adminapi.EntitlementStatus(e.Status), CreatedAt: e.CreatedAt}
+		PayerOrgId: e.PayerOrgID, StartsAt: e.StartsAt, EndsAt: e.EndsAt, Status: adminapi.EntitlementStatus(e.Status), SuspendedAt: e.SuspendedAt,
+		CreatedAt: e.CreatedAt}
+	if e.Status == entitlements.StatusEnded {
+		if p, err := s.a.entitlements.Plan(ctx, e.RealmID, e.PlanID); err == nil {
+			out.DataRetainedUntil = s.a.entitlements.DataRetainedUntil(p, e)
+		}
+	}
 	if e.SourceRef != "" {
 		out.SourceRef = &e.SourceRef
 	}
@@ -285,7 +293,7 @@ func (s adminServer) GrantEntitlement(ctx context.Context, req adminapi.GrantEnt
 	case err != nil:
 		return nil, err
 	case o.status == http.StatusOK:
-		return adminapi.GrantEntitlement201JSONResponse(entOut(out)), nil
+		return adminapi.GrantEntitlement201JSONResponse(s.entOut(ctx, out)), nil
 	case o.status == http.StatusBadRequest:
 		return adminapi.GrantEntitlement400JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(o.body)}, nil
 	case o.status == http.StatusUnauthorized:
@@ -311,7 +319,7 @@ func (s adminServer) GetEntitlement(ctx context.Context, req adminapi.GetEntitle
 	case err != nil:
 		return nil, err
 	case o.status == http.StatusOK:
-		return adminapi.GetEntitlement200JSONResponse(entOut(out)), nil
+		return adminapi.GetEntitlement200JSONResponse(s.entOut(ctx, out)), nil
 	case o.status == http.StatusUnauthorized:
 		return adminapi.GetEntitlement401JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(o.body)}, nil
 	case o.status == http.StatusForbidden:
@@ -334,7 +342,7 @@ func (s adminServer) ListOrgEntitlements(ctx context.Context, req adminapi.ListO
 		}
 		es, err := s.a.entitlements.OrgEntitlements(ctx, s.a.realm.ID, req.OrgId)
 		for _, e := range es {
-			out.Entitlements = append(out.Entitlements, entOut(e))
+			out.Entitlements = append(out.Entitlements, s.entOut(ctx, e))
 		}
 		return nil, err
 	})
@@ -371,7 +379,7 @@ func (s adminServer) SuspendEntitlement(ctx context.Context, req adminapi.Suspen
 	case err != nil:
 		return nil, err
 	case o.status == http.StatusOK:
-		return adminapi.SuspendEntitlement200JSONResponse(entOut(out)), nil
+		return adminapi.SuspendEntitlement200JSONResponse(s.entOut(ctx, out)), nil
 	case o.status == http.StatusBadRequest:
 		return adminapi.SuspendEntitlement400JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(o.body)}, nil
 	case o.status == http.StatusUnauthorized:
@@ -399,7 +407,7 @@ func (s adminServer) ResumeEntitlement(ctx context.Context, req adminapi.ResumeE
 	case err != nil:
 		return nil, err
 	case o.status == http.StatusOK:
-		return adminapi.ResumeEntitlement200JSONResponse(entOut(out)), nil
+		return adminapi.ResumeEntitlement200JSONResponse(s.entOut(ctx, out)), nil
 	case o.status == http.StatusUnauthorized:
 		return adminapi.ResumeEntitlement401JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(o.body)}, nil
 	case o.status == http.StatusForbidden:
@@ -425,7 +433,7 @@ func (s adminServer) EndEntitlement(ctx context.Context, req adminapi.EndEntitle
 	case err != nil:
 		return nil, err
 	case o.status == http.StatusOK:
-		return adminapi.EndEntitlement200JSONResponse(entOut(out)), nil
+		return adminapi.EndEntitlement200JSONResponse(s.entOut(ctx, out)), nil
 	case o.status == http.StatusUnauthorized:
 		return adminapi.EndEntitlement401JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(o.body)}, nil
 	case o.status == http.StatusForbidden:
@@ -459,7 +467,7 @@ func (s adminServer) SetEntitlementSeats(ctx context.Context, req adminapi.SetEn
 	case err != nil:
 		return nil, err
 	case o.status == http.StatusOK:
-		return adminapi.SetEntitlementSeats200JSONResponse(entOut(out)), nil
+		return adminapi.SetEntitlementSeats200JSONResponse(s.entOut(ctx, out)), nil
 	case o.status == http.StatusBadRequest:
 		return adminapi.SetEntitlementSeats400JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(o.body)}, nil
 	case o.status == http.StatusUnauthorized:
@@ -589,7 +597,9 @@ func (s adminServer) CheckEntitlement(ctx context.Context, req adminapi.CheckEnt
 	if err != nil {
 		return nil, err
 	}
-	out := adminapi.EntitlementCheckResult{Allowed: dec.Allowed, EntitlementIds: append([]string{}, dec.EntitlementIDs...), Limits: dec.Limits}
+	stale := s.a.entitlements.Settings.For(svc).StaleIfError
+	out := adminapi.EntitlementCheckResult{Allowed: dec.Allowed, EntitlementIds: append([]string{}, dec.EntitlementIDs...), Limits: dec.Limits,
+		StaleIfError: int(stale / time.Second)}
 	if out.Limits == nil {
 		out.Limits = map[string]int64{}
 	}

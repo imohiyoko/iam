@@ -309,7 +309,7 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 		if d.Entitlements == nil {
 			return nil, errors.New("app: the entitlements feature requires an entitlements storage")
 		}
-		a.entitlements = &entitlements.Service{Store: d.Entitlements, Clock: d.Clock}
+		a.entitlements = &entitlements.Service{Store: d.Entitlements, Clock: d.Clock, Settings: cfg.EntitlementsSettings()}
 		a.entFollow = &entFollower{Storage: d.Storage, Service: a.entitlements, Interval: cfg.Outbox.Interval.D(), Batch: cfg.Outbox.Batch,
 			Log: d.Logger, Clock: d.Clock}
 	}

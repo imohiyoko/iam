@@ -40,8 +40,8 @@ func (q *Queries) CreateBenefitRule(ctx context.Context, arg CreateBenefitRulePa
 
 const createEntitlement = `-- name: CreateEntitlement :exec
 INSERT INTO entitlements_entitlements (realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at,
-    status, suspend_reason, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+    status, suspend_reason, suspended_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 `
 
 type CreateEntitlementParams struct {
@@ -57,6 +57,7 @@ type CreateEntitlementParams struct {
 	EndsAt        sql.NullString
 	Status        string
 	SuspendReason string
+	SuspendedAt   sql.NullString
 	CreatedAt     string
 }
 
@@ -74,6 +75,7 @@ func (q *Queries) CreateEntitlement(ctx context.Context, arg CreateEntitlementPa
 		arg.EndsAt,
 		arg.Status,
 		arg.SuspendReason,
+		arg.SuspendedAt,
 		arg.CreatedAt,
 	)
 	return err
@@ -143,7 +145,7 @@ func (q *Queries) GetCursor(ctx context.Context, name string) (int64, error) {
 }
 
 const getEntitlement = `-- name: GetEntitlement :one
-SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at FROM entitlements_entitlements WHERE realm_id = $1 AND id = $2
+SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at FROM entitlements_entitlements WHERE realm_id = $1 AND id = $2
 `
 
 type GetEntitlementParams struct {
@@ -168,6 +170,7 @@ func (q *Queries) GetEntitlement(ctx context.Context, arg GetEntitlementParams) 
 		&i.Status,
 		&i.SuspendReason,
 		&i.CreatedAt,
+		&i.SuspendedAt,
 	)
 	return i, err
 }
@@ -322,8 +325,65 @@ func (q *Queries) ListBenefitRulesByOrg(ctx context.Context, arg ListBenefitRule
 	return items, nil
 }
 
+const listDueEntitlements = `-- name: ListDueEntitlements :many
+SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at FROM entitlements_entitlements
+WHERE status <> 'ended' AND (status = 'suspended' OR (ends_at IS NOT NULL AND ends_at <= $1))
+    AND (realm_id > $2 OR (realm_id = $2 AND id > $3))
+ORDER BY realm_id, id LIMIT $4::bigint
+`
+
+type ListDueEntitlementsParams struct {
+	Now        sql.NullString
+	AfterRealm string
+	AfterID    string
+	Lim        int64
+}
+
+func (q *Queries) ListDueEntitlements(ctx context.Context, arg ListDueEntitlementsParams) ([]EntitlementsEntitlement, error) {
+	rows, err := q.db.QueryContext(ctx, listDueEntitlements,
+		arg.Now,
+		arg.AfterRealm,
+		arg.AfterID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EntitlementsEntitlement
+	for rows.Next() {
+		var i EntitlementsEntitlement
+		if err := rows.Scan(
+			&i.RealmID,
+			&i.ID,
+			&i.OrgID,
+			&i.PlanID,
+			&i.Seats,
+			&i.Source,
+			&i.SourceRef,
+			&i.PayerOrgID,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.Status,
+			&i.SuspendReason,
+			&i.CreatedAt,
+			&i.SuspendedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntitlementsByOrg = `-- name: ListEntitlementsByOrg :many
-SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at FROM entitlements_entitlements WHERE realm_id = $1 AND org_id = $2 ORDER BY created_at, id
+SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at FROM entitlements_entitlements WHERE realm_id = $1 AND org_id = $2 ORDER BY created_at, id
 `
 
 type ListEntitlementsByOrgParams struct {
@@ -354,6 +414,7 @@ func (q *Queries) ListEntitlementsByOrg(ctx context.Context, arg ListEntitlement
 			&i.Status,
 			&i.SuspendReason,
 			&i.CreatedAt,
+			&i.SuspendedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -369,7 +430,7 @@ func (q *Queries) ListEntitlementsByOrg(ctx context.Context, arg ListEntitlement
 }
 
 const listEntitlementsBySource = `-- name: ListEntitlementsBySource :many
-SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at FROM entitlements_entitlements WHERE realm_id = $1 AND source = $2 AND source_ref = $3 ORDER BY created_at, id
+SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at FROM entitlements_entitlements WHERE realm_id = $1 AND source = $2 AND source_ref = $3 ORDER BY created_at, id
 `
 
 type ListEntitlementsBySourceParams struct {
@@ -401,6 +462,7 @@ func (q *Queries) ListEntitlementsBySource(ctx context.Context, arg ListEntitlem
 			&i.Status,
 			&i.SuspendReason,
 			&i.CreatedAt,
+			&i.SuspendedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -544,8 +606,8 @@ func (q *Queries) UpdateBenefitRule(ctx context.Context, arg UpdateBenefitRulePa
 
 const updateEntitlement = `-- name: UpdateEntitlement :execrows
 UPDATE entitlements_entitlements SET org_id = $1, plan_id = $2, seats = $3, source = $4, source_ref = $5, payer_org_id = $6,
-    starts_at = $7, ends_at = $8, status = $9, suspend_reason = $10, created_at = $11
-WHERE realm_id = $12 AND id = $13
+    starts_at = $7, ends_at = $8, status = $9, suspend_reason = $10, suspended_at = $11, created_at = $12
+WHERE realm_id = $13 AND id = $14
 `
 
 type UpdateEntitlementParams struct {
@@ -559,6 +621,7 @@ type UpdateEntitlementParams struct {
 	EndsAt        sql.NullString
 	Status        string
 	SuspendReason string
+	SuspendedAt   sql.NullString
 	CreatedAt     string
 	RealmID       string
 	ID            string
@@ -576,6 +639,7 @@ func (q *Queries) UpdateEntitlement(ctx context.Context, arg UpdateEntitlementPa
 		arg.EndsAt,
 		arg.Status,
 		arg.SuspendReason,
+		arg.SuspendedAt,
 		arg.CreatedAt,
 		arg.RealmID,
 		arg.ID,

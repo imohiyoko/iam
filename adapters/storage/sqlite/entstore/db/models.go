@@ -37,6 +37,7 @@ type EntitlementsEntitlement struct {
 	Status        string
 	SuspendReason string
 	CreatedAt     string
+	SuspendedAt   sql.NullString
 }
 
 type EntitlementsOrg struct {

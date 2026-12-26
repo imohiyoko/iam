@@ -1,6 +1,9 @@
 package entitlements
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Store は entitlements の Storage のポート。IAM のほかのモジュールの Storage（port.Storage）とは別のインターフェースで、
 // アダプタは別の接続を指せる（ADR 0131）。表は entitlements_ の接頭辞で、ほかの表と JOIN・外部キーを持たない。
@@ -31,6 +34,10 @@ type Tx interface {
 
 	// ListEntitlementsBySource は出どころ source・参照 ref の利用権を、終了したものも含めて作成の順に返す（福利厚生の規則の利用権）。
 	ListEntitlementsBySource(ctx context.Context, realmID string, source Source, ref string) ([]Entitlement, error)
+
+	// ListDueEntitlements は全 realm の、一時停止中か、終わりの時刻が now 以前で終えていない利用権を、realm と ID の順に
+	// afterRealm・afterID の後から最大 limit 件返す（期限の処理）。
+	ListDueEntitlements(ctx context.Context, now time.Time, afterRealm, afterID string, limit int) ([]Entitlement, error)
 
 	GetBenefitRule(ctx context.Context, realmID, id string) (BenefitRule, error)
 	CreateBenefitRule(ctx context.Context, r BenefitRule) error

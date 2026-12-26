@@ -41,6 +41,8 @@ const MaxSeats = 1_000_000
 type Service struct {
 	Store Store
 	Clock clock.Clock
+	// Settings は日数の設定（連携先ごとに上書きできる）。空なら既定値。
+	Settings Settings
 }
 
 // Decision は判定の結果。
@@ -135,7 +137,7 @@ func (s *Service) Grant(ctx context.Context, e Entitlement) (Entitlement, error)
 	}
 	e.ID = id.NewExternal(id.Entitlement)
 	e.Status = StatusActive
-	e.SuspendReason = ""
+	e.SuspendReason, e.SuspendedAt = "", nil
 	startsAt := e.StartsAt
 	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
 		now := s.Clock.Now()
@@ -195,7 +197,11 @@ func (s *Service) Suspend(ctx context.Context, realmID, entID, reason string) (E
 	if reason == "" {
 		return Entitlement{}, invalidEnt("reason is required")
 	}
-	return s.change(ctx, realmID, entID, func(_ context.Context, _ Tx, e *Entitlement, _ time.Time) error {
+	return s.change(ctx, realmID, entID, func(_ context.Context, _ Tx, e *Entitlement, now time.Time) error {
+		// 停止中にもう一度止めても、未払いの日数は最初の停止から数える。
+		if e.Status != StatusSuspended || e.SuspendedAt == nil {
+			e.SuspendedAt = &now
+		}
 		e.Status, e.SuspendReason = StatusSuspended, reason
 		return nil
 	})
@@ -204,7 +210,7 @@ func (s *Service) Suspend(ctx context.Context, realmID, entID, reason string) (E
 // Resume は一時停止を解き、同じ利用権を元どおりにする。
 func (s *Service) Resume(ctx context.Context, realmID, entID string) (Entitlement, error) {
 	return s.change(ctx, realmID, entID, func(_ context.Context, _ Tx, e *Entitlement, _ time.Time) error {
-		e.Status, e.SuspendReason = StatusActive, ""
+		e.Status, e.SuspendReason, e.SuspendedAt = StatusActive, "", nil
 		return nil
 	})
 }

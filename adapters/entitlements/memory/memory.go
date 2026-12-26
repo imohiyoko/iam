@@ -108,7 +108,7 @@ func (t *tx) PutOrg(_ context.Context, o entitlements.Org) error {
 }
 
 func cloneEnt(e entitlements.Entitlement) entitlements.Entitlement {
-	e.EndsAt = cloneTime(e.EndsAt)
+	e.EndsAt, e.SuspendedAt = cloneTime(e.EndsAt), cloneTime(e.SuspendedAt)
 	return e
 }
 
@@ -275,6 +275,23 @@ func (t *tx) ListActiveBenefitRules(_ context.Context, afterRealm, afterID strin
 		}
 	}
 	slices.SortFunc(out, func(a, b entitlements.BenefitRule) int {
+		return cmp.Or(cmp.Compare(a.RealmID, b.RealmID), cmp.Compare(a.ID, b.ID))
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (t *tx) ListDueEntitlements(_ context.Context, now time.Time, afterRealm, afterID string, limit int) ([]entitlements.Entitlement, error) {
+	var out []entitlements.Entitlement
+	for _, e := range t.s.ents {
+		due := e.Status == entitlements.StatusSuspended || (e.EndsAt != nil && !e.EndsAt.After(now))
+		if e.Status != entitlements.StatusEnded && due && (e.RealmID > afterRealm || (e.RealmID == afterRealm && e.ID > afterID)) {
+			out = append(out, cloneEnt(e))
+		}
+	}
+	slices.SortFunc(out, func(a, b entitlements.Entitlement) int {
 		return cmp.Or(cmp.Compare(a.RealmID, b.RealmID), cmp.Compare(a.ID, b.ID))
 	})
 	if len(out) > limit {

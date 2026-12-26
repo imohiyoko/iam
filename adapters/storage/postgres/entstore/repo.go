@@ -118,6 +118,9 @@ func toEntitlement(r db.EntitlementsEntitlement) (entitlements.Entitlement, erro
 	if e.EndsAt, err = parseOptTime(r.EndsAt); err != nil {
 		return e, err
 	}
+	if e.SuspendedAt, err = parseOptTime(r.SuspendedAt); err != nil {
+		return e, err
+	}
 	if e.CreatedAt, err = parseTime(r.CreatedAt); err != nil {
 		return e, err
 	}
@@ -136,14 +139,14 @@ func (t *tx) CreateEntitlement(ctx context.Context, e entitlements.Entitlement) 
 	return mapErr(t.q.CreateEntitlement(ctx, db.CreateEntitlementParams{RealmID: e.RealmID, ID: e.ID, OrgID: e.OrgID, PlanID: e.PlanID,
 		Seats: int64(e.Seats), Source: string(e.Source), SourceRef: e.SourceRef, PayerOrgID: e.PayerOrgID,
 		StartsAt: formatTime(e.StartsAt), EndsAt: formatOptTime(e.EndsAt), Status: string(e.Status),
-		SuspendReason: e.SuspendReason, CreatedAt: formatTime(e.CreatedAt)}))
+		SuspendReason: e.SuspendReason, SuspendedAt: formatOptTime(e.SuspendedAt), CreatedAt: formatTime(e.CreatedAt)}))
 }
 
 func (t *tx) UpdateEntitlement(ctx context.Context, e entitlements.Entitlement) error {
 	n, err := t.q.UpdateEntitlement(ctx, db.UpdateEntitlementParams{OrgID: e.OrgID, PlanID: e.PlanID,
 		Seats: int64(e.Seats), Source: string(e.Source), SourceRef: e.SourceRef, PayerOrgID: e.PayerOrgID,
 		StartsAt: formatTime(e.StartsAt), EndsAt: formatOptTime(e.EndsAt), Status: string(e.Status),
-		SuspendReason: e.SuspendReason, CreatedAt: formatTime(e.CreatedAt), RealmID: e.RealmID, ID: e.ID})
+		SuspendReason: e.SuspendReason, SuspendedAt: formatOptTime(e.SuspendedAt), CreatedAt: formatTime(e.CreatedAt), RealmID: e.RealmID, ID: e.ID})
 	if err != nil {
 		return mapErr(err)
 	}
@@ -301,4 +304,21 @@ func (t *tx) ListActiveBenefitRules(ctx context.Context, afterRealm, afterID str
 		return nil, mapErr(err)
 	}
 	return toBenefitRules(rows)
+}
+
+func (t *tx) ListDueEntitlements(ctx context.Context, now time.Time, afterRealm, afterID string, limit int) ([]entitlements.Entitlement, error) {
+	rows, err := t.q.ListDueEntitlements(ctx, db.ListDueEntitlementsParams{Now: sql.NullString{String: formatTime(now), Valid: true},
+		AfterRealm: afterRealm, AfterID: afterID, Lim: int64(limit)})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]entitlements.Entitlement, 0, len(rows))
+	for _, r := range rows {
+		e, err := toEntitlement(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }

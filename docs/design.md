@@ -1305,6 +1305,12 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   負担はその Org）を作る。プランは個人 Org を対象にでき、シート制でないこと。作った時点のメンバーにはすぐ付け、招待の受け入れの
   出来事と 1 時間ごとの見直しで合わせる。所属の終わりの出来事では、その時刻に猶予（`grace_days`、既定 0）を足した時刻で終え、
   見直しで外れたと分かったときは今から猶予の後に終える。猶予の間に戻れば終わりの予定を外す。規則を終えれば規則の利用権を今終える
+- 未払いは一時停止（理由 `unpaid`）で表し、`suspended_at` から連携先の日数（`unpaid_suspension`）が過ぎたら、その時刻で利用権を終える
+  （監査ログ `entitlement.ended`、理由 `unpaid`、主体は system の `entitlements`）。停止の間に解除すれば数え直す。終わりの時刻を
+  過ぎた利用権も状態を `ended` にする（理由 `expired`）。終えた利用権は `data_retained_until`（終わり＋連携先の `data_retention`）を返し、
+  連携先はそれまでデータを残す。判定の API は `stale_if_error`（連携先の、落ちたときに写しを使ってよい秒数）を返す
+- 日数は設定ファイルの `entitlements` に全体の値（`unpaid_suspension` 既定 7 日・`data_retention` 30 日・`stale_if_error` 24 時間）を置き、
+  `entitlements.services.<service>` で連携先ごとに上書きする（引く順は連携先 → 全体 → 既定値）
 - 監査ログは entitlements の変更をコミットした後で IAM の Storage に書く（`entitlement_plan.created`・`entitlement.granted`・
   `entitlement.suspended`・`entitlement.resumed`・`entitlement.ended`・`entitlement.seats_changed`・`entitlement_seat.assigned`・
   `entitlement_seat.released`）。書けなければ 500 を返すが、変更は残る
