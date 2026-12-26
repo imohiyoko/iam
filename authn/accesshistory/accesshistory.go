@@ -114,8 +114,13 @@ const (
 	// purgeEvery は保持期間の掃除の間隔。
 	purgeEvery = time.Hour
 	purgeBatch = 1000
-	// maxAttempts は 1 件のイベントを飛ばすまでに試す回数（回ごとに interval をあける）。
+	// maxAttempts は 1 件のイベントに固有の失敗で、飛ばすまでに試す回数（回ごとに interval をあける）。
 	maxAttempts = 3
+	// maxOtherAttempts はそのほかの失敗（Storage・KeyStore の障害、1 人の鍵の取り出しの不具合）で飛ばすまでに試す回数。
+	// 既定の interval で約 1 時間。障害が続いても、1 件のために全員の履歴を止め続けない。
+	maxOtherAttempts = 720
+	// leaseSlot は 1 つのインスタンスが作る時間枠。
+	leaseSlot = time.Minute
 	// maxCursor はカーソルの長さの上限。
 	maxCursor = 256
 	// defaultPage は照会の件数を省いたときの数。
@@ -134,6 +139,9 @@ type Service struct {
 	Log     *slog.Logger
 	Config  Config
 
+	// Cache は複数のインスタンスのうち 1 つだけが作るための印（lease）を置く。nil か共有しない実装なら、どのインスタンスも作る
+	// （結果は同じだが、同じ系列のログインより先にサービスの利用を書いて接続元を写せないことがある）。
+	Cache port.EphemeralStore
 	// ClientIP は監査ログのイベントの接続元の全文を読む（eventlog.ClientSealer.Open）。nil か読めなければ、切り詰めた値で
 	// 場所を引く。
 	ClientIP func(ctx context.Context, tx port.Tx, e audit.Event) (ip, userAgent string, err error)
@@ -144,6 +152,9 @@ type Service struct {
 	lastPurge time.Time
 	failSeq   int64
 	failures  int
+	// leased は今の時間枠の印を持っているか。持っていない間に進んだ分は、取り直したときに履歴の最後の位置から読み直す。
+	leased    bool
+	leaseSlot int64
 }
 
 func (s *Service) logger() *slog.Logger {
@@ -191,13 +202,20 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
-// Flush は監査ログの今の末尾まで読み、作った履歴の件数を返す。
+// Flush は監査ログの今の末尾まで読み、作った履歴の件数を返す。ほかのインスタンスが今の時間枠の印を持っていれば何もしない。
 func (s *Service) Flush(ctx context.Context) (int, error) {
+	until, ok, err := s.lease(ctx)
+	if err != nil || !ok {
+		return 0, err
+	}
 	if err := s.start(ctx); err != nil {
 		return 0, err
 	}
 	total := 0
 	for {
+		if !until.IsZero() && !s.Clock.Now().Before(until) {
+			return total, nil // 時間枠が終わった（次の枠の持ち主が続きを読む）
+		}
 		n, more, err := s.step(ctx)
 		total += n
 		if err != nil || !more {
@@ -207,6 +225,33 @@ func (s *Service) Flush(ctx context.Context) (int, error) {
 			return total, ctx.Err()
 		}
 	}
+}
+
+// lease は今の時間枠（leaseSlot）の印を取る。取れれば枠の終わりの時刻を返す（Cache が無ければゼロの時刻と真）。
+// 枠ごとのカウンタが 1 になったインスタンスだけが持つ。前の枠を持っていなかったなら、読む位置を履歴の最後から決め直す。
+func (s *Service) lease(ctx context.Context) (time.Time, bool, error) {
+	if s.Cache == nil || !s.Cache.Shared() {
+		return time.Time{}, true, nil
+	}
+	now := s.Clock.Now()
+	slot := now.UnixNano() / int64(leaseSlot)
+	end := time.Unix(0, (slot+1)*int64(leaseSlot))
+	if s.leased && s.leaseSlot == slot {
+		return end, true, nil
+	}
+	n, err := s.Cache.Incr(ctx, fmt.Sprintf("access_history:lease:%d", slot), 2*leaseSlot)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	continuous := s.leased && s.leaseSlot == slot-1
+	s.leased, s.leaseSlot = n == 1, slot
+	if !s.leased {
+		return time.Time{}, false, nil
+	}
+	if !continuous {
+		s.next = 0
+	}
+	return end, true, nil
 }
 
 // start は読み始めの位置を決める。履歴の最後の seq の次から読む。履歴が空なら監査ログの先頭（切り詰めた後はその続き）から
@@ -254,15 +299,17 @@ func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
 	for _, r := range rs {
 		ok, err := s.project(ctx, r, cutoff)
 		if err != nil {
-			// Storage の障害などは何度でも読み直す。飛ばすのは、このイベントに固有の失敗（鍵・暗号・壊れた行）だけ。
-			if _, own := errors.AsType[*eventError](err); !own {
-				return n, false, fmt.Errorf("audit seq %d: %w", r.Seq, err)
+			// このイベントに固有の失敗（鍵・暗号・壊れた行）は maxAttempts 回、ほかの失敗（Storage・KeyStore の障害など）は
+			// maxOtherAttempts 回試してから飛ばす。
+			limit := maxOtherAttempts
+			if _, own := errors.AsType[*eventError](err); own {
+				limit = maxAttempts
 			}
 			if s.failSeq != r.Seq {
 				s.failSeq, s.failures = r.Seq, 0
 			}
 			s.failures++
-			if s.failures < maxAttempts || ctx.Err() != nil {
+			if s.failures < limit || ctx.Err() != nil {
 				return n, false, fmt.Errorf("audit seq %d: %w", r.Seq, err)
 			}
 			s.logger().ErrorContext(ctx, "access history: skipping an audit event after repeated failures", "seq", r.Seq, "error", err)
@@ -297,6 +344,7 @@ type candidate struct {
 	unusual      bool
 	locate       bool // 要求の接続元から場所を引くか
 	inherit      bool // 同じ系列のログインの行から接続元と端末を写すか
+	lookupSID    bool // セッション（data.SessionID）から系列の ID を引くか
 	data         Data
 }
 
@@ -312,11 +360,8 @@ func classify(e audit.Event) (candidate, bool) {
 		if !userActor || str("restriction") != "" || e.Details["backchannel"] == true {
 			return candidate{}, false
 		}
-		sid := str("sid")
-		if sid == "" {
-			sid = e.SessionID
-		}
-		c := candidate{userPublicID: e.Actor.ID, kind: KindLogin, sid: sid, locate: true,
+		// sid の無い古いイベント（ADR 0132 より前）は、セッションから系列を引く（project）。
+		c := candidate{userPublicID: e.Actor.ID, kind: KindLogin, sid: str("sid"), lookupSID: str("sid") == "" && e.SessionID != "", locate: true,
 			data: Data{SessionID: e.SessionID, DeviceID: str("device_id"), Network: e.IP, Browser: e.UserAgent}}
 		if amr, ok := e.Details["amr"].([]any); ok {
 			for _, m := range amr {
@@ -379,6 +424,16 @@ func (s *Service) project(ctx context.Context, r audit.Record, cutoff time.Time)
 		}
 		if err != nil {
 			return err
+		}
+		if c.lookupSID {
+			// セッションが掃除で消えていれば、系列は分からないままにする（セッションの ID を系列と取り違えない）。
+			ses, err := tx.Sessions().Get(ctx, e.RealmID, e.SessionID)
+			if err != nil && !errors.Is(err, errs.NotFound) {
+				return err
+			}
+			if err == nil && ses.PrincipalID == u.ID {
+				c.sid = ses.SID
+			}
 		}
 		if c.inherit {
 			if err := s.inherit(ctx, tx, e.RealmID, u.ID, r.Seq, &c); err != nil {

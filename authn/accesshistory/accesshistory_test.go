@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
-	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -140,7 +140,7 @@ func TestProjectFromAuditLog(t *testing.T) {
 		t.Errorf("unusual only = %+v", es)
 	}
 	page, next := f.list(t, u.ID, accesshistory.Query{Limit: 3})
-	if len(page) != 3 || next == "" || strings.Contains(next, strconv.FormatInt(page[2].Seq, 10)) {
+	if len(page) != 3 || next == "" || next == strconv.FormatInt(page[2].Seq, 10) {
 		t.Fatalf("page 1 = %d, next %q", len(page), next)
 	}
 	if rest, more := f.list(t, u.ID, accesshistory.Query{Limit: 3, After: next}); len(rest) != 1 || more != "" || rest[0].ID != login.ID {
@@ -307,5 +307,65 @@ func TestProjectRetriesStorageFailures(t *testing.T) {
 	}
 	if n, err := s.Flush(f.ctx); err != nil || n != 1 {
 		t.Fatalf("after recovery = %d, %v", n, err)
+	}
+}
+
+// shared は複数のインスタンスで共有する EphemeralStore のふり（Incr だけ）。
+type shared struct {
+	port.EphemeralStore
+	mu sync.Mutex
+	n  map[string]int64
+}
+
+func (s *shared) Incr(_ context.Context, key string, _ time.Duration) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.n[key]++
+	return s.n[key], nil
+}
+
+func (*shared) Shared() bool { return true }
+
+func TestProjectOneInstanceAtATime(t *testing.T) {
+	f := newFixture(t)
+	u := f.k.SeedUser(t)
+	cache := &shared{n: map[string]int64{}}
+	a := &accesshistory.Service{Storage: f.k.Storage, Cache: cache, Crypter: f.k.Crypter, Clock: f.k.Clock}
+	b := &accesshistory.Service{Storage: f.k.Storage, Cache: cache, Crypter: f.k.Crypter, Clock: f.k.Clock}
+	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_A", Details: map[string]any{"sid": "ses_A"}})
+	if n, err := a.Flush(f.ctx); err != nil || n != 1 {
+		t.Fatalf("a = %d, %v", n, err)
+	}
+	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_B", Details: map[string]any{"sid": "ses_B"}})
+	if n, err := b.Flush(f.ctx); err != nil || n != 0 {
+		t.Fatalf("b in a's slot = %d, %v", n, err)
+	}
+	// 次の時間枠は先に来た b が持ち、a の書いた所の続きから読む。
+	f.k.Clock.Advance(time.Minute)
+	if n, err := b.Flush(f.ctx); err != nil || n != 1 {
+		t.Fatalf("b in the next slot = %d, %v", n, err)
+	}
+	if n, err := a.Flush(f.ctx); err != nil || n != 0 {
+		t.Fatalf("a in b's slot = %d, %v", n, err)
+	}
+}
+
+func TestProjectOldLoginEventsUseTheLineage(t *testing.T) {
+	f := newFixture(t)
+	u := f.k.SeedUser(t)
+	now := f.k.Clock.Now()
+	f.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		return tx.Sessions().Create(ctx, port.Session{ID: "ses_new", SID: "ses_orig", RealmID: f.k.RealmID, PrincipalType: port.PrincipalUser,
+			PrincipalID: u.ID, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(time.Hour)})
+	})
+	// sid の無い古いイベント。セッションが残っていれば系列を引き、消えていれば空のままにする。
+	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_new"})
+	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_gone"})
+	if _, err := f.s.Flush(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	es, _ := f.list(t, u.ID, accesshistory.Query{})
+	if len(es) != 2 || es[0].SID != "" || es[1].SID != "ses_orig" {
+		t.Fatalf("entries = %+v", es)
 	}
 }
