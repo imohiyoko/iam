@@ -141,4 +141,4 @@
 | [0122](0122-rs256-id-tokens.md) | RS256 の ID トークンは既定オフのフィーチャーにし、realm ごとに RSA 3072 の鍵を足して連携先ごとに選ばせる | 承認 |
 | [0118](0118-shared-signals-framework.md) | Shared Signals Framework は監査ログを outbox にした送信側と、許した動作だけを行う受信側の 2 つのフィーチャーにする | 承認 |
 | [0129](0129-account-management-module.md) | アカウント管理を認証・認可と並ぶモジュール account にし、同じバイナリの役割 account として分けて動かせるようにする | 承認 |
-| [0131](0131-entitlements-module.md) | 課金のプランと利用権は IAM の外のモジュール entitlements に持たせ、利用権とシートの割り当ての 2 つの記録と 1 つの判定で表す | 提案 |
+| [0131](0131-entitlements-module.md) | 課金のプランと利用権は IAM の外のモジュール entitlements に持たせ、利用権とシートの割り当ての 2 つの記録と 1 つの判定で表す | 承認 |

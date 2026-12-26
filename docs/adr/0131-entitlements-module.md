@@ -1,6 +1,6 @@
 # 0131. 課金のプランと利用権は IAM の外のモジュール entitlements に持たせ、利用権とシートの割り当ての 2 つの記録と 1 つの判定で表す
 
-- 状態: 提案
+- 状態: 承認
 - 日付: 2026-12-26
 - 関連: [design.md](../design.md) 2.1、2.2、4.7、11.13、11.14、[0013](0013-org-feature-personal-org.md)、[0019](0019-quota-as-precondition.md)、
   [0057](0057-org-selection-and-switching.md)、[0070](0070-quota.md)、[0091](0091-process-roles.md)、[0100](0100-audit-query-and-event-subscriptions.md)、
