@@ -211,6 +211,7 @@ func (s *Service) Flush(ctx context.Context) (int, error) {
 	if err := s.start(ctx); err != nil {
 		return 0, err
 	}
+	defer s.savePosition(ctx)
 	total := 0
 	for {
 		if !until.IsZero() && !s.Clock.Now().Before(until) {
@@ -254,13 +255,52 @@ func (s *Service) lease(ctx context.Context) (time.Time, bool, error) {
 	return end, true, nil
 }
 
+// position は読んだ位置。共有の EphemeralStore に置き、時間枠の次の持ち主が引き継ぐ（履歴の行の無いイベントを読み直さず、
+// 失敗の回数も数え直さない）。消えていれば、履歴の最後の seq の次から読む。
+type position struct {
+	Next     int64 `json:"next"`
+	FailSeq  int64 `json:"fail_seq,omitempty"`
+	Failures int   `json:"failures,omitempty"`
+}
+
+const (
+	positionKey = "access_history:position"
+	positionTTL = 24 * time.Hour
+)
+
+func (s *Service) savePosition(ctx context.Context) {
+	if s.Cache == nil || !s.Cache.Shared() || s.next <= 0 {
+		return
+	}
+	b, _ := json.Marshal(position{Next: s.next, FailSeq: s.failSeq, Failures: s.failures})
+	if err := s.Cache.Set(context.WithoutCancel(ctx), positionKey, b, positionTTL); err != nil {
+		s.logger().WarnContext(ctx, "access history: saving the position failed", "error", err)
+	}
+}
+
+func (s *Service) loadPosition(ctx context.Context) {
+	if s.Cache == nil || !s.Cache.Shared() {
+		return
+	}
+	b, ok, err := s.Cache.Get(ctx, positionKey)
+	if err != nil {
+		s.logger().WarnContext(ctx, "access history: loading the position failed", "error", err)
+		return
+	}
+	var p position
+	if !ok || json.Unmarshal(b, &p) != nil || p.Next <= s.next {
+		return
+	}
+	s.next, s.failSeq, s.failures = p.Next, p.FailSeq, p.Failures
+}
+
 // start は読み始めの位置を決める。履歴の最後の seq の次から読む。履歴が空なら監査ログの先頭（切り詰めた後はその続き）から
 // 読み、保持期間より前のイベントは飛ばす。複数のインスタンスが同じイベントを読んでも、同じ seq の行は 1 つしかできない。
 func (s *Service) start(ctx context.Context) error {
 	if s.next > 0 {
 		return nil
 	}
-	return s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		last, err := tx.AccessHistory().MaxSeq(ctx)
 		if err != nil {
 			return err
@@ -275,7 +315,12 @@ func (s *Service) start(ctx context.Context) error {
 			s.next = cp.Seq + 1
 		}
 		return err
-	})
+	}); err != nil {
+		s.next = 0
+		return err
+	}
+	s.loadPosition(ctx)
+	return nil
 }
 
 // step は 1 回分（batch）読んで履歴を作る。読んだ数が batch に届けば more を返す。

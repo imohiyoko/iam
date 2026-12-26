@@ -310,11 +310,26 @@ func TestProjectRetriesStorageFailures(t *testing.T) {
 	}
 }
 
-// shared は複数のインスタンスで共有する EphemeralStore のふり（Incr だけ）。
+// shared は複数のインスタンスで共有する EphemeralStore のふり（Incr・Get・Set だけ）。
 type shared struct {
 	port.EphemeralStore
 	mu sync.Mutex
 	n  map[string]int64
+	v  map[string][]byte
+}
+
+func (s *shared) Get(_ context.Context, key string) ([]byte, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, ok := s.v[key]
+	return b, ok, nil
+}
+
+func (s *shared) Set(_ context.Context, key string, b []byte, _ time.Duration) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.v[key] = b
+	return nil
 }
 
 func (s *shared) Incr(_ context.Context, key string, _ time.Duration) (int64, error) {
@@ -329,7 +344,7 @@ func (*shared) Shared() bool { return true }
 func TestProjectOneInstanceAtATime(t *testing.T) {
 	f := newFixture(t)
 	u := f.k.SeedUser(t)
-	cache := &shared{n: map[string]int64{}}
+	cache := &shared{n: map[string]int64{}, v: map[string][]byte{}}
 	a := &accesshistory.Service{Storage: f.k.Storage, Cache: cache, Crypter: f.k.Crypter, Clock: f.k.Clock}
 	b := &accesshistory.Service{Storage: f.k.Storage, Cache: cache, Crypter: f.k.Crypter, Clock: f.k.Clock}
 	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_A", Details: map[string]any{"sid": "ses_A"}})
@@ -347,6 +362,18 @@ func TestProjectOneInstanceAtATime(t *testing.T) {
 	}
 	if n, err := a.Flush(f.ctx); err != nil || n != 0 {
 		t.Fatalf("a in b's slot = %d, %v", n, err)
+	}
+	// 履歴にならないイベントの後で持ち主が変わっても、読んだ位置を引き継ぐ（a は b の読んだ所の次から読む）。
+	f.record(t, audit.Event{Type: "user.updated", Actor: user(u.PublicID)})
+	if _, err := b.Flush(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.k.Clock.Advance(time.Minute)
+	if _, err := a.Flush(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := accesshistory.Next(a), accesshistory.Next(b); got != want {
+		t.Errorf("a resumes at %d, b had read to %d", got, want)
 	}
 }
 
