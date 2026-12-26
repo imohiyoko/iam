@@ -14,7 +14,8 @@ func toSuspension(r db.AuthnSuspension) (port.Suspension, error) {
 	var p times
 	s := port.Suspension{ID: r.ID, PublicID: r.PublicID, RealmID: r.RealmID, TargetType: port.SuspensionTarget(r.TargetType),
 		TargetID: r.TargetID, Category: r.Category, Reason: r.Reason, ExternalRef: r.ExternalRef, StartsAt: p.at(r.StartsAt),
-		EndsAt: p.null(r.EndsAt), CreatedBy: r.CreatedBy, CreatedAt: p.at(r.CreatedAt), LiftedAt: p.null(r.LiftedAt), LiftedBy: r.LiftedBy}
+		EndsAt: p.null(r.EndsAt), CreatedBy: r.CreatedBy, CreatedAt: p.at(r.CreatedAt), LiftedAt: p.null(r.LiftedAt), LiftedBy: r.LiftedBy,
+		LiftReason: r.LiftReason}
 	return s, p.err
 }
 
@@ -35,11 +36,11 @@ func (r suspensions) ListByTarget(ctx context.Context, realmID string, t port.Su
 	return rows(rs, err, toSuspension)
 }
 
-func (r suspensions) Lift(ctx context.Context, realmID, id string, at time.Time, by string) error {
+func (r suspensions) Lift(ctx context.Context, realmID, id string, at time.Time, by, reason string) error {
 	if _, err := r.q.GetSuspension(ctx, db.GetSuspensionParams{RealmID: realmID, ID: id}); err != nil {
 		return mapErr(err)
 	}
-	return mapErr(r.q.LiftSuspension(ctx, db.LiftSuspensionParams{LiftedAt: nullTime(&at), LiftedBy: by, RealmID: realmID, ID: id}))
+	return mapErr(r.q.LiftSuspension(ctx, db.LiftSuspensionParams{LiftedAt: nullTime(&at), LiftedBy: by, LiftReason: reason, RealmID: realmID, ID: id}))
 }
 
 // ---------------------------------------------------------------------------

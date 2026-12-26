@@ -158,7 +158,7 @@ func byExternalRef(ctx context.Context, tx port.Tx, realmID string, t Target, ca
 }
 
 // LiftSuspension は停止を解除する。既に解除・終了していれば何もせずそのまま返す。予約した境界のイベントは取り消す。
-// reason は解除の理由（監査ログに出す）。本人が自分の停止を解除できないことと、種別ごとの権限は呼び出し側で確かめる（4.7、4.11）。
+// reason は解除の理由（停止の行に保存し、監査ログに出す。ADR 0130）。本人が自分の停止を解除できないことと、種別ごとの権限は呼び出し側で確かめる（4.7、4.11）。
 func (s *Service) LiftSuspension(ctx context.Context, tx port.Tx, realmID string, sp port.Suspension, reason string, actor audit.Actor, requestID string) (port.Suspension, error) {
 	if !validReason(reason) {
 		return port.Suspension{}, ErrReason
@@ -167,13 +167,13 @@ func (s *Service) LiftSuspension(ctx context.Context, tx port.Tx, realmID string
 	if sp.LiftedAt != nil || (sp.EndsAt != nil && !sp.EndsAt.After(now)) {
 		return sp, nil
 	}
-	if err := tx.Suspensions().Lift(ctx, realmID, sp.ID, now, actor.ID); err != nil {
+	if err := tx.Suspensions().Lift(ctx, realmID, sp.ID, now, actor.ID, reason); err != nil {
 		return port.Suspension{}, err
 	}
 	if err := tx.ScheduledEvents().CancelByRef(ctx, realmID, sp.PublicID); err != nil {
 		return port.Suspension{}, err
 	}
-	sp.LiftedAt, sp.LiftedBy = &now, actor.ID
+	sp.LiftedAt, sp.LiftedBy, sp.LiftReason = &now, actor.ID, reason
 	details := map[string]any{"suspension_id": sp.PublicID, "category": sp.Category, "reason": reason}
 	publicID, err := TargetPublicID(ctx, tx, realmID, sp)
 	if err != nil {

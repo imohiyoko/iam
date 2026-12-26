@@ -4709,6 +4709,7 @@ components:
         created_at: { type: string, format: date-time }
         lifted_at: { type: string, format: date-time }
         lifted_by: { type: string }
+        lift_reason: { type: string, description: 解除の理由（ADR 0130）。理由を残す前に解除した停止には無い }
     Suspensions:
       type: object
       required: [suspensions]

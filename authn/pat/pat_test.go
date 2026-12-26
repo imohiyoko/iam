@@ -341,7 +341,7 @@ func TestRevokeAndAccountState(t *testing.T) {
 		t.Fatalf("suspended: %v", err)
 	}
 	f.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
-		return tx.Suspensions().Lift(ctx, f.k.RealmID, sp.ID, f.k.Clock.Now(), "")
+		return tx.Suspensions().Lift(ctx, f.k.RealmID, sp.ID, f.k.Clock.Now(), "", "")
 	})
 	f.k.Clock.Advance(time.Minute)
 	if _, err := f.auth(b.Token); !errors.Is(err, pat.ErrInvalid) {
