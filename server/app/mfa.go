@@ -23,22 +23,23 @@ import (
 var restrictedAllowed = map[string][]port.SessionRestriction{
 	"POST /v1/login/second-factor/passkey:start": {port.RestrictionSecondFactor, port.RestrictionEnroll},
 	"POST /v1/login/second-factor:verify":        {port.RestrictionSecondFactor, port.RestrictionEnroll},
-	"POST /v1/logout":                            {port.RestrictionSecondFactor, port.RestrictionEnroll, port.RestrictionRecovery, port.RestrictionDeletion},
+	"POST /v1/logout":                            {port.RestrictionSecondFactor, port.RestrictionEnroll, port.RestrictionRecovery, port.RestrictionDeletion, port.RestrictionRemediation},
 	"POST /v1/me/account:cancel-deletion":        {port.RestrictionDeletion},
-	"GET /v1/me/methods":                         {port.RestrictionEnroll, port.RestrictionRecovery},
-	"POST /v1/me/passkeys:start":                 {port.RestrictionEnroll, port.RestrictionRecovery},
-	"POST /v1/me/passkeys:finish":                {port.RestrictionEnroll, port.RestrictionRecovery},
-	"POST /v1/me/totp:start":                     {port.RestrictionEnroll, port.RestrictionRecovery},
-	"POST /v1/me/totp:confirm":                   {port.RestrictionEnroll, port.RestrictionRecovery},
-	"POST /v1/me/password:set":                   {port.RestrictionRecovery},
-	"POST /v1/recovery:complete":                 {port.RestrictionRecovery},
+	"GET /v1/me/methods":                         {port.RestrictionEnroll, port.RestrictionRecovery, port.RestrictionRemediation},
+	// 解除のきっかけだけのセッション（ADR 0130）は passkey の登録だけ。メールアドレスとほかの認証手段は変えられない。
+	"POST /v1/me/passkeys:start":  {port.RestrictionEnroll, port.RestrictionRecovery, port.RestrictionRemediation},
+	"POST /v1/me/passkeys:finish": {port.RestrictionEnroll, port.RestrictionRecovery, port.RestrictionRemediation},
+	"POST /v1/me/totp:start":      {port.RestrictionEnroll, port.RestrictionRecovery},
+	"POST /v1/me/totp:confirm":    {port.RestrictionEnroll, port.RestrictionRecovery},
+	"POST /v1/me/password:set":    {port.RestrictionRecovery},
+	"POST /v1/recovery:complete":  {port.RestrictionRecovery},
 	// RP-Initiated Logout（ADR 0094）。POST /v1/logout と同じく、どの制限つきのセッションでもログアウトできる。
 	"GET " + oidcEndSession:         allRestrictions,
 	"POST " + oidcEndSession:        allRestrictions,
 	"POST " + oidcEndSessionConfirm: allRestrictions,
 }
 
-var allRestrictions = []port.SessionRestriction{port.RestrictionSecondFactor, port.RestrictionEnroll, port.RestrictionRecovery, port.RestrictionDeletion}
+var allRestrictions = []port.SessionRestriction{port.RestrictionSecondFactor, port.RestrictionEnroll, port.RestrictionRecovery, port.RestrictionDeletion, port.RestrictionRemediation}
 
 func restrictionAllows(r port.SessionRestriction, method, path string) bool {
 	return r == port.RestrictionNone || slices.Contains(restrictedAllowed[method+" "+path], r) || methodRestricted(r, method, path)
@@ -68,6 +69,9 @@ func (s publicServer) loginResult(ctx context.Context, is session.Issued, userID
 	case port.RestrictionDeletion:
 		next := publicapi.CancelDeletion
 		out.Next = &next
+	case port.RestrictionRemediation:
+		next, triggers := publicapi.Remediation, slices.Clone(is.ReleaseTriggers)
+		out.Next, out.ReleaseTriggers = &next, &triggers
 	}
 	if deref(returnToken) {
 		out.Token = &is.Token

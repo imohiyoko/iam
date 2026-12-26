@@ -736,7 +736,15 @@ func (s *Service) login(ctx context.Context, realmID, name string, state []byte,
 			// 停止と有効期間は照合が通った後に見る（本人確認の後なので理由を返す。4.9）。
 			now := s.Clock.Now()
 			if _, err := accountstate.Check(ctx, tx, u, now, now); err != nil {
-				return err
+				// 本人が解除できるロックだけなら、ロックより前に登録した認証情報でのログインに限り、解除のきっかけだけが
+				// できるセッションを出す（ADR 0130。どのセッションにするかは Issue が決める）。
+				rem, rerr := accountstate.SelfReleaseOnly(ctx, tx, u, now)
+				if rerr != nil {
+					return rerr
+				}
+				if rem == nil || !cred.CreatedAt.Before(rem.Since) {
+					return err
+				}
 			}
 			// ログイン ID で本人を決めた方式（パスワード）は、セッションを引き当てたメールに結び付ける（従来どおり。パスワードの
 			// 置き換えと削除は、今のセッション以外をまとめて失効させる）。それ以外は使った認証情報に結び付ける。

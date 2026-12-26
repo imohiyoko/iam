@@ -190,3 +190,72 @@ func TestSelfReleaseByPasskey(t *testing.T) {
 		t.Fatalf("complete: %d %v", status, out)
 	}
 }
+
+// TestRemediationSession は、本人が解除できる全体のロックの間、ロックより前の passkey でログインすると、解除のきっかけ
+// （passkey の登録）だけができるセッションになり、きっかけの後のリンクでロックが外れることを確かめる。
+func TestRemediationSession(t *testing.T) {
+	l := newPasskeyEnv(t)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	_, cookie := l.login(t, "dave@example.com")
+	dave := l.userID(t, "dave@example.com")
+	old := passkeytest.New(passkeyOrigin)
+	if status, res := l.registerPasskey(t, cookie, old, "Laptop"); status != 200 {
+		t.Fatalf("register: %d %v", status, res)
+	}
+	l.advance(time.Second)
+	path := "/v1/admin/users/" + dave + "/suspensions"
+
+	// 本人で外せないロックが1つでもあれば、今までどおりログインできない。
+	status, hard := l.admin(t, path, owner, map[string]any{"category": "tos_violation", "reason": "x"})
+	if status != 201 {
+		t.Fatalf("suspend: %d %v", status, hard)
+	}
+	status, soft := l.admin(t, path, owner, map[string]any{"category": "security_risk", "reason": "弱い認証",
+		"self_release": []string{"passkey_registered", "request"}})
+	if status != 201 {
+		t.Fatalf("suspend: %d %v", status, soft)
+	}
+	if status, res, _ := l.passkeyLogin(t, old); status != 403 {
+		t.Fatalf("login with a hard lock: %d %v", status, res)
+	}
+	l.advance(time.Second)
+	if status, out := l.admin(t, "/v1/admin/suspensions/"+hard["id"].(string)+":lift", owner, map[string]string{"reason": "確認済み"}); status != 200 {
+		t.Fatalf("lift: %d %v", status, out)
+	}
+
+	// メールのログインは今までどおり止める（ロックより前の認証情報かを確かめられる経路だけ）。
+	if w := l.loginVerify(t, "dave@example.com"); w.Code != 403 {
+		t.Fatalf("email login while locked: %d %s", w.Code, w.Body)
+	}
+	status, res, rc := l.passkeyLogin(t, old)
+	if status != 200 || res["next"] != "remediation" || len(res["release_triggers"].([]any)) != 2 || rc == "" {
+		t.Fatalf("remediation login: %d %v", status, res)
+	}
+	// メールの追加などはできない。
+	if status, out := l.mePost(t, rc, "/v1/me/emails:start", map[string]string{"email": "evil@example.com"}); status != 401 {
+		t.Fatalf("add email in remediation: %d %v", status, out)
+	}
+	before := l.flushNotes(t)
+	phone := passkeytest.New(passkeyOrigin)
+	if status, res := l.registerPasskey(t, rc, phone, "Phone"); status != 200 {
+		t.Fatalf("register in remediation: %d %v", status, res)
+	}
+	if l.flushNotes(t) != before+1 || l.notes.last(t).Type != notify.TypeLockRelease {
+		t.Fatalf("no lock release link: %+v", l.notes.last(t))
+	}
+	to, token := l.claimToken(t)
+	if to != "dave@example.com" {
+		t.Fatalf("sent to %q", to)
+	}
+	// ロックの後に登録した passkey では、解除のきっかけのセッションにも入れない（乗っ取った人が足した認証手段）。
+	if status, res, _ := l.passkeyLogin(t, phone); status != 403 {
+		t.Fatalf("login with a passkey added during the lock: %d %v", status, res)
+	}
+	l.advance(time.Second)
+	if status, out := l.completeRelease(t, token); status != 200 || out["released"] != float64(1) {
+		t.Fatalf("complete: %d %v", status, out)
+	}
+	if status, res, _ := l.passkeyLogin(t, old); status != 200 || res["next"] != nil {
+		t.Fatalf("login after release: %d %v", status, res)
+	}
+}

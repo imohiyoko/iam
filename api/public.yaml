@@ -3549,12 +3549,18 @@ components:
         token: { type: string, description: "`return_token: true` のときだけ。Bearer で使う" }
         next:
           type: string
-          enum: [second_factor, enroll, recovery, cancel_deletion]
+          enum: [second_factor, enroll, recovery, cancel_deletion, remediation]
           description: |
             セッションが制限つきのときの次の手順（4.1、2.8、4.12）。`second_factor` は2要素目の確認待ち、`enroll` は2要素目の
             登録だけ、`recovery` は新しい認証手段の登録と復旧の完了だけができる。`cancel_deletion` はアカウントの削除の
             猶予期間の間で、`/v1/me/account:cancel-deletion` とログアウトだけができる（4.10）。制限つきのセッションは短い期限で失効し、
-            決まった API にしか使えない（他は未ログインの扱い）。
+            決まった API にしか使えない（他は未ログインの扱い）。`remediation` は本人が解除できるロックの間で、解除のきっかけ
+            （`release_triggers`。passkey の登録など）とログアウトだけができる。きっかけの後、ロックより前に確認済みだったメールに
+            解除のリンクが届く（ADR 0130）。ロックより前に登録した認証手段でのログインに限る。
+        release_triggers:
+          type: array
+          description: "`next: remediation` のとき、ロックを外せるきっかけ（`passkey_registered`、`request`、連携先のもの）"
+          items: { type: string }
         second_factor_methods:
           type: array
           description: "`next: second_factor` のとき使える2要素目（`passkey`、`totp`、認証方式のプラグインの名前（`hotp` など））"

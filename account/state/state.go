@@ -34,6 +34,10 @@ func SuspendedCode(category string) string { return "suspended." + category }
 // RecoveryIgnores は復旧（4.12）で見ない停止の種別。security_risk で止められた本人は、復旧で認証手段を入れ替える。
 var RecoveryIgnores = []string{CategorySecurityRisk}
 
+// IgnoreSelfReleasable を ignore に渡すと、本人が解除できる停止（SelfRelease のあるもの）を見ない（ADR 0130。解除のきっかけ
+// だけができるセッションと、そこへ至る2要素目の段）。種別の名前には `*` を使えないので、種別と取り違えない。
+const IgnoreSelfReleasable = "*self_release"
+
 // ErrInactive は削除・統合済みのユーザー。理由は返さない（本人の状態ではなく、もう本人がいない）。
 var ErrInactive = errors.New("account: user is not active")
 
@@ -78,7 +82,7 @@ func CheckWindow(ctx context.Context, tx port.Tx, realmID string, t port.Suspens
 	}
 	seen := map[string]bool{}
 	for _, s := range ss {
-		if slices.Contains(ignore, s.Category) || !s.Scope.Global() {
+		if slices.Contains(ignore, s.Category) || !s.Scope.Global() || (len(s.SelfRelease) > 0 && slices.Contains(ignore, IgnoreSelfReleasable)) {
 			continue // 範囲を限った停止はログインとセッションを止めない（ADR 0130。CheckClient・LockedNamespaces）
 		}
 		active, starts := effective(s, since, now)
@@ -95,6 +99,52 @@ func CheckWindow(ctx context.Context, tx port.Tx, realmID string, t port.Suspens
 		return nil, &UnavailableError{Codes: codes}
 	}
 	return next, nil
+}
+
+// Remediation は、本人が解除できるロックだけで止まっているユーザーの、そのロック（ADR 0130）。
+type Remediation struct {
+	// Since はロックの最も早い開始。解除のきっかけだけができるセッションは、これより前に登録した認証手段でのログインに限る。
+	Since time.Time
+	// Triggers はどれかのロックを外せるきっかけ（重複なし、名前の順）。
+	Triggers []string
+}
+
+// SelfReleaseOnly は、u が now に全体の停止で止まっていて、その停止がすべて本人で解除できる（SelfRelease がある）とき、
+// その停止をまとめて返す。止まっていない、有効期間の外、本人で解除できない停止がある、のどれかなら nil。
+func SelfReleaseOnly(ctx context.Context, tx port.Tx, u port.User, now time.Time) (*Remediation, error) {
+	if u.Status != port.UserActive || (u.ValidFrom != nil && now.Before(*u.ValidFrom)) || (u.ValidUntil != nil && !now.Before(*u.ValidUntil)) {
+		return nil, nil
+	}
+	ss, err := tx.Suspensions().ListByTarget(ctx, u.RealmID, port.SuspensionTargetUser, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	var r *Remediation
+	for _, s := range ss {
+		if !s.Scope.Global() {
+			continue
+		}
+		if active, _ := effective(s, now, now); !active {
+			continue
+		}
+		if len(s.SelfRelease) == 0 {
+			return nil, nil
+		}
+		if r == nil {
+			r = &Remediation{Since: s.StartsAt}
+		} else if s.StartsAt.Before(r.Since) {
+			r.Since = s.StartsAt
+		}
+		for _, t := range s.SelfRelease {
+			if !slices.Contains(r.Triggers, t) {
+				r.Triggers = append(r.Triggers, t)
+			}
+		}
+	}
+	if r != nil {
+		slices.Sort(r.Triggers)
+	}
+	return r, nil
 }
 
 // effective は停止 s が [since, now] に効いているかと、未来に始まる予約ならその開始の時刻を返す。
