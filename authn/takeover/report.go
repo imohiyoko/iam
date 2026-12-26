@@ -119,6 +119,8 @@ type Reported struct {
 	Revoked []string
 	// Block は作った締め出し（締め出さなかったら nil）。
 	Block *port.DeviceBlock
+	// Since は報告した系列が始まった時刻（見直しの起点）。
+	Since time.Time
 }
 
 // Report は caller のセッションから、本人の target の系列を「自分ではない」と報告する。呼び出し側のトランザクションで呼ぶ。
@@ -136,7 +138,7 @@ func (s *Service) Report(ctx context.Context, tx port.Tx, caller, target port.Se
 	if err != nil {
 		return Reported{}, err
 	}
-	out := Reported{Revoked: ids}
+	out := Reported{Revoked: ids, Since: session.LineageStart(target)}
 	// 報告したセッションと同じ端末は締め出さない（本人が今の端末から自分を締め出さない）。
 	if block && target.DeviceID != "" && target.DeviceID != caller.DeviceID {
 		b, err := s.block(ctx, tx, target, actor, c)

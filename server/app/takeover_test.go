@@ -39,14 +39,14 @@ func (l *loginEnv) internalID(t *testing.T, email string) string {
 	return out
 }
 
-// intruder は、今の時刻に足した認証情報（乗っ取った人が足した passkey の代わり）でログインしたセッションを作り、トークンと
+// intruder は、今の時刻に足した認証情報（乗っ取った人が足した認証手段の代わり。方式は登録していない名前）でログインしたセッションを作り、トークンと
 // 認証情報の ID を返す。
 func (l *loginEnv) intruder(t *testing.T, userID string) (token, credID string) {
 	t.Helper()
 	err := l.a.deps.Storage.Tx(context.Background(), func(ctx context.Context, tx port.Tx) error {
 		now := l.a.deps.Clock.Now()
 		c := port.Credential{ID: id.New(id.Credential), PublicID: id.NewExternal(id.Credential), RealmID: l.a.realm.ID, UserID: userID,
-			Method: "passkey", Data: []byte("{}"), DataVersion: 1, CreatedAt: now}
+			Method: "intruder_key", Data: []byte("{}"), DataVersion: 1, CreatedAt: now}
 		if err := tx.Credentials().Create(ctx, c); err != nil {
 			return err
 		}
@@ -119,8 +119,7 @@ func TestTakeoverRevokeSeniority(t *testing.T) {
 	if code, out := l.bearerDo(t, "POST", mine, "/v1/me/sessions/"+sessionID(t, first)+":revoke", nil); code != 401 || out["error"] != codeReauthRequired {
 		t.Fatalf("stale revoke older: %d %v", code, out)
 	}
-	// 入り直せば、新規登録のときに確かめたメール（同じ時刻）で、新規登録のログインを切れる。乗っ取った人の passkey は先に外す
-	// （残っていればメールのログインに 2 要素目を求められる）。
+	// 入り直せば、新規登録のときに確かめたメール（同じ時刻）で、新規登録のログインを切れる（乗っ取った人の認証情報は外しておく）。
 	err := l.a.deps.Storage.Tx(context.Background(), func(ctx context.Context, tx port.Tx) error {
 		return tx.Credentials().Revoke(ctx, l.a.realm.ID, cred, l.a.deps.Clock.Now(), "test")
 	})
@@ -226,7 +225,7 @@ func TestTakeoverReportBlocksDevice(t *testing.T) {
 	if code, out := l.bearerDo(t, "POST", added, "/v1/me/sessions/"+sessionID(t, mine)+":report", nil); code != 403 || out["error"] != takeover.CodeOlderCredentialRequired {
 		t.Fatalf("intruder report: %d %v", code, out)
 	}
-	// 足された passkey は外す（残っていればメールのログインに 2 要素目を求められ、締め出しの確かめは 2 要素目の後になる）。
+	// 足された認証情報は外しておく（締め出しの確かめにかかわらない）。
 	err := l.a.deps.Storage.Tx(context.Background(), func(ctx context.Context, tx port.Tx) error {
 		return tx.Credentials().Revoke(ctx, l.a.realm.ID, cred, l.a.deps.Clock.Now(), "test")
 	})
@@ -374,5 +373,65 @@ func TestTakeoverReportWithoutBlock(t *testing.T) {
 	l.device = devB
 	if w := l.loginVerify(t, email); w.Code != 200 {
 		t.Fatalf("not blocked: %d %s", w.Code, w.Body)
+	}
+}
+
+// 見直し：報告した系列が始まってから足されたものを並べ、選んだものを取り消す。乗っ取った人は本人の足したものを取り消せない。
+func TestTakeoverSecurityReview(t *testing.T) {
+	l := newTakeoverEnv(t)
+	const email = "pat@example.com"
+	_, _, mine, theirs := l.reportFlow(t, email)
+	uid := l.internalID(t, email)
+	// 乗っ取った人が、報告する系列より後に認証情報を足した。
+	l.fake().Advance(time.Minute)
+	added, cred := l.intruder(t, uid)
+	var credPublic string
+	err := l.a.deps.Storage.Tx(context.Background(), func(ctx context.Context, tx port.Tx) error {
+		c, err := tx.Credentials().Get(ctx, l.a.realm.ID, cred)
+		credPublic = c.PublicID
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out := l.bearerDo(t, "POST", mine, "/v1/me/sessions/"+sessionID(t, theirs)+":report", map[string]any{"block_device": false})
+	if code != 200 || out["since"] == nil {
+		t.Fatalf("report: %d %v", code, out)
+	}
+	since := out["since"].(string)
+
+	code, out = l.bearerDo(t, "GET", mine, "/v1/me/security-review?since="+since, nil)
+	items, _ := out["items"].([]any)
+	if code != 200 || len(items) != 1 {
+		t.Fatalf("review: %d %v", code, out)
+	}
+	it := items[0].(map[string]any)
+	if it["kind"] != "credential" || it["id"] != credPublic || it["label"] != "intruder_key" {
+		t.Fatalf("item: %v", it)
+	}
+	body := map[string]any{"since": since, "items": []map[string]string{{"kind": "credential", "id": credPublic}, {"kind": "email", "id": "eml_nope"}}}
+
+	// 後から足した認証手段で入った人は取り消せない。
+	if code, out := l.bearerDo(t, "POST", added, "/v1/me/security-review:revert", body); code != 403 || out["error"] != takeover.CodeOlderCredentialRequired {
+		t.Fatalf("intruder revert: %d %v", code, out)
+	}
+	// 本人は直近の認証が要る。
+	l.fake().Advance(30 * time.Minute)
+	if code, out := l.bearerDo(t, "POST", mine, "/v1/me/security-review:revert", body); code != 401 || out["error"] != codeReauthRequired {
+		t.Fatalf("stale revert: %d %v", code, out)
+	}
+	// 前からのメールで入り直した本人は取り消せる。
+	_, fresh := l.login(t, email)
+	code, out = l.bearerDo(t, "POST", fresh, "/v1/me/security-review:revert", body)
+	rs, _ := out["results"].([]any)
+	if code != 200 || len(rs) != 2 || rs[0].(map[string]any)["result"] != "reverted" || rs[1].(map[string]any)["result"] != "not_found" {
+		t.Fatalf("revert: %d %v", code, out)
+	}
+	if code, _ := l.bearerDo(t, "GET", added, "/v1/me", nil); code == 200 {
+		t.Fatal("session from the reverted credential still works")
+	}
+	code, out = l.bearerDo(t, "GET", fresh, "/v1/me/security-review?since="+since, nil)
+	if items, _ := out["items"].([]any); code != 200 || len(items) != 0 {
+		t.Fatalf("review after revert: %d %v", code, out)
 	}
 }

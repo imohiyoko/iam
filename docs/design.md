@@ -1250,7 +1250,8 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   （`403 older_credential_required`）。自分より後に始まった系列はそのまま切れる。`POST /v1/me/sessions/{id}:report` は同じ確認の
   後に系列を切り、その端末をこのアカウントに限って締め出す（`security.takeover.block_ttl`、既定 90 日。ログインは本人確認の後に
   `403 device_blocked`）。本人はほかの端末から外すか、締め出された端末から前からのメールへのリンクで解く。運営者も外せる。
-  見直しは後続
+  `GET /v1/me/security-review?since=…` は報告した系列が始まってから足された認証情報・メール・外部 ID・PAT・offline access を
+  並べ、`POST /v1/me/security-review:revert` で選んだものを同じ確認の後に取り消す
 
 ### 11.18 本人の Personal Access Token
 

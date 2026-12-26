@@ -85,7 +85,7 @@ func (s publicServer) ReportMySession(ctx context.Context, req publicapi.ReportM
 		return nil, err
 	}
 	s.a.sessions.ForgetIDs(ctx, s.a.realm.ID, rep.Revoked)
-	out := publicapi.ReportMySession200JSONResponse{Revoked: len(rep.Revoked)}
+	out := publicapi.ReportMySession200JSONResponse{Revoked: len(rep.Revoked), Since: &rep.Since}
 	if rep.Block != nil {
 		b := deviceBlockOut(*rep.Block)
 		out.Block = &b

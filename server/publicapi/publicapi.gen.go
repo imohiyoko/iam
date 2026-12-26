@@ -412,6 +412,60 @@ func (e PersonalAccessTokenRevokeReason) Valid() bool {
 	}
 }
 
+// Defines values for SecurityReviewItemKind.
+const (
+	SecurityReviewItemKindCredential          SecurityReviewItemKind = "credential"
+	SecurityReviewItemKindEmail               SecurityReviewItemKind = "email"
+	SecurityReviewItemKindIdentity            SecurityReviewItemKind = "identity"
+	SecurityReviewItemKindOfflineAccess       SecurityReviewItemKind = "offline_access"
+	SecurityReviewItemKindPersonalAccessToken SecurityReviewItemKind = "personal_access_token"
+)
+
+// Valid indicates whether the value is a known member of the SecurityReviewItemKind enum.
+func (e SecurityReviewItemKind) Valid() bool {
+	switch e {
+	case SecurityReviewItemKindCredential:
+		return true
+	case SecurityReviewItemKindEmail:
+		return true
+	case SecurityReviewItemKindIdentity:
+		return true
+	case SecurityReviewItemKindOfflineAccess:
+		return true
+	case SecurityReviewItemKindPersonalAccessToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityReviewRefKind.
+const (
+	SecurityReviewRefKindCredential          SecurityReviewRefKind = "credential"
+	SecurityReviewRefKindEmail               SecurityReviewRefKind = "email"
+	SecurityReviewRefKindIdentity            SecurityReviewRefKind = "identity"
+	SecurityReviewRefKindOfflineAccess       SecurityReviewRefKind = "offline_access"
+	SecurityReviewRefKindPersonalAccessToken SecurityReviewRefKind = "personal_access_token"
+)
+
+// Valid indicates whether the value is a known member of the SecurityReviewRefKind enum.
+func (e SecurityReviewRefKind) Valid() bool {
+	switch e {
+	case SecurityReviewRefKindCredential:
+		return true
+	case SecurityReviewRefKindEmail:
+		return true
+	case SecurityReviewRefKindIdentity:
+		return true
+	case SecurityReviewRefKindOfflineAccess:
+		return true
+	case SecurityReviewRefKindPersonalAccessToken:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WarningAction.
 const (
 	WarningActionDeny WarningAction = "deny"
@@ -1396,6 +1450,40 @@ type SAMLStarted struct {
 	RedirectUrl string `json:"redirect_url"`
 }
 
+// SecurityReviewItem defines model for SecurityReviewItem.
+type SecurityReviewItem struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id それぞれの一覧の ID（offline_access は連携先の client_id）
+	Id   string                 `json:"id"`
+	Kind SecurityReviewItemKind `json:"kind"`
+
+	// Label 認証情報は方式、メールはアドレス（最小化モードでは空）、外部 ID は接続、PAT は名前、offline_access は連携先の名前
+	Label string `json:"label"`
+}
+
+// SecurityReviewItemKind defines model for SecurityReviewItem.Kind.
+type SecurityReviewItemKind string
+
+// SecurityReviewRef defines model for SecurityReviewRef.
+type SecurityReviewRef struct {
+	// Id それぞれの一覧の ID（offline_access は連携先の client_id）
+	Id   string                `json:"id"`
+	Kind SecurityReviewRefKind `json:"kind"`
+}
+
+// SecurityReviewRefKind defines model for SecurityReviewRef.Kind.
+type SecurityReviewRefKind string
+
+// SecurityReviewResult defines model for SecurityReviewResult.
+type SecurityReviewResult struct {
+	Id   string `json:"id"`
+	Kind string `json:"kind"`
+
+	// Result `reverted`、`not_found`、または取り消せない理由（`last_method` など）
+	Result string `json:"result"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	AuthMethods     []string  `json:"auth_methods"`
@@ -1825,6 +1913,17 @@ type SetMyPasswordJSONBody struct {
 	Password        string  `json:"password"`
 }
 
+// GetMySecurityReviewParams defines parameters for GetMySecurityReview.
+type GetMySecurityReviewParams struct {
+	Since time.Time `form:"since" json:"since"`
+}
+
+// RevertMySecurityReviewJSONBody defines parameters for RevertMySecurityReview.
+type RevertMySecurityReviewJSONBody struct {
+	Items []SecurityReviewRef `json:"items"`
+	Since time.Time           `json:"since"`
+}
+
 // ReportMySessionJSONBody defines parameters for ReportMySession.
 type ReportMySessionJSONBody struct {
 	// BlockDevice その端末をこのアカウントで締め出すか
@@ -2059,6 +2158,9 @@ type SetMyPasswordJSONRequestBody SetMyPasswordJSONBody
 
 // CreateMyPersonalAccessTokenJSONRequestBody defines body for CreateMyPersonalAccessToken for application/json ContentType.
 type CreateMyPersonalAccessTokenJSONRequestBody = CreatePersonalAccessToken
+
+// RevertMySecurityReviewJSONRequestBody defines body for RevertMySecurityReview for application/json ContentType.
+type RevertMySecurityReviewJSONRequestBody RevertMySecurityReviewJSONBody
 
 // ReportMySessionJSONRequestBody defines body for ReportMySession for application/json ContentType.
 type ReportMySessionJSONRequestBody ReportMySessionJSONBody
@@ -2440,6 +2542,12 @@ type ServerInterface interface {
 	// RegenerateMyRecoveryCodes リカバリーコードを作り直す
 	// (POST /v1/me/recovery-codes:regenerate)
 	RegenerateMyRecoveryCodes(w http.ResponseWriter, r *http.Request)
+	// GetMySecurityReview 乗っ取られていた間に増えたものの見直し（フィーチャー takeover_response。ADR 0133）
+	// (GET /v1/me/security-review)
+	GetMySecurityReview(w http.ResponseWriter, r *http.Request, params GetMySecurityReviewParams)
+	// RevertMySecurityReview 見直しで選んだものをまとめて取り消す（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/me/security-review:revert)
+	RevertMySecurityReview(w http.ResponseWriter, r *http.Request)
 	// ListMySessions 本人の有効なセッションの一覧
 	// (GET /v1/me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
@@ -5488,6 +5596,53 @@ func (siw *ServerInterfaceWrapper) RegenerateMyRecoveryCodes(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// GetMySecurityReview operation middleware
+func (siw *ServerInterfaceWrapper) GetMySecurityReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMySecurityReviewParams
+
+	// ------------- Required query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMySecurityReview(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevertMySecurityReview operation middleware
+func (siw *ServerInterfaceWrapper) RevertMySecurityReview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevertMySecurityReview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMySessions operation middleware
 func (siw *ServerInterfaceWrapper) ListMySessions(w http.ResponseWriter, r *http.Request) {
 
@@ -5972,6 +6127,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/sessions", wrapper.ListMySessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/sessions/{id}:revoke", wrapper.RevokeMySession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/sessions/{id}:report", wrapper.ReportMySession)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/security-review", wrapper.GetMySecurityReview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/security-review:revert", wrapper.RevertMySecurityReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/device-blocks", wrapper.ListMyDeviceBlocks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/device-blocks/{id}:remove", wrapper.RemoveMyDeviceBlock)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/devices", wrapper.ListMyDevices)
@@ -14266,6 +14423,139 @@ func (response RegenerateMyRecoveryCodes401JSONResponse) VisitRegenerateMyRecove
 	return err
 }
 
+type GetMySecurityReviewRequestObject struct {
+	Params GetMySecurityReviewParams
+}
+
+type GetMySecurityReviewResponseObject interface {
+	VisitGetMySecurityReviewResponse(w http.ResponseWriter) error
+}
+
+type GetMySecurityReview200JSONResponse struct {
+	Items []SecurityReviewItem `json:"items"`
+	Since time.Time            `json:"since"`
+}
+
+func (response GetMySecurityReview200JSONResponse) VisitGetMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMySecurityReview401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetMySecurityReview401JSONResponse) VisitGetMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMySecurityReview404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMySecurityReview404JSONResponse) VisitGetMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevertMySecurityReviewRequestObject struct {
+	Body *RevertMySecurityReviewJSONRequestBody
+}
+
+type RevertMySecurityReviewResponseObject interface {
+	VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error
+}
+
+type RevertMySecurityReview200JSONResponse struct {
+	Results []SecurityReviewResult `json:"results"`
+}
+
+func (response RevertMySecurityReview200JSONResponse) VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevertMySecurityReview400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RevertMySecurityReview400JSONResponse) VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevertMySecurityReview401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RevertMySecurityReview401JSONResponse) VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevertMySecurityReview403JSONResponse struct{ DeniedJSONResponse }
+
+func (response RevertMySecurityReview403JSONResponse) VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevertMySecurityReview404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RevertMySecurityReview404JSONResponse) VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMySessionsRequestObject struct {
 }
 
@@ -14317,6 +14607,9 @@ type ReportMySession200JSONResponse struct {
 
 	// Revoked 失効させたセッションの数
 	Revoked int `json:"revoked"`
+
+	// Since 報告した系列が始まった時刻。`GET /v1/me/security-review` の `since` に渡す
+	Since *time.Time `json:"since,omitempty"`
 }
 
 func (response ReportMySession200JSONResponse) VisitReportMySessionResponse(w http.ResponseWriter) error {
@@ -15599,6 +15892,12 @@ type StrictServerInterface interface {
 	// RegenerateMyRecoveryCodes リカバリーコードを作り直す
 	// (POST /v1/me/recovery-codes:regenerate)
 	RegenerateMyRecoveryCodes(ctx context.Context, request RegenerateMyRecoveryCodesRequestObject) (RegenerateMyRecoveryCodesResponseObject, error)
+	// GetMySecurityReview 乗っ取られていた間に増えたものの見直し（フィーチャー takeover_response。ADR 0133）
+	// (GET /v1/me/security-review)
+	GetMySecurityReview(ctx context.Context, request GetMySecurityReviewRequestObject) (GetMySecurityReviewResponseObject, error)
+	// RevertMySecurityReview 見直しで選んだものをまとめて取り消す（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/me/security-review:revert)
+	RevertMySecurityReview(ctx context.Context, request RevertMySecurityReviewRequestObject) (RevertMySecurityReviewResponseObject, error)
 	// ListMySessions 本人の有効なセッションの一覧
 	// (GET /v1/me/sessions)
 	ListMySessions(ctx context.Context, request ListMySessionsRequestObject) (ListMySessionsResponseObject, error)
@@ -19117,6 +19416,63 @@ func (sh *strictHandler) RegenerateMyRecoveryCodes(w http.ResponseWriter, r *htt
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RegenerateMyRecoveryCodesResponseObject); ok {
 		if err := validResponse.VisitRegenerateMyRecoveryCodesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMySecurityReview operation middleware
+func (sh *strictHandler) GetMySecurityReview(w http.ResponseWriter, r *http.Request, params GetMySecurityReviewParams) {
+	var request GetMySecurityReviewRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMySecurityReview(ctx, request.(GetMySecurityReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMySecurityReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMySecurityReviewResponseObject); ok {
+		if err := validResponse.VisitGetMySecurityReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevertMySecurityReview operation middleware
+func (sh *strictHandler) RevertMySecurityReview(w http.ResponseWriter, r *http.Request) {
+	var request RevertMySecurityReviewRequestObject
+
+	var body RevertMySecurityReviewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevertMySecurityReview(ctx, request.(RevertMySecurityReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevertMySecurityReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevertMySecurityReviewResponseObject); ok {
+		if err := validResponse.VisitRevertMySecurityReviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
