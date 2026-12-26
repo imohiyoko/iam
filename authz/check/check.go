@@ -63,12 +63,40 @@ type Members interface {
 	OrgUsable(ctx context.Context, tx port.Tx, realmID, orgID string, now time.Time) (bool, error)
 }
 
+// Locks はアカウント管理の側のロックの問い合わせ（authz は account を import しない。server が組み立てる。ADR 0130）。
+type Locks interface {
+	// LockedNamespaces は主体に now に効いている、操作の名前空間を範囲にしたロックの名前空間を返す。
+	LockedNamespaces(ctx context.Context, tx port.Tx, realmID string, p Principal, now time.Time) ([]string, error)
+}
+
+// UnmetLocked は、名前空間のロックで拒んだときの理由のコード（ADR 0130）。付与で許される操作だけに返す。
+const UnmetLocked = "locked"
+
+// overLocks は、付与と要件で許した判定を、操作の名前空間がロックされていれば拒否にする。拒否の判定はそのまま返す
+// （ロックの理由で権限の有無を漏らさない）。
+func overLocks(d Decision, locked []string, action string) Decision {
+	if !d.Allow || len(locked) == 0 || !slices.Contains(locked, NamespaceOf(action)) {
+		return d
+	}
+	return Decision{Unmet: []string{UnmetLocked}}
+}
+
+// locked は主体の名前空間のロックを読む（Locks が無ければ空）。
+func (c *Checker) locked(ctx context.Context, tx port.Tx, realmID string, p Principal) ([]string, error) {
+	if c.Locks == nil {
+		return nil, nil
+	}
+	return c.Locks.LockedNamespaces(ctx, tx, realmID, p, c.Clock.Now())
+}
+
 // Checker は判定を行う。
 type Checker struct {
 	Storage port.Storage
 	Clock   clock.Clock
 	// Members は所属の問い合わせ。nil なら Org がオフで、Org の範囲の付与は効かない。
 	Members Members
+	// Locks は主体にかかっている名前空間のロックの問い合わせ（ADR 0130）。nil ならロックを見ない。
+	Locks Locks
 	// Hierarchy は Org 階層（フィーチャー org_hierarchy。ADR 0078）。true なら、Org の範囲の判定に祖先の Org の付与と
 	// org_role を、祖先の使える所属を持つ間だけ（判定の Org が使えるときに）効かせる。
 	Hierarchy bool
@@ -93,6 +121,7 @@ type key struct {
 
 type entry struct {
 	grants []Grant
+	locked []string
 	exp    time.Time
 	gen    uint64
 }
@@ -138,11 +167,12 @@ func (c *Checker) CheckTx(ctx context.Context, tx port.Tx, realmID string, r Req
 // 条件と要件はキャッシュの外で、判定のたびに文脈と突き合わせる。
 func (c *Checker) Decide(ctx context.Context, realmID string, r Request) (Decision, error) {
 	r = normalize(r)
-	gs, err := c.cached(ctx, realmID, r.Principal, r.OrgID)
+	gs, locked, err := c.cached(ctx, realmID, r.Principal, r.OrgID)
 	if err != nil {
 		return Decision{}, err
 	}
-	return c.decide(gs, r, c.source(ctx, realmID, r))
+	d, err := c.decide(gs, r, c.source(ctx, realmID, r))
+	return overLocks(d, locked, r.Action), err
 }
 
 // Item は DecideMany の 1 件：操作とリソース。主体・Org・文脈は共通。
@@ -156,7 +186,7 @@ type Item struct {
 // items に Org を対象にするリソースは渡さない（判定の Org は base.OrgID で決める）。
 func (c *Checker) DecideMany(ctx context.Context, realmID string, base Request, items []Item) ([]Decision, error) {
 	base = normalize(base)
-	gs, err := c.cached(ctx, realmID, base.Principal, base.OrgID)
+	gs, locked, err := c.cached(ctx, realmID, base.Principal, base.OrgID)
 	if err != nil {
 		return nil, err
 	}
@@ -180,6 +210,7 @@ func (c *Checker) DecideMany(ctx context.Context, realmID string, base Request, 
 		if out[i], err = c.decide(gs, r, src); err != nil {
 			return nil, err
 		}
+		out[i] = overLocks(out[i], locked, r.Action)
 	}
 	return out, nil
 }
@@ -215,10 +246,15 @@ func (c *Checker) DecideTx(ctx context.Context, tx port.Tx, realmID string, r Re
 	if err != nil {
 		return Decision{}, err
 	}
-	return c.decide(gs, r, source{
+	locked, err := c.locked(ctx, tx, realmID, r.Principal)
+	if err != nil {
+		return Decision{}, err
+	}
+	d, err := c.decide(gs, r, source{
 		bands:        func() (Bands, error) { return RealmBands(ctx, tx, realmID) },
 		requirements: func() (requirements, error) { return c.Requirements(ctx, tx, realmID, NamespaceOf(r.Action), r.OrgID) },
 	})
+	return overLocks(d, locked, r.Action), err
 }
 
 // RealmBands は realm の一覧のリスクの段階の境界（有効な種類だけ）。
@@ -372,15 +408,22 @@ func (c *Checker) Holds(ctx context.Context, tx port.Tx, realmID string, p Princ
 	return true, nil
 }
 
-func (c *Checker) cached(ctx context.Context, realmID string, p Principal, orgID string) ([]Grant, error) {
-	if c.TTL <= 0 {
+func (c *Checker) cached(ctx context.Context, realmID string, p Principal, orgID string) ([]Grant, []string, error) {
+	load := func() ([]Grant, []string, error) {
 		var gs []Grant
+		var locked []string
 		err := c.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 			var err error
-			gs, err = c.Grants(ctx, tx, realmID, p, orgID)
+			if gs, err = c.Grants(ctx, tx, realmID, p, orgID); err != nil {
+				return err
+			}
+			locked, err = c.locked(ctx, tx, realmID, p)
 			return err
 		})
-		return gs, err
+		return gs, locked, err
+	}
+	if c.TTL <= 0 {
+		return load()
 	}
 	k := key{realmID, p, orgID}
 	now := c.Clock.Now()
@@ -389,22 +432,17 @@ func (c *Checker) cached(ctx context.Context, realmID string, p Principal, orgID
 	gen := c.gen[realmID]
 	c.mu.Unlock()
 	if hit && e.gen == gen && now.Before(e.exp) {
-		return e.grants, nil
+		return e.grants, e.locked, nil
 	}
-	var gs []Grant
-	err := c.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
-		var err error
-		gs, err = c.Grants(ctx, tx, realmID, p, orgID)
-		return err
-	})
+	gs, locked, err := load()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// 集める間に Invalidate されたら、古い材料をキャッシュしない。
 	if c.gen[realmID] != gen {
-		return gs, nil
+		return gs, locked, nil
 	}
 	limit := c.MaxEntries
 	if limit <= 0 {
@@ -413,8 +451,8 @@ func (c *Checker) cached(ctx context.Context, realmID string, p Principal, orgID
 	if c.cache == nil || len(c.cache) >= limit {
 		c.cache = map[key]entry{}
 	}
-	c.cache[k] = entry{grants: gs, exp: now.Add(c.TTL), gen: gen}
-	return gs, nil
+	c.cache[k] = entry{grants: gs, locked: locked, exp: now.Add(c.TTL), gen: gen}
+	return gs, locked, nil
 }
 
 // Invalidate は realm の判定の材料のキャッシュを捨てる（このインスタンスの authz の変更の後に呼ぶ）。

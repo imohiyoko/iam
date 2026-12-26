@@ -74,6 +74,15 @@ func testSuspensions(t *testing.T, h Harness) {
 		if err := conflict("same external ref", repo.Create(ctx, again)); err != nil {
 			return err
 		}
+		// 適用範囲（ADR 0130）はそのまま戻る。
+		scoped := newSuspension(r, id.New(id.User))
+		scoped.Scope = port.SuspensionScope{Clients: []string{"cli_a"}, Namespaces: []string{"payment", "billing"}}
+		if err := repo.Create(ctx, scoped); err != nil {
+			return err
+		}
+		if got, err := repo.GetByPublicID(ctx, r, scoped.PublicID); err != nil || !reflect.DeepEqual(got, scoped) {
+			return fmt.Errorf("scoped suspension = %+v, %v", got, err)
+		}
 		other := newSuspension(r, id.New(id.User))
 		other.Category, other.ExternalRef = "billing", "inv-1"
 		if err := repo.Create(ctx, other); err != nil {
@@ -87,17 +96,17 @@ func testSuspensions(t *testing.T, h Harness) {
 			return fmt.Errorf("suspensions.ListByTarget = %+v, %v", list, err)
 		}
 		at := T0.Add(time.Minute)
-		if err := repo.Lift(ctx, r, a.ID, at, "usr_security"); err != nil {
+		if err := repo.Lift(ctx, r, a.ID, at, "usr_security", "対応済み"); err != nil {
 			return err
 		}
-		if err := repo.Lift(ctx, r, a.ID, at.Add(time.Hour), "again"); err != nil {
+		if err := repo.Lift(ctx, r, a.ID, at.Add(time.Hour), "again", "again"); err != nil {
 			return err
 		}
 		got, _ = repo.GetByPublicID(ctx, r, a.PublicID)
-		if got.LiftedAt == nil || !got.LiftedAt.Equal(at) || got.LiftedBy != "usr_security" {
+		if got.LiftedAt == nil || !got.LiftedAt.Equal(at) || got.LiftedBy != "usr_security" || got.LiftReason != "対応済み" {
 			return fmt.Errorf("lifted = %+v", got)
 		}
-		return notFound("lift in another realm", repo.Lift(ctx, id.New(id.Realm), a.ID, at, "x"))
+		return notFound("lift in another realm", repo.Lift(ctx, id.New(id.Realm), a.ID, at, "x", "x"))
 	})
 }
 

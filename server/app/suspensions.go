@@ -12,6 +12,7 @@ import (
 	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authn/serviceaccount"
 	"github.com/imohiyoko/iam/authn/session"
+	"github.com/imohiyoko/iam/authz/check"
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/server/adminapi"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -103,7 +104,7 @@ func (s adminServer) subjectOf(ctx context.Context, tx port.Tx, sp port.Suspensi
 	return subject{}, errs.New(errs.KindNotFound, "suspension")
 }
 
-func (s adminServer) suspensionView(sp port.Suspension, sub subject) adminapi.Suspension {
+func (s adminServer) suspensionView(ctx context.Context, tx port.Tx, sp port.Suspension, sub subject) (adminapi.Suspension, error) {
 	now := s.a.deps.Clock.Now()
 	end := sp.EndsAt
 	if sp.LiftedAt != nil && (end == nil || sp.LiftedAt.Before(*end)) {
@@ -124,7 +125,32 @@ func (s adminServer) suspensionView(sp port.Suspension, sub subject) adminapi.Su
 	if sp.LiftedBy != "" {
 		v.LiftedBy = &sp.LiftedBy
 	}
-	return v
+	if sp.LiftReason != "" {
+		v.LiftReason = &sp.LiftReason
+	}
+	if !sp.Scope.Global() {
+		sc := adminapi.SuspensionScope{}
+		if len(sp.Scope.Clients) > 0 {
+			clients := make([]string, 0, len(sp.Scope.Clients))
+			for _, c := range sp.Scope.Clients {
+				cl, err := tx.Clients().Get(ctx, s.a.realm.ID, c)
+				if errors.Is(err, errs.NotFound) {
+					continue // 消された連携先
+				}
+				if err != nil {
+					return adminapi.Suspension{}, err
+				}
+				clients = append(clients, cl.PublicID)
+			}
+			sc.Clients = &clients
+		}
+		if len(sp.Scope.Namespaces) > 0 {
+			ns := slices.Clone(sp.Scope.Namespaces)
+			sc.Namespaces = &ns
+		}
+		v.Scope = &sc
+	}
+	return v, nil
 }
 
 // outcome は管理 API の応答の状態と、エラーの本文。
@@ -195,6 +221,19 @@ func (s adminServer) suspend(ctx context.Context, body *adminapi.SuspendRequest,
 	if body.ExternalRef != nil {
 		in.ExternalRef = *body.ExternalRef
 	}
+	if body.Scope != nil {
+		if body.Scope.Clients != nil {
+			in.Scope.Clients = *body.Scope.Clients
+		}
+		if body.Scope.Namespaces != nil {
+			in.Scope.Namespaces = *body.Scope.Namespaces
+		}
+		for _, ns := range in.Scope.Namespaces {
+			if !check.ValidNamespace(ns) {
+				return adminapi.Suspension{}, failed(http.StatusBadRequest, "invalid_scope"), nil
+			}
+		}
+	}
 	var sub subject
 	var out adminapi.Suspension
 	var created bool
@@ -211,16 +250,20 @@ func (s adminServer) suspend(ctx context.Context, body *adminapi.SuspendRequest,
 			return err
 		}
 		// 今から効くユーザーの停止は、ログインの系列を終える（Back-Channel Logout。予約は始まりの時刻に scheduler で）。
-		if created && sp.TargetType == port.SuspensionTargetUser && !sp.StartsAt.After(s.a.deps.Clock.Now()) {
+		// 範囲を限った停止はログインとセッションを止めない（ADR 0130）。
+		if created && sp.TargetType == port.SuspensionTargetUser && sp.Scope.Global() && !sp.StartsAt.After(s.a.deps.Clock.Now()) {
 			if err := s.a.sessions.EndUserTx(ctx, tx, s.a.realm.ID, sp.TargetID, session.ReasonSuspended, requestID(ctx)); err != nil {
 				return err
 			}
 		}
-		out = s.suspensionView(sp, sub)
-		return nil
+		out, err = s.suspensionView(ctx, tx, sp, sub)
+		return err
 	})
 	if o, ok, err := outcomeOf(nil, err); !ok {
 		return adminapi.Suspension{}, o, err
+	}
+	if !in.Scope.Global() {
+		s.a.authz.Invalidate(s.a.realm.ID)
 	}
 	if !created {
 		return out, outcome{status: http.StatusOK}, nil
@@ -248,7 +291,11 @@ func (s adminServer) listSuspensions(ctx context.Context, needOrg bool, resolve 
 		}
 		ss, err := tx.Suspensions().ListByTarget(ctx, s.a.realm.ID, sub.target.Type, sub.target.ID)
 		for _, sp := range ss {
-			out.Suspensions = append(out.Suspensions, s.suspensionView(sp, sub))
+			v, err := s.suspensionView(ctx, tx, sp, sub)
+			if err != nil {
+				return err
+			}
+			out.Suspensions = append(out.Suspensions, v)
 		}
 		return err
 	})
@@ -433,8 +480,8 @@ func (s adminServer) LiftSuspension(ctx context.Context, req adminapi.LiftSuspen
 		if cur, err = s.a.accounts.LiftSuspension(ctx, tx, s.a.realm.ID, cur, req.Body.Reason, p.Actor, requestID(ctx)); err != nil {
 			return err
 		}
-		out = s.suspensionView(cur, sub)
-		return nil
+		out, err = s.suspensionView(ctx, tx, cur, sub)
+		return err
 	})
 	switch {
 	case errors.Is(err, errs.NotFound):
@@ -448,6 +495,9 @@ func (s adminServer) LiftSuspension(ctx context.Context, req adminapi.LiftSuspen
 	}
 	if sub.userID != "" {
 		s.a.sessions.Forget(ctx, s.a.realm.ID, sub.userID)
+	}
+	if out.Scope != nil {
+		s.a.authz.Invalidate(s.a.realm.ID)
 	}
 	return adminapi.LiftSuspension200JSONResponse(out), nil
 }

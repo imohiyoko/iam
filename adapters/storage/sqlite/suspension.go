@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/imohiyoko/iam/adapters/storage/sqlite/db"
@@ -14,15 +15,34 @@ func toSuspension(r db.AuthnSuspension) (port.Suspension, error) {
 	var p times
 	s := port.Suspension{ID: r.ID, PublicID: r.PublicID, RealmID: r.RealmID, TargetType: port.SuspensionTarget(r.TargetType),
 		TargetID: r.TargetID, Category: r.Category, Reason: r.Reason, ExternalRef: r.ExternalRef, StartsAt: p.at(r.StartsAt),
-		EndsAt: p.null(r.EndsAt), CreatedBy: r.CreatedBy, CreatedAt: p.at(r.CreatedAt), LiftedAt: p.null(r.LiftedAt), LiftedBy: r.LiftedBy}
+		EndsAt: p.null(r.EndsAt), CreatedBy: r.CreatedBy, CreatedAt: p.at(r.CreatedAt), LiftedAt: p.null(r.LiftedAt), LiftedBy: r.LiftedBy,
+		LiftReason: r.LiftReason}
+	if r.Scope != "" {
+		if err := json.Unmarshal([]byte(r.Scope), &s.Scope); err != nil {
+			return port.Suspension{}, err
+		}
+	}
 	return s, p.err
 }
 
+// suspensionScope は適用範囲の列の値（全体なら空）。
+func suspensionScope(sc port.SuspensionScope) (string, error) {
+	if sc.Global() {
+		return "", nil
+	}
+	b, err := json.Marshal(sc)
+	return string(b), err
+}
+
 func (r suspensions) Create(ctx context.Context, s port.Suspension) error {
+	scope, err := suspensionScope(s.Scope)
+	if err != nil {
+		return err
+	}
 	return mapErr(r.q.CreateSuspension(ctx, db.CreateSuspensionParams{ID: s.ID, PublicID: s.PublicID, RealmID: s.RealmID,
 		TargetType: string(s.TargetType), TargetID: s.TargetID, Category: s.Category, Reason: s.Reason, ExternalRef: s.ExternalRef,
 		StartsAt: formatTime(s.StartsAt), EndsAt: nullTime(s.EndsAt), CreatedBy: s.CreatedBy, CreatedAt: formatTime(s.CreatedAt),
-		LiftedAt: nullTime(s.LiftedAt), LiftedBy: s.LiftedBy}))
+		LiftedAt: nullTime(s.LiftedAt), LiftedBy: s.LiftedBy, Scope: scope}))
 }
 
 func (r suspensions) GetByPublicID(ctx context.Context, realmID, publicID string) (port.Suspension, error) {
@@ -35,11 +55,11 @@ func (r suspensions) ListByTarget(ctx context.Context, realmID string, t port.Su
 	return rows(rs, err, toSuspension)
 }
 
-func (r suspensions) Lift(ctx context.Context, realmID, id string, at time.Time, by string) error {
+func (r suspensions) Lift(ctx context.Context, realmID, id string, at time.Time, by, reason string) error {
 	if _, err := r.q.GetSuspension(ctx, db.GetSuspensionParams{RealmID: realmID, ID: id}); err != nil {
 		return mapErr(err)
 	}
-	return mapErr(r.q.LiftSuspension(ctx, db.LiftSuspensionParams{LiftedAt: nullTime(&at), LiftedBy: by, RealmID: realmID, ID: id}))
+	return mapErr(r.q.LiftSuspension(ctx, db.LiftSuspensionParams{LiftedAt: nullTime(&at), LiftedBy: by, LiftReason: reason, RealmID: realmID, ID: id}))
 }
 
 // ---------------------------------------------------------------------------

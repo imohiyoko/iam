@@ -163,6 +163,12 @@ func (t *Tokens) Exchange(ctx context.Context, tx port.Tx, cl port.Client, c Cod
 			return Issued{}, err
 		}
 	}
+	// 連携先を範囲にした停止（ADR 0130）があれば、この連携先には認可を出さない。
+	if _, err := clientUnlockedUntil(ctx, tx, g, now, now); errors.Is(err, ErrInvalidToken) {
+		return Issued{}, ErrInvalidGrant
+	} else if err != nil {
+		return Issued{}, err
+	}
 	if err := tx.Grants().Create(ctx, g); err != nil {
 		return Issued{}, err
 	}
@@ -608,6 +614,12 @@ func (t *Tokens) Refresh(ctx context.Context, tx port.Tx, cl port.Client, refres
 		if errors.Is(err, ErrInvalidToken) {
 			return Refreshed{}, ErrInvalidGrant
 		}
+		return Refreshed{}, err
+	}
+	// 連携先を範囲にした停止（ADR 0130）。認可の後に始まった停止は、解除されても認可を戻さない。
+	if _, err := clientUnlockedUntil(ctx, tx, g, now, now); errors.Is(err, ErrInvalidToken) {
+		return Refreshed{}, ErrInvalidGrant
+	} else if err != nil {
 		return Refreshed{}, err
 	}
 	if !g.Offline {

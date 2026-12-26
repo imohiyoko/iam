@@ -208,8 +208,8 @@ DELETE FROM authz_group_members WHERE member_type = 'user' AND member_id = sqlc.
 
 -- name: CreateSuspension :exec
 INSERT INTO authn_suspensions (id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at,
-    created_by, created_at, lifted_at, lifted_by)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    created_by, created_at, lifted_at, lifted_by, scope)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetSuspensionByPublicID :one
 SELECT * FROM authn_suspensions WHERE realm_id = ? AND public_id = ?;
@@ -221,7 +221,7 @@ SELECT * FROM authn_suspensions WHERE realm_id = ? AND id = ?;
 SELECT * FROM authn_suspensions WHERE realm_id = ? AND target_type = ? AND target_id = ? ORDER BY starts_at, id;
 
 -- name: LiftSuspension :exec
-UPDATE authn_suspensions SET lifted_at = ?, lifted_by = ? WHERE realm_id = ? AND id = ? AND lifted_at IS NULL;
+UPDATE authn_suspensions SET lifted_at = ?, lifted_by = ?, lift_reason = ? WHERE realm_id = ? AND id = ? AND lifted_at IS NULL;
 
 -- name: ScheduleEvent :exec
 INSERT INTO scheduled_events (id, realm_id, ref, event_type, payload, fire_at, fired_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?);

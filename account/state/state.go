@@ -78,26 +78,14 @@ func CheckWindow(ctx context.Context, tx port.Tx, realmID string, t port.Suspens
 	}
 	seen := map[string]bool{}
 	for _, s := range ss {
-		if slices.Contains(ignore, s.Category) {
-			continue
+		if slices.Contains(ignore, s.Category) || !s.Scope.Global() {
+			continue // 範囲を限った停止はログインとセッションを止めない（ADR 0130。CheckClient・LockedNamespaces）
 		}
-		end := s.EndsAt
-		if s.LiftedAt != nil && (end == nil || s.LiftedAt.Before(*end)) {
-			end = s.LiftedAt
+		active, starts := effective(s, since, now)
+		if starts != nil {
+			next = earliest(next, *starts)
 		}
-		if end != nil && !end.After(since) {
-			continue // since より前に終わった
-		}
-		if s.StartsAt.After(now) {
-			if end == nil || end.After(s.StartsAt) {
-				next = earliest(next, s.StartsAt) // 予約
-			}
-			continue
-		}
-		if end != nil && !end.After(s.StartsAt) {
-			continue // 始まる前に解除された
-		}
-		if c := SuspendedCode(s.Category); !seen[c] {
+		if c := SuspendedCode(s.Category); active && !seen[c] {
 			seen[c] = true
 			codes = append(codes, c)
 		}
@@ -107,6 +95,76 @@ func CheckWindow(ctx context.Context, tx port.Tx, realmID string, t port.Suspens
 		return nil, &UnavailableError{Codes: codes}
 	}
 	return next, nil
+}
+
+// effective は停止 s が [since, now] に効いているかと、未来に始まる予約ならその開始の時刻を返す。
+func effective(s port.Suspension, since, now time.Time) (bool, *time.Time) {
+	end := s.EndsAt
+	if s.LiftedAt != nil && (end == nil || s.LiftedAt.Before(*end)) {
+		end = s.LiftedAt
+	}
+	if end != nil && !end.After(since) {
+		return false, nil // since より前に終わった
+	}
+	if s.StartsAt.After(now) {
+		if end == nil || end.After(s.StartsAt) {
+			return false, &s.StartsAt // 予約
+		}
+		return false, nil
+	}
+	if end != nil && !end.After(s.StartsAt) {
+		return false, nil // 始まる前に解除された
+	}
+	return true, nil
+}
+
+// CheckClient は、ユーザーに連携先 clientID（内部 ID）を範囲にした停止が [since, now] に効いているかを確かめる（ADR 0130）。
+// 効いていれば *UnavailableError、無ければ次に可否が変わりうる時刻（予約の開始）を返す。全体の停止は見ない（Check で見る）。
+// 連携先への認可・トークンの発行と、発行済みのトークンの検証に使う。
+func CheckClient(ctx context.Context, tx port.Tx, realmID, userID, clientID string, since, now time.Time) (*time.Time, error) {
+	ss, err := tx.Suspensions().ListByTarget(ctx, realmID, port.SuspensionTargetUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	var codes []string
+	var next *time.Time
+	for _, s := range ss {
+		if !slices.Contains(s.Scope.Clients, clientID) {
+			continue
+		}
+		active, starts := effective(s, since, now)
+		if starts != nil {
+			next = earliest(next, *starts)
+		}
+		if c := SuspendedCode(s.Category); active && !slices.Contains(codes, c) {
+			codes = append(codes, c)
+		}
+	}
+	if len(codes) > 0 {
+		slices.Sort(codes)
+		return nil, &UnavailableError{Codes: codes}
+	}
+	return next, nil
+}
+
+// LockedNamespaces は、ユーザーに now に効いている、操作の名前空間を範囲にした停止の名前空間を返す（ADR 0130）。
+// 認可の判定で、その名前空間の操作を拒む。
+func LockedNamespaces(ctx context.Context, tx port.Tx, realmID, userID string, now time.Time) ([]string, error) {
+	ss, err := tx.Suspensions().ListByTarget(ctx, realmID, port.SuspensionTargetUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, s := range ss {
+		if len(s.Scope.Namespaces) == 0 {
+			continue
+		}
+		if active, _ := effective(s, now, now); active {
+			out = append(out, s.Scope.Namespaces...)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 func earliest(a *time.Time, b time.Time) *time.Time {

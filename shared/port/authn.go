@@ -257,7 +257,23 @@ type Suspension struct {
 	CreatedAt   time.Time
 	LiftedAt    *time.Time
 	LiftedBy    string
+	// LiftReason は解除の理由（ADR 0130）。理由を残す前に解除した行は空。
+	LiftReason string
+	// Scope は適用範囲（ADR 0130）。空なら全体（今までの停止）。
+	Scope SuspensionScope
 }
+
+// SuspensionScope は停止の適用範囲（ADR 0130）。Clients と Namespaces の両方が空なら全体。どちらかがあれば、その連携先への
+// 認可・トークンと、その名前空間の操作の判定だけを止め、ログインとセッションは止めない。
+type SuspensionScope struct {
+	// Clients は止める連携先の内部 ID。
+	Clients []string `json:"clients,omitempty"`
+	// Namespaces は止める操作の名前空間（`payment:send` なら `payment`）。
+	Namespaces []string `json:"namespaces,omitempty"`
+}
+
+// Global は全体の停止か。
+func (s SuspensionScope) Global() bool { return len(s.Clients) == 0 && len(s.Namespaces) == 0 }
 
 // SuspensionRepo は suspensions の Repository。
 type SuspensionRepo interface {
@@ -267,7 +283,7 @@ type SuspensionRepo interface {
 	// ListByTarget は対象の停止を StartsAt の順（同時刻は ID の順）に返す（解除・終了したものも含む）。
 	ListByTarget(ctx context.Context, realmID string, t SuspensionTarget, targetID string) ([]Suspension, error)
 	// Lift は at に解除する。既に解除されていれば何もしない。無ければ errs.NotFound。
-	Lift(ctx context.Context, realmID, id string, at time.Time, by string) error
+	Lift(ctx context.Context, realmID, id string, at time.Time, by, reason string) error
 }
 
 // ScheduledEvent は scheduled_events の1行（design.md 4.8）。時刻の境界（停止の開始・終了、有効期間の始まり・終わり）の

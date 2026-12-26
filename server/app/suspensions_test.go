@@ -94,7 +94,7 @@ func TestAdminSuspensions(t *testing.T) {
 	if status, _ := l.admin(t, lift, sec, map[string]string{"reason": "ok"}); status != 403 {
 		t.Fatalf("lift by security: %d", status)
 	}
-	if status, out := l.admin(t, lift, admin, map[string]string{"reason": "appeal accepted"}); status != 200 || out["active"] != false || out["lifted_at"] == nil {
+	if status, out := l.admin(t, lift, admin, map[string]string{"reason": "appeal accepted"}); status != 200 || out["active"] != false || out["lifted_at"] == nil || out["lift_reason"] != "appeal accepted" {
 		t.Fatalf("lift: %d %v", status, out)
 	}
 	// 停止をまたいだセッションは戻らない。新しくログインすれば入れる。
