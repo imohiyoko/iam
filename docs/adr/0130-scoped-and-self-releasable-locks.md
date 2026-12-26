@@ -1,6 +1,6 @@
 # 0130. 高リスクのユーザー・Org のロックは停止を広げて作り、適用範囲・本人による解除・印だけのロックを足す
 
-- 状態: 提案
+- 状態: 承認
 - 日付: 2026-12-26
 - 関連: [design.md](../design.md) 4.7、4.12、[0053](0053-user-suspension-and-validity.md)、[0084](0084-auth-context-and-risk-in-authz.md)、
   [0091](0091-process-roles.md)、[0105](0105-risk-based-login-protection.md)、[0118](0118-shared-signals-framework.md)、
