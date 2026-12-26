@@ -1050,8 +1050,85 @@ paths:
                 required: [revoked]
                 properties:
                   revoked: { type: integer, description: 失効させたセッションの数 }
+                  since:
+                    type: string
+                    format: date-time
+                    description: 報告した系列が始まった時刻。`GET /v1/me/security-review` の `since` に渡す
                   block:
                     $ref: "#/components/schemas/DeviceBlock"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/me/security-review:
+    get:
+      operationId: getMySecurityReview
+      summary: 乗っ取られていた間に増えたものの見直し（フィーチャー takeover_response。ADR 0133）
+      description: |
+        `since`（ふつうは報告の応答の `since`、報告した系列が始まった時刻）以後に足された、使える認証情報（passkey・TOTP・
+        パスワード・方式のプラグイン）、メール、外部 ID の結び付き、Personal Access Token、offline access を許した連携先を
+        足した順に返す。誰が足したかは区別しない（本人が足したものも出る）。パスワードは前の値に戻せないので、外した後に
+        設定し直す。Org での変更は戻さない（Org の監査ログを見る）。フィーチャーが動いていなければ 404。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: since, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        "200":
+          description: 見直すもの
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [since, items]
+                properties:
+                  since: { type: string, format: date-time }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/SecurityReviewItem" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/me/security-review:revert:
+    post:
+      operationId: revertMySecurityReview
+      summary: 見直しで選んだものをまとめて取り消す（フィーチャー takeover_response。ADR 0133）
+      description: |
+        `since` 以後に足されたものだけを取り消す（それより前のものや無いものは `not_found`）。1 件ずつ取り消し、
+        取り消せなかったものは理由（`last_method` など）を返す。直近の認証が要る（`me:sessions`。無ければ 401
+        `reauthentication_required`）。`since` より後に始まったセッションからは、`since` の時点で持っていた認証手段での
+        ログインが要る（無ければ 403 `older_credential_required`。乗っ取った人が本人の足したものを消せないようにする）。
+        パスワードを外すと、今のセッション以外を失効させる。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [since, items]
+              properties:
+                since: { type: string, format: date-time }
+                items:
+                  type: array
+                  maxItems: 100
+                  items: { $ref: "#/components/schemas/SecurityReviewRef" }
+      responses:
+        "200":
+          description: 1 件ずつの結果（渡した順）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: "#/components/schemas/SecurityReviewResult" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Denied" }
@@ -3727,6 +3804,31 @@ components:
         country: { type: string, description: 最後のログインの国（ISO 3166-1 alpha-2。フィーチャー login_risk と GeoIP があるときだけ） }
         confirmed: { type: boolean, description: 強い認証（AAL2 以上）のログインに使われたか }
         current: { type: boolean, description: 今のリクエストの端末か }
+    SecurityReviewRef:
+      type: object
+      required: [kind, id]
+      properties:
+        kind:
+          type: string
+          enum: [credential, email, identity, personal_access_token, offline_access]
+        id: { type: string, description: それぞれの一覧の ID（offline_access は連携先の client_id） }
+    SecurityReviewItem:
+      type: object
+      required: [kind, id, label, created_at]
+      properties:
+        kind:
+          type: string
+          enum: [credential, email, identity, personal_access_token, offline_access]
+        id: { type: string, description: それぞれの一覧の ID（offline_access は連携先の client_id） }
+        label: { type: string, description: 認証情報は方式、メールはアドレス（最小化モードでは空）、外部 ID は接続、PAT は名前、offline_access は連携先の名前 }
+        created_at: { type: string, format: date-time }
+    SecurityReviewResult:
+      type: object
+      required: [kind, id, result]
+      properties:
+        kind: { type: string }
+        id: { type: string }
+        result: { type: string, description: "`reverted`、`not_found`、または取り消せない理由（`last_method` など）" }
     DeviceBlock:
       type: object
       required: [id, created_at, expires_at]
