@@ -61,6 +61,18 @@ type AccessHistoryRepo interface {
 	DeleteByUser(ctx context.Context, realmID, userID string) (int, error)
 	// Count は全 realm の行の数（フィーチャーの無効化。11.12）。
 	Count(ctx context.Context) (int, error)
-	// Purge は全 realm から最大 limit 件消し、消した件数を返す（フィーチャーの無効化）。
+	// Purge は全 realm から最大 limit 件消し、消した件数を返す（フィーチャーの無効化）。読んだ位置も消す。
 	Purge(ctx context.Context, limit int) (int, error)
+	// Position は監査ログを読んだ位置（無ければゼロ値）。
+	Position(ctx context.Context) (AccessHistoryPosition, error)
+	// SavePosition は読んだ位置を書く。今の位置より進んでいる（Next が大きい、同じ Next で Failures が多い）ときだけ書き換える
+	// （遅れたインスタンスが位置を戻さない）。
+	SavePosition(ctx context.Context, p AccessHistoryPosition) error
+}
+
+// AccessHistoryPosition はアクセス履歴を作るために監査ログを読んだ位置。
+type AccessHistoryPosition struct {
+	Next     int64 // 次に読む seq（0 なら未記録）
+	FailSeq  int64 // 失敗が続いているイベントの seq
+	Failures int   // FailSeq の続けての失敗の回数
 }

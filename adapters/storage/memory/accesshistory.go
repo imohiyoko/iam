@@ -104,6 +104,21 @@ func (r accessHistory) DeleteByUser(_ context.Context, realmID, userID string) (
 
 func (r accessHistory) Count(context.Context) (int, error) { return len(r.t.s.accessHistory), nil }
 
+func (r accessHistory) Position(context.Context) (port.AccessHistoryPosition, error) {
+	return r.t.s.accessHistoryPosition[""], nil
+}
+
+func (r accessHistory) SavePosition(_ context.Context, p port.AccessHistoryPosition) error {
+	cur, ok := r.t.s.accessHistoryPosition[""]
+	if !ok || p.Next > cur.Next || (p.Next == cur.Next && p.Failures > cur.Failures) {
+		setKey(r.t, r.t.s.accessHistoryPosition, "", p)
+	}
+	return nil
+}
+
 func (r accessHistory) Purge(_ context.Context, limit int) (int, error) {
+	if _, ok := r.t.s.accessHistoryPosition[""]; ok {
+		deleteKey(r.t, r.t.s.accessHistoryPosition, "")
+	}
 	return r.purge(limit, func(port.AccessHistoryEntry) bool { return true }, byID), nil
 }

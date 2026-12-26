@@ -20,5 +20,14 @@ CREATE INDEX authn_access_history_user ON authn_access_history (realm_id, user_i
 CREATE INDEX authn_access_history_session ON authn_access_history (realm_id, user_id, sid, kind, seq);
 CREATE INDEX authn_access_history_occurred ON authn_access_history (occurred_at);
 
+-- 監査ログを読んだ位置（1 行だけ）。複数のインスタンスが引き継ぎ、再起動の後も続きから読む。
+CREATE TABLE authn_access_history_position (
+    id       INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    next     INTEGER NOT NULL,
+    fail_seq INTEGER NOT NULL,
+    failures INTEGER NOT NULL
+) STRICT;
+
 -- +goose Down
+DROP TABLE authn_access_history_position;
 DROP TABLE authn_access_history;

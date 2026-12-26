@@ -152,8 +152,6 @@ type Service struct {
 	lastPurge time.Time
 	failSeq   int64
 	failures  int
-	// last は履歴の最後の seq（共有の位置が今も使えるかの判断に使う）。
-	last int64
 	// until は今の時間枠の終わり（ゼロなら枠なし）。過ぎたら読むのをやめ、位置も書かない。
 	until time.Time
 	// leased は今の時間枠の印を持っているか。持っていない間に進んだ分は、取り直したときに履歴の最後の位置から読み直す。
@@ -216,13 +214,13 @@ func (s *Service) Flush(ctx context.Context) (int, error) {
 	if err := s.start(ctx); err != nil {
 		return 0, err
 	}
-	defer s.savePosition(ctx)
 	total := 0
 	for {
 		if s.expired() {
 			return total, nil // 時間枠が終わった（次の枠の持ち主が続きを読む）
 		}
 		n, more, err := s.step(ctx)
+		s.savePosition(ctx)
 		total += n
 		if err != nil || !more {
 			return total, err
@@ -234,7 +232,7 @@ func (s *Service) Flush(ctx context.Context) (int, error) {
 }
 
 // lease は今の時間枠（leaseSlot）の印を取る。取れれば枠の終わりの時刻を返す（Cache が無ければゼロの時刻と真）。
-// 枠ごとのカウンタが 1 になったインスタンスだけが持つ。前の枠を持っていなかったなら、読む位置を履歴の最後から決め直す。
+// 枠ごとのカウンタが 1 になったインスタンスだけが持つ。前の枠を持っていなかったなら、読む位置を Storage から読み直す。
 func (s *Service) lease(ctx context.Context) (time.Time, bool, error) {
 	if s.Cache == nil || !s.Cache.Shared() {
 		return time.Time{}, true, nil
@@ -261,81 +259,56 @@ func (s *Service) lease(ctx context.Context) (time.Time, bool, error) {
 	return end, true, nil
 }
 
-// position は読んだ位置。共有の EphemeralStore に置き、時間枠の次の持ち主が引き継ぐ（履歴の行の無いイベントを読み直さず、
-// 失敗の回数も数え直さない）。消えていれば、履歴の最後の seq の次から読む。
-type position struct {
-	Next int64 `json:"next"`
-	// Last は書いたときの履歴の最後の seq。今の最後より大きければ、その後に履歴を消した（無効にした、保持期間が過ぎた）ので
-	// 位置は使わずに作り直す。
-	Last     int64 `json:"last"`
-	FailSeq  int64 `json:"fail_seq,omitempty"`
-	Failures int   `json:"failures,omitempty"`
-}
-
-const (
-	positionKey = "access_history:position"
-	positionTTL = 24 * time.Hour
-)
-
 // expired は今の時間枠が過ぎたか。
 func (s *Service) expired() bool { return !s.until.IsZero() && !s.Clock.Now().Before(s.until) }
 
-// savePosition は読んだ位置を書く。枠が過ぎていれば書かない（次の持ち主の進めた位置を、古い位置で上書きしない）。
+// savePosition は読んだ位置（と失敗の回数）を Storage に書く。時間枠の次の持ち主と再起動の後は、ここから続ける（履歴の行に
+// ならないイベントを読み直さず、失敗の回数も数え直さない）。Storage の側は位置が進むときだけ書き換えるので、枠を過ぎた
+// インスタンスが書いても位置は戻らない。
 func (s *Service) savePosition(ctx context.Context) {
-	if s.Cache == nil || !s.Cache.Shared() || s.next <= 0 || s.expired() {
+	if s.next <= 0 {
 		return
 	}
-	b, _ := json.Marshal(position{Next: s.next, Last: s.last, FailSeq: s.failSeq, Failures: s.failures})
-	if err := s.Cache.Set(context.WithoutCancel(ctx), positionKey, b, positionTTL); err != nil {
+	p := port.AccessHistoryPosition{Next: s.next, FailSeq: s.failSeq, Failures: s.failures}
+	if err := s.Storage.Tx(context.WithoutCancel(ctx), func(ctx context.Context, tx port.Tx) error {
+		return tx.AccessHistory().SavePosition(ctx, p)
+	}); err != nil {
 		s.logger().WarnContext(ctx, "access history: saving the position failed", "error", err)
 	}
 }
 
-func (s *Service) loadPosition(ctx context.Context, last int64) {
-	s.last = last
-	if s.Cache == nil || !s.Cache.Shared() {
-		return
-	}
-	b, ok, err := s.Cache.Get(ctx, positionKey)
-	if err != nil {
-		s.logger().WarnContext(ctx, "access history: loading the position failed", "error", err)
-		return
-	}
-	var p position
-	if !ok || json.Unmarshal(b, &p) != nil || p.Next < s.next || p.Last > last {
-		return
-	}
-	s.next, s.failSeq, s.failures = p.Next, p.FailSeq, p.Failures
-}
-
-// start は読み始めの位置を決める。履歴の最後の seq の次から読む。履歴が空なら監査ログの先頭（切り詰めた後はその続き）から
-// 読み、保持期間より前のイベントは飛ばす。複数のインスタンスが同じイベントを読んでも、同じ seq の行は 1 つしかできない。
+// start は読み始めの位置を決める。記録した位置か履歴の最後の seq の次の、進んでいるほうから読む。どちらも無ければ（初めて
+// 有効にした、無効にして消した）監査ログの先頭（切り詰めた後はその続き）から読み、保持期間より前のイベントは飛ばす。
+// 同じ seq の行は 1 つしかできない。
 func (s *Service) start(ctx context.Context) error {
 	if s.next > 0 {
 		return nil
 	}
-	var last int64
-	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
-		var err error
-		if last, err = tx.AccessHistory().MaxSeq(ctx); err != nil {
+	return s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		pos, err := tx.AccessHistory().Position(ctx)
+		if err != nil {
 			return err
 		}
-		if last > 0 {
-			s.next = last + 1
-			return nil
+		last, err := tx.AccessHistory().MaxSeq(ctx)
+		if err != nil {
+			return err
 		}
-		s.next = 1
-		cp, err := tx.Audit().Checkpoint(ctx)
-		if cp != nil {
-			s.next = cp.Seq + 1
+		next := max(pos.Next, last+1)
+		if next <= 1 {
+			cp, err := tx.Audit().Checkpoint(ctx)
+			if err != nil {
+				return err
+			}
+			if cp != nil {
+				next = cp.Seq + 1
+			}
 		}
-		return err
-	}); err != nil {
-		s.next = 0
-		return err
-	}
-	s.loadPosition(ctx, last)
-	return nil
+		s.next, s.failSeq, s.failures = next, 0, 0
+		if pos.Next == next {
+			s.failSeq, s.failures = pos.FailSeq, pos.Failures
+		}
+		return nil
+	})
 }
 
 // step は 1 回分（batch）読んで履歴を作る。読んだ数が batch に届けば more を返す。
@@ -545,9 +518,6 @@ func (s *Service) project(ctx context.Context, r audit.Record, cutoff time.Time)
 		return tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: id.NewExternal(id.AccessEntry), RealmID: e.RealmID, UserID: u.ID,
 			Seq: r.Seq, Kind: c.kind, SID: c.sid, ClientID: c.clientID, Proxy: c.proxy, Unusual: c.unusual, Data: ct, OccurredAt: e.Time})
 	})
-	if err == nil && !skip {
-		s.last = max(s.last, r.Seq)
-	}
 	return err == nil && !skip, err
 }
 

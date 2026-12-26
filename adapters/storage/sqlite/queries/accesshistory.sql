@@ -34,3 +34,15 @@ SELECT count(*) FROM authn_access_history;
 
 -- name: PurgeAccessHistory :execrows
 DELETE FROM authn_access_history WHERE id IN (SELECT h.id FROM authn_access_history h ORDER BY h.id LIMIT sqlc.arg(lim));
+
+-- name: GetAccessHistoryPosition :one
+SELECT next, fail_seq, failures FROM authn_access_history_position WHERE id = 1;
+
+-- name: SaveAccessHistoryPosition :exec
+INSERT INTO authn_access_history_position (id, next, fail_seq, failures) VALUES (1, sqlc.arg(next), sqlc.arg(fail_seq), sqlc.arg(failures))
+ON CONFLICT (id) DO UPDATE SET next = excluded.next, fail_seq = excluded.fail_seq, failures = excluded.failures
+WHERE excluded.next > authn_access_history_position.next
+    OR (excluded.next = authn_access_history_position.next AND excluded.failures > authn_access_history_position.failures);
+
+-- name: DeleteAccessHistoryPosition :exec
+DELETE FROM authn_access_history_position;

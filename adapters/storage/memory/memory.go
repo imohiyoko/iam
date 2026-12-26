@@ -66,17 +66,19 @@ type state struct {
 	networkProfiles map[string]port.NetworkProfile
 	// accessHistory は本人に見せるアクセス履歴（ADR 0132）。キーは ID。
 	accessHistory map[string]port.AccessHistoryEntry
-	recoveryCodes map[string]port.RecoveryCode
-	suspensions   map[string]port.Suspension
-	scheduled     map[string]port.ScheduledEvent
-	connections   map[string]port.Connection
-	sessions      map[string]port.Session
-	accounts      map[string]port.ServiceAccount
-	credentials   map[string]port.ServiceAccountCredential
-	saTokens      map[string]port.ServiceAccountToken
-	roleBindings  map[string]port.RoleBinding
-	roles         map[string]port.Role
-	groups        map[string]port.Group
+	// accessHistoryPosition は監査ログを読んだ位置（キーは "" だけ）。
+	accessHistoryPosition map[string]port.AccessHistoryPosition
+	recoveryCodes         map[string]port.RecoveryCode
+	suspensions           map[string]port.Suspension
+	scheduled             map[string]port.ScheduledEvent
+	connections           map[string]port.Connection
+	sessions              map[string]port.Session
+	accounts              map[string]port.ServiceAccount
+	credentials           map[string]port.ServiceAccountCredential
+	saTokens              map[string]port.ServiceAccountToken
+	roleBindings          map[string]port.RoleBinding
+	roles                 map[string]port.Role
+	groups                map[string]port.Group
 	// groupMembers のキーは group_id + member_type + member_id。
 	groupMembers map[string]port.GroupMember
 	// groupClosure のキーは realm_id + group_id + ancestor_id。値は depth。
@@ -146,8 +148,9 @@ func New(clk clock.Clock) *Storage {
 		dataKeys: map[string]port.DataKey{}, auditKeys: map[string]port.DataKey{}, outboxIx: map[string]int{},
 		users: map[string]port.User{}, emails: map[string]port.UserEmail{}, identities: map[string]port.Identity{},
 		authnCreds: map[string]port.Credential{}, retiredLookups: map[string]port.RetiredLookup{}, devices: map[string]port.KnownDevice{}, networkProfiles: map[string]port.NetworkProfile{},
-		accessHistory: map[string]port.AccessHistoryEntry{},
-		suspensions:   map[string]port.Suspension{}, scheduled: map[string]port.ScheduledEvent{}, recoveryCodes: map[string]port.RecoveryCode{},
+		accessHistory:         map[string]port.AccessHistoryEntry{},
+		accessHistoryPosition: map[string]port.AccessHistoryPosition{},
+		suspensions:           map[string]port.Suspension{}, scheduled: map[string]port.ScheduledEvent{}, recoveryCodes: map[string]port.RecoveryCode{},
 		connections: map[string]port.Connection{}, sessions: map[string]port.Session{},
 		accounts: map[string]port.ServiceAccount{}, credentials: map[string]port.ServiceAccountCredential{},
 		saTokens:     map[string]port.ServiceAccountToken{},

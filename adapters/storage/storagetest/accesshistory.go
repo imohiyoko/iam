@@ -137,7 +137,30 @@ func testAccessHistory(t *testing.T, h Harness) {
 		}
 		return nil
 	})
-	// 無効化の片付け。
+	// 読んだ位置。進むときだけ書き換える。
+	tx(t, s, func(ctx context.Context, tx port.Tx) error {
+		repo := tx.AccessHistory()
+		if p, err := repo.Position(ctx); err != nil || p != (port.AccessHistoryPosition{}) {
+			return fmt.Errorf("initial position = %+v, %v", p, err)
+		}
+		steps := []struct{ save, want port.AccessHistoryPosition }{
+			{port.AccessHistoryPosition{Next: 10, FailSeq: 10, Failures: 1}, port.AccessHistoryPosition{Next: 10, FailSeq: 10, Failures: 1}},
+			{port.AccessHistoryPosition{Next: 10, FailSeq: 10, Failures: 3}, port.AccessHistoryPosition{Next: 10, FailSeq: 10, Failures: 3}},
+			{port.AccessHistoryPosition{Next: 10, FailSeq: 10, Failures: 2}, port.AccessHistoryPosition{Next: 10, FailSeq: 10, Failures: 3}},
+			{port.AccessHistoryPosition{Next: 12}, port.AccessHistoryPosition{Next: 12}},
+			{port.AccessHistoryPosition{Next: 11, FailSeq: 11, Failures: 5}, port.AccessHistoryPosition{Next: 12}},
+		}
+		for i, st := range steps {
+			if err := repo.SavePosition(ctx, st.save); err != nil {
+				return err
+			}
+			if p, err := repo.Position(ctx); err != nil || p != st.want {
+				return fmt.Errorf("step %d: position = %+v, %v; want %+v", i, p, err, st.want)
+			}
+		}
+		return nil
+	})
+	// 無効化の片付け（位置も消す）。
 	tx(t, s, func(ctx context.Context, tx port.Tx) error {
 		repo := tx.AccessHistory()
 		if err := repo.Add(ctx, newAccessEntry(r, u, base+8, "login", "", T0)); err != nil {
@@ -157,6 +180,9 @@ func testAccessHistory(t *testing.T, h Harness) {
 		}
 		if n, err := repo.Count(ctx); err != nil || n != 0 {
 			return fmt.Errorf("count after purge = %d, %v", n, err)
+		}
+		if p, err := repo.Position(ctx); err != nil || p != (port.AccessHistoryPosition{}) {
+			return fmt.Errorf("position after purge = %+v, %v", p, err)
 		}
 		return nil
 	})

@@ -2,10 +2,12 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"math"
 	"time"
 
 	"github.com/imohiyoko/iam/adapters/storage/sqlite/db"
+	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/port"
 )
 
@@ -71,6 +73,25 @@ func (r accessHistory) Count(ctx context.Context) (int, error) {
 }
 
 func (r accessHistory) Purge(ctx context.Context, limit int) (int, error) {
+	if err := r.q.DeleteAccessHistoryPosition(ctx); err != nil {
+		return 0, mapErr(err)
+	}
 	n, err := r.q.PurgeAccessHistory(ctx, int64(limit))
 	return int(n), mapErr(err)
+}
+
+func (r accessHistory) Position(ctx context.Context) (port.AccessHistoryPosition, error) {
+	p, err := r.q.GetAccessHistoryPosition(ctx)
+	if err = mapErr(err); errors.Is(err, errs.NotFound) {
+		return port.AccessHistoryPosition{}, nil
+	}
+	if err != nil {
+		return port.AccessHistoryPosition{}, err
+	}
+	return port.AccessHistoryPosition{Next: p.Next, FailSeq: p.FailSeq, Failures: int(p.Failures)}, nil
+}
+
+func (r accessHistory) SavePosition(ctx context.Context, p port.AccessHistoryPosition) error {
+	return mapErr(r.q.SaveAccessHistoryPosition(ctx, db.SaveAccessHistoryPositionParams{Next: p.Next, FailSeq: p.FailSeq,
+		Failures: int64(p.Failures)}))
 }

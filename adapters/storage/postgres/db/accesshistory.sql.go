@@ -77,6 +77,32 @@ func (q *Queries) DeleteAccessHistoryByUser(ctx context.Context, arg DeleteAcces
 	return result.RowsAffected()
 }
 
+const deleteAccessHistoryPosition = `-- name: DeleteAccessHistoryPosition :exec
+DELETE FROM authn_access_history_position
+`
+
+func (q *Queries) DeleteAccessHistoryPosition(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAccessHistoryPosition)
+	return err
+}
+
+const getAccessHistoryPosition = `-- name: GetAccessHistoryPosition :one
+SELECT next, fail_seq, failures FROM authn_access_history_position WHERE id = 1
+`
+
+type GetAccessHistoryPositionRow struct {
+	Next     int64
+	FailSeq  int64
+	Failures int64
+}
+
+func (q *Queries) GetAccessHistoryPosition(ctx context.Context) (GetAccessHistoryPositionRow, error) {
+	row := q.db.QueryRowContext(ctx, getAccessHistoryPosition)
+	var i GetAccessHistoryPositionRow
+	err := row.Scan(&i.Next, &i.FailSeq, &i.Failures)
+	return i, err
+}
+
 const lastAccessHistoryBySID = `-- name: LastAccessHistoryBySID :one
 SELECT id, realm_id, user_id, seq, kind, sid, client_id, proxy, unusual, data, occurred_at FROM authn_access_history h
 WHERE h.realm_id = $1 AND h.user_id = $2 AND h.sid = $3 AND h.kind = $4
@@ -225,4 +251,22 @@ func (q *Queries) PurgeAccessHistoryBefore(ctx context.Context, arg PurgeAccessH
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const saveAccessHistoryPosition = `-- name: SaveAccessHistoryPosition :exec
+INSERT INTO authn_access_history_position (id, next, fail_seq, failures) VALUES (1, $1, $2, $3)
+ON CONFLICT (id) DO UPDATE SET next = excluded.next, fail_seq = excluded.fail_seq, failures = excluded.failures
+WHERE excluded.next > authn_access_history_position.next
+    OR (excluded.next = authn_access_history_position.next AND excluded.failures > authn_access_history_position.failures)
+`
+
+type SaveAccessHistoryPositionParams struct {
+	Next     int64
+	FailSeq  int64
+	Failures int64
+}
+
+func (q *Queries) SaveAccessHistoryPosition(ctx context.Context, arg SaveAccessHistoryPositionParams) error {
+	_, err := q.db.ExecContext(ctx, saveAccessHistoryPosition, arg.Next, arg.FailSeq, arg.Failures)
+	return err
 }

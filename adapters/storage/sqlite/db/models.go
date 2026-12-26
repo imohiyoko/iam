@@ -22,6 +22,13 @@ type AuthnAccessHistory struct {
 	OccurredAt string
 }
 
+type AuthnAccessHistoryPosition struct {
+	ID       int64
+	Next     int64
+	FailSeq  int64
+	Failures int64
+}
+
 type AuthnAttributeDef struct {
 	RealmID      string
 	Key          string
