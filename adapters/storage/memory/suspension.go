@@ -3,6 +3,7 @@ package memory
 import (
 	"bytes"
 	"context"
+	"slices"
 	"sort"
 	"time"
 
@@ -14,6 +15,7 @@ type suspensions struct{ t *tx }
 
 func cloneSuspension(s port.Suspension) port.Suspension {
 	s.EndsAt, s.LiftedAt = cloneTime(s.EndsAt), cloneTime(s.LiftedAt)
+	s.Scope.Clients, s.Scope.Namespaces = slices.Clone(s.Scope.Clients), slices.Clone(s.Scope.Namespaces)
 	return s
 }
 

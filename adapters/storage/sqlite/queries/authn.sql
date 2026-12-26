@@ -208,8 +208,8 @@ DELETE FROM authz_group_members WHERE member_type = 'user' AND member_id = sqlc.
 
 -- name: CreateSuspension :exec
 INSERT INTO authn_suspensions (id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at,
-    created_by, created_at, lifted_at, lifted_by)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    created_by, created_at, lifted_at, lifted_by, scope)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetSuspensionByPublicID :one
 SELECT * FROM authn_suspensions WHERE realm_id = ? AND public_id = ?;
