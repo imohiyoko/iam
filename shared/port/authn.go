@@ -261,6 +261,9 @@ type Suspension struct {
 	LiftReason string
 	// Scope は適用範囲（ADR 0130）。空なら全体（今までの停止）。
 	Scope SuspensionScope
+	// SelfRelease は本人が解除できるきっかけ（ADR 0130）。空なら本人は解除できない（運営者だけ）。きっかけが起きると、
+	// 停止より前に確認済みだったメールへ解除のリンクを送り、本人がそれを踏むと解除する。
+	SelfRelease []string
 }
 
 // SuspensionScope は停止の適用範囲（ADR 0130）。Clients と Namespaces の両方が空なら全体。どちらかがあれば、その連携先への

@@ -31,6 +31,7 @@ import (
 	"github.com/imohiyoko/iam/authn/eventsub"
 	"github.com/imohiyoko/iam/authn/hook"
 	"github.com/imohiyoko/iam/authn/lockout"
+	"github.com/imohiyoko/iam/authn/lockrelease"
 	"github.com/imohiyoko/iam/authn/loginlink"
 	"github.com/imohiyoko/iam/authn/merge"
 	"github.com/imohiyoko/iam/authn/method"
@@ -168,8 +169,9 @@ type App struct {
 	bot     *botcheck.Guard
 	links   *loginlink.Service
 	// recovery はリカバリーコードと復旧の完了（4.12）。
-	recovery *recovery.Service
-	notifier *eventlog.Relay
+	recovery    *recovery.Service
+	lockRelease *lockrelease.Service
+	notifier    *eventlog.Relay
 	// logout は Back-Channel Logout を送る（ADR 0066）。
 	logout *eventlog.Relay
 	// mtls はクライアント証明書を求める専用の待ち受けのハンドラ、mtlsTLS はその TLS の設定（ADR 0103）。設定が無ければ nil。
@@ -598,6 +600,8 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 		Params:     pwm.Params{Memory: ar.MemoryKiB, Time: ar.Iterations, Threads: ar.Parallelism},
 		PerAccount: a.accountLimiter(), Log: d.Logger,
 	}
+	a.lockRelease = &lockrelease.Service{Storage: d.Storage, Cache: d.Ephemeral, Clock: d.Clock, Accounts: a.accounts, Notify: a.notify,
+		TTL: cfg.Security.EmailFlow.TTL.D(), PerUser: a.accountLimiter(), Log: d.Logger}
 
 	a.oauth = &oauth.Service{
 		Storage: d.Storage, Cache: d.Ephemeral, Crypter: a.pii, Clock: d.Clock, Accounts: a.accounts, Sessions: a.sessions,

@@ -375,6 +375,7 @@ type AuthnSuspension struct {
 	LiftedBy    string
 	LiftReason  string
 	Scope       string
+	SelfRelease string
 }
 
 type AuthnUser struct {

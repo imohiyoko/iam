@@ -128,6 +128,9 @@ func (s adminServer) suspensionView(ctx context.Context, tx port.Tx, sp port.Sus
 	if sp.LiftReason != "" {
 		v.LiftReason = &sp.LiftReason
 	}
+	if len(sp.SelfRelease) > 0 {
+		v.SelfRelease = new(slices.Clone(sp.SelfRelease))
+	}
 	if !sp.Scope.Global() {
 		sc := adminapi.SuspensionScope{}
 		if len(sp.Scope.Clients) > 0 {
@@ -233,6 +236,9 @@ func (s adminServer) suspend(ctx context.Context, body *adminapi.SuspendRequest,
 				return adminapi.Suspension{}, failed(http.StatusBadRequest, "invalid_scope"), nil
 			}
 		}
+	}
+	if body.SelfRelease != nil {
+		in.SelfRelease = *body.SelfRelease
 	}
 	var sub subject
 	var out adminapi.Suspension

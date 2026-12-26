@@ -691,6 +691,58 @@ paths:
         "403": { $ref: "#/components/responses/BotCheckRequired" }
         "429": { $ref: "#/components/responses/RateLimited" }
 
+  /v1/lock-release:request:
+    post:
+      operationId: requestLockRelease
+      parameters:
+        - $ref: "#/components/parameters/BotToken"
+      summary: 本人によるロックの解除を頼む（ADR 0130）
+      description: |
+        ログインなしで頼める。本人が解除できる停止（きっかけ `request`）があれば、停止より前に確認済みだったメールへ
+        解除のリンクを送る。応答はアカウントの有無や状態で変えない（4.9）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, maxLength: 254 }
+      responses:
+        "202": { description: 受け付けた（送ったかどうかは返さない） }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/BotCheckRequired" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /v1/lock-release:complete:
+    post:
+      operationId: completeLockRelease
+      summary: 解除のリンクのトークンでロックを解除する（ADR 0130）
+      description: |
+        通知 `lock_release` のトークンを渡す。トークンは1回限り。解除するのは、今も有効で同じきっかけを持つ停止だけ。
+        セッションは出さない（解除の後にログインし直す）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: 解除した（解除できる停止が残っていなければ released は 0）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [released]
+                properties:
+                  released: { type: integer }
+        "400": { $ref: "#/components/responses/BadRequest" }
+
   /v1/recovery/email:verify:
     post:
       operationId: verifyEmailRecovery

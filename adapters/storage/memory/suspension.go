@@ -16,6 +16,7 @@ type suspensions struct{ t *tx }
 func cloneSuspension(s port.Suspension) port.Suspension {
 	s.EndsAt, s.LiftedAt = cloneTime(s.EndsAt), cloneTime(s.LiftedAt)
 	s.Scope.Clients, s.Scope.Namespaces = slices.Clone(s.Scope.Clients), slices.Clone(s.Scope.Namespaces)
+	s.SelfRelease = slices.Clone(s.SelfRelease)
 	return s
 }
 
