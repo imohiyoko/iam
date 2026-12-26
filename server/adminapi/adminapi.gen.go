@@ -373,6 +373,27 @@ func (e EntitlementStatus) Valid() bool {
 	}
 }
 
+// Defines values for EntitlementCheckResultReason.
+const (
+	NoSeat          EntitlementCheckResultReason = "no_seat"
+	NotInPlan       EntitlementCheckResultReason = "not_in_plan"
+	PaymentRequired EntitlementCheckResultReason = "payment_required"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementCheckResultReason enum.
+func (e EntitlementCheckResultReason) Valid() bool {
+	switch e {
+	case NoSeat:
+		return true
+	case NotInPlan:
+		return true
+	case PaymentRequired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EntitlementInputSource.
 const (
 	EntitlementInputSourceBenefit      EntitlementInputSource = "benefit"
@@ -1930,6 +1951,26 @@ type EntitlementSource string
 
 // EntitlementStatus defines model for Entitlement.Status.
 type EntitlementStatus string
+
+// EntitlementCheckRequest defines model for EntitlementCheckRequest.
+type EntitlementCheckRequest struct {
+	Feature string `json:"feature"`
+	OrgId   string `json:"org_id"`
+	UserId  string `json:"user_id"`
+}
+
+// EntitlementCheckResult defines model for EntitlementCheckResult.
+type EntitlementCheckResult struct {
+	Allowed bool `json:"allowed"`
+
+	// EntitlementIds 機能を含み、この人が今使える利用権
+	EntitlementIds []string                      `json:"entitlement_ids"`
+	Limits         map[string]int64              `json:"limits"`
+	Reason         *EntitlementCheckResultReason `json:"reason,omitempty"`
+}
+
+// EntitlementCheckResultReason defines model for EntitlementCheckResult.Reason.
+type EntitlementCheckResultReason string
 
 // EntitlementInput defines model for EntitlementInput.
 type EntitlementInput struct {
@@ -3832,6 +3873,9 @@ type SetEntitlementSeatsJSONRequestBody = EntitlementSeatsInput
 // SuspendEntitlementJSONRequestBody defines body for SuspendEntitlement for application/json ContentType.
 type SuspendEntitlementJSONRequestBody = EntitlementSuspend
 
+// CheckEntitlementJSONRequestBody defines body for CheckEntitlement for application/json ContentType.
+type CheckEntitlementJSONRequestBody = EntitlementCheckRequest
+
 // CreateEventSubscriptionJSONRequestBody defines body for CreateEventSubscription for application/json ContentType.
 type CreateEventSubscriptionJSONRequestBody = EventSubscriptionInput
 
@@ -4125,6 +4169,9 @@ type ServerInterface interface {
 	// SuspendEntitlement 利用権を一時停止する
 	// (POST /v1/admin/entitlements/{entitlement_id}:suspend)
 	SuspendEntitlement(w http.ResponseWriter, r *http.Request, entitlementId string)
+	// CheckEntitlement Org の人が機能を今使えるかを判定する（ADR 0131）
+	// (POST /v1/admin/entitlements:check)
+	CheckEntitlement(w http.ResponseWriter, r *http.Request)
 	// ListEventSubscriptions イベントの Webhook の購読の一覧（ADR 0100）
 	// (GET /v1/admin/event-subscriptions)
 	ListEventSubscriptions(w http.ResponseWriter, r *http.Request)
@@ -5603,6 +5650,20 @@ func (siw *ServerInterfaceWrapper) SuspendEntitlement(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SuspendEntitlement(w, r, entitlementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckEntitlement operation middleware
+func (siw *ServerInterfaceWrapper) CheckEntitlement(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckEntitlement(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9661,6 +9722,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlement-plans", wrapper.CreateEntitlementPlan)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/entitlement-plans/{plan_id}", wrapper.GetEntitlementPlan)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlements", wrapper.GrantEntitlement)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlements:check", wrapper.CheckEntitlement)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}", wrapper.GetEntitlement)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/orgs/{org_id}/entitlements", wrapper.ListOrgEntitlements)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}:suspend", wrapper.SuspendEntitlement)
@@ -12713,6 +12775,84 @@ func (response SuspendEntitlement409JSONResponse) VisitSuspendEntitlementRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckEntitlementRequestObject struct {
+	Body *CheckEntitlementJSONRequestBody
+}
+
+type CheckEntitlementResponseObject interface {
+	VisitCheckEntitlementResponse(w http.ResponseWriter) error
+}
+
+type CheckEntitlement200JSONResponse EntitlementCheckResult
+
+func (response CheckEntitlement200JSONResponse) VisitCheckEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckEntitlement400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CheckEntitlement400JSONResponse) VisitCheckEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckEntitlement401JSONResponse Error
+
+func (response CheckEntitlement401JSONResponse) VisitCheckEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckEntitlement403JSONResponse Error
+
+func (response CheckEntitlement403JSONResponse) VisitCheckEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckEntitlement404JSONResponse Error
+
+func (response CheckEntitlement404JSONResponse) VisitCheckEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -23675,6 +23815,9 @@ type StrictServerInterface interface {
 	// SuspendEntitlement 利用権を一時停止する
 	// (POST /v1/admin/entitlements/{entitlement_id}:suspend)
 	SuspendEntitlement(ctx context.Context, request SuspendEntitlementRequestObject) (SuspendEntitlementResponseObject, error)
+	// CheckEntitlement Org の人が機能を今使えるかを判定する（ADR 0131）
+	// (POST /v1/admin/entitlements:check)
+	CheckEntitlement(ctx context.Context, request CheckEntitlementRequestObject) (CheckEntitlementResponseObject, error)
 	// ListEventSubscriptions イベントの Webhook の購読の一覧（ADR 0100）
 	// (GET /v1/admin/event-subscriptions)
 	ListEventSubscriptions(ctx context.Context, request ListEventSubscriptionsRequestObject) (ListEventSubscriptionsResponseObject, error)
@@ -25306,6 +25449,37 @@ func (sh *strictHandler) SuspendEntitlement(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SuspendEntitlementResponseObject); ok {
 		if err := validResponse.VisitSuspendEntitlementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckEntitlement operation middleware
+func (sh *strictHandler) CheckEntitlement(w http.ResponseWriter, r *http.Request) {
+	var request CheckEntitlementRequestObject
+
+	var body CheckEntitlementJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CheckEntitlement(ctx, request.(CheckEntitlementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckEntitlement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckEntitlementResponseObject); ok {
+		if err := validResponse.VisitCheckEntitlementResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

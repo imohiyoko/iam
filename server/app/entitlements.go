@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/imohiyoko/iam/authz/check"
+	"github.com/imohiyoko/iam/authz/permcatalog"
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/server/adminapi"
@@ -557,4 +559,44 @@ func (s adminServer) ReleaseSeat(ctx context.Context, req adminapi.ReleaseSeatRe
 		return adminapi.ReleaseSeat404JSONResponse(o.body), nil
 	}
 	return nil, errUnexpected(o)
+}
+
+// CheckEntitlement は判定の API（ADR 0131）。呼び出し元は機能の接頭辞（連携先）のカタログの authz:check か、realm 全体の
+// authz:check を持つこと（ADR 0121 と同じ。連携先にはほかの連携先の利用権を問い合わせさせない）。
+func (s adminServer) CheckEntitlement(ctx context.Context, req adminapi.CheckEntitlementRequestObject) (adminapi.CheckEntitlementResponseObject, error) {
+	res := check.Resource{}
+	svc, valid := "", false
+	if req.Body != nil {
+		if svc, valid = entitlements.ServiceOf(req.Body.Feature); valid {
+			res = check.Resource{Type: permcatalog.ResourceType, ID: svc}
+		}
+	}
+	_, d, err := s.a.authorizeOn(ctx, role.PermAuthzCheck, res, true)
+	switch {
+	case err != nil:
+		return nil, err
+	case d != nil && d.Status == http.StatusUnauthorized:
+		return adminapi.CheckEntitlement401JSONResponse(d.Body), nil
+	case d != nil:
+		return adminapi.CheckEntitlement403JSONResponse(d.Body), nil
+	case s.a.entitlements == nil:
+		return adminapi.CheckEntitlement404JSONResponse(adminError(codeEntitlementsDisabled, "")), nil
+	case req.Body == nil || req.Body.OrgId == "" || req.Body.UserId == "":
+		return adminapi.CheckEntitlement400JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(adminError("invalid_request", ""))}, nil
+	case !valid:
+		return adminapi.CheckEntitlement400JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(adminError("invalid_feature", ""))}, nil
+	}
+	dec, err := s.a.entitlements.Check(ctx, s.a.realm.ID, req.Body.OrgId, req.Body.UserId, req.Body.Feature)
+	if err != nil {
+		return nil, err
+	}
+	out := adminapi.EntitlementCheckResult{Allowed: dec.Allowed, EntitlementIds: append([]string{}, dec.EntitlementIDs...), Limits: dec.Limits}
+	if out.Limits == nil {
+		out.Limits = map[string]int64{}
+	}
+	if dec.Reason != "" {
+		r := adminapi.EntitlementCheckResultReason(dec.Reason)
+		out.Reason = &r
+	}
+	return adminapi.CheckEntitlement200JSONResponse(out), nil
 }

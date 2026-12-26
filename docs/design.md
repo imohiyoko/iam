@@ -1293,6 +1293,9 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   一覧（`/v1/admin/orgs/{org_id}/entitlements`）、シートの割り当てと解除。フィーチャーがオフなら `404 entitlements_disabled`
 - Org とユーザーは外部 ID（トークンの `org_id`・`sub` と同じ）で持つ。付けるときに IAM で Org を確かめて種類を写し、シートは
   Org の使えるメンバー（個人 Org は持ち主、共有 Org は active な Membership）にだけ割り当てる（`409 not_a_member`）
+- 判定の API `POST /v1/admin/entitlements:check`（`org_id`・`user_id`・`feature`）は `allowed`、理由（`not_in_plan`・
+  `payment_required`・`no_seat`）、使える利用権と数の上限を返す。呼び出し元は機能の接頭辞のカタログの `authz:check` か
+  realm 全体の `authz:check` を持つこと（ADR 0121 と同じ）。所属は呼び出し元が IAM で確かめている前提で、プランとシートだけを見る
 - 監査ログは entitlements の変更をコミットした後で IAM の Storage に書く（`entitlement_plan.created`・`entitlement.granted`・
   `entitlement.suspended`・`entitlement.resumed`・`entitlement.ended`・`entitlement.seats_changed`・`entitlement_seat.assigned`・
   `entitlement_seat.released`）。書けなければ 500 を返すが、変更は残る
