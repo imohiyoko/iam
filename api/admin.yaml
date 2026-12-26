@@ -3535,6 +3535,34 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /v1/admin/entitlements:check:
+    post:
+      operationId: checkEntitlement
+      summary: Org の人が機能を今使えるかを判定する（ADR 0131）
+      description: |
+        権限 `authz:check`。機能（`docs.export`）の接頭辞の権限のカタログの `authz:check`（`resource_type: permission_catalog`）か
+        realm 全体の `authz:check` が要る（無ければ `403`。ADR 0121 と同じ）。フィーチャー `entitlements` が動いていなければ
+        `404 entitlements_disabled`。`org_id` と `user_id` はトークンの `org_id` と `sub`。その人が Org の使えるメンバーであることは
+        呼び出し元が IAM（トークン・`authz:check`）で確かめている前提で、ここではプランとシートだけを見る。
+        拒むときの `reason` は `not_in_plan`（どの利用権のプランにも無い。上位プランの案内）、`payment_required`（一時停止中。
+        支払いの案内）、`no_seat`（シートが無い。管理者への依頼）。`limits` はこの人が今使える同じ連携先の利用権の数の上限
+        （名前ごとに大きい方）で、今の数との比較は連携先がする。機能の名前の形が正しくなければ `400 invalid_feature`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntitlementCheckRequest" }
+      responses:
+        "200":
+          description: 判定の結果
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntitlementCheckResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /v1/admin/entitlements/{entitlement_id}:
     get:
       operationId: getEntitlement
@@ -5915,6 +5943,26 @@ components:
         seats:
           type: array
           items: { $ref: "#/components/schemas/SeatAssignment" }
+    EntitlementCheckRequest:
+      type: object
+      required: [org_id, user_id, feature]
+      properties:
+        org_id: { type: string, maxLength: 64 }
+        user_id: { type: string, maxLength: 64 }
+        feature: { type: string, maxLength: 162 }
+    EntitlementCheckResult:
+      type: object
+      required: [allowed, entitlement_ids, limits]
+      properties:
+        allowed: { type: boolean }
+        reason: { type: string, enum: [not_in_plan, payment_required, no_seat] }
+        entitlement_ids:
+          type: array
+          items: { type: string }
+          description: 機能を含み、この人が今使える利用権
+        limits:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
     OAuthResourceInput:
       type: object
       required: [uri, name, scopes]

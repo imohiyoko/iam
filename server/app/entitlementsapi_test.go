@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	entmemory "github.com/imohiyoko/iam/adapters/entitlements/memory"
@@ -169,6 +170,103 @@ func TestEntitlementsAPIDisabled(t *testing.T) {
 	l := newLoginEnv(t)
 	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
 	if code, out := l.adminDo(t, "GET", owner, "/v1/admin/entitlement-plans/pln_x", nil); code != 404 || out["error"] != codeEntitlementsDisabled {
+		t.Fatalf("while off: %d %v", code, out)
+	}
+}
+
+// 判定の API は、呼び出し元が受け持つカタログ（連携先）の機能に限る。理由のコードで場面を分ける。
+func TestEntitlementCheckAPI(t *testing.T) {
+	l := entitlementsEnv(t)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	appID, appChecker := l.operator(t, "app-api@example.com", role.RealmSupport)
+	_, support := l.operator(t, "support@example.com", role.RealmSupport)
+	_, alice := l.login(t, "alice@example.com")
+	l.login(t, "bob@example.com")
+	aliceID, bobID := l.userID(t, "alice@example.com"), l.userID(t, "bob@example.com")
+	team := l.sharedOrg(t, alice, "Team")
+	checker := roleWithPerms(t, l, owner, "app-checker", role.PermAuthzCheck)
+	if code, out := l.admin(t, "/v1/admin/role-bindings", owner, map[string]any{"role": checker, "principal_type": "user", "principal_id": appID,
+		"resource_type": "permission_catalog", "resource_id": "app"}); code != 201 {
+		t.Fatalf("bind checker: %d %v", code, out)
+	}
+	if code, out := l.admin(t, "/v1/admin/permission-catalogs", owner, map[string]any{"prefix": "other", "display_name": "Other",
+		"permissions": []map[string]any{{"name": "other.doc:read"}}}); code != 201 {
+		t.Fatalf("catalog: %d %v", code, out)
+	}
+	check := func(bearer, user, feat string) (int, map[string]any) {
+		t.Helper()
+		return l.adminDo(t, "POST", bearer, "/v1/admin/entitlements:check", map[string]any{"org_id": team, "user_id": user, "feature": feat})
+	}
+	want := func(user, feat, reason string) map[string]any {
+		t.Helper()
+		code, out := check(appChecker, user, feat)
+		if code != 200 || out["allowed"] != (reason == "") || (reason != "" && out["reason"] != reason) {
+			t.Fatalf("%s %s: %d %v (want %q)", user, feat, code, out, reason)
+		}
+		return out
+	}
+	want(aliceID, "app.use", entitlements.ReasonNotInPlan)
+
+	code, p := l.adminDo(t, "POST", owner, "/v1/admin/entitlement-plans", map[string]any{"service": "app", "name": "Team",
+		"features": []string{"app.use"}, "limits": map[string]int64{"app.projects": 10}, "org_kinds": []string{"shared"}, "seat_mode": "assigned"})
+	if code != 201 {
+		t.Fatalf("plan: %d %v", code, p)
+	}
+	code, e := l.adminDo(t, "POST", owner, "/v1/admin/entitlements", map[string]any{"org_id": team, "plan_id": p["id"], "seats": 1, "source": "subscription"})
+	if code != 201 {
+		t.Fatalf("grant: %d %v", code, e)
+	}
+	base := "/v1/admin/entitlements/" + e["id"].(string)
+	if code, out := l.adminDo(t, "POST", owner, base+"/seat-assignments", map[string]any{"user_id": aliceID}); code != 201 {
+		t.Fatalf("assign: %d %v", code, out)
+	}
+	out := want(aliceID, "app.use", "")
+	if lim := out["limits"].(map[string]any); lim["app.projects"] != float64(10) {
+		t.Fatalf("limits: %v", out)
+	}
+	if ids := out["entitlement_ids"].([]any); len(ids) != 1 || ids[0] != e["id"] {
+		t.Fatalf("entitlement_ids: %v", out)
+	}
+	want(bobID, "app.use", entitlements.ReasonNoSeat)
+	want(aliceID, "app.export", entitlements.ReasonNotInPlan)
+	if code, out := l.adminDo(t, "POST", owner, base+":suspend", map[string]any{"reason": "unpaid"}); code != 200 {
+		t.Fatalf("suspend: %d %v", code, out)
+	}
+	want(aliceID, "app.use", entitlements.ReasonPaymentRequired)
+
+	// ほかの連携先の機能と、authz:check の無い呼び出し元は 403。名前の形の誤りは 400。
+	if code, out := check(appChecker, aliceID, "other.use"); code != 403 {
+		t.Fatalf("other catalog: %d %v", code, out)
+	}
+	if code, out := check(support, aliceID, "app.use"); code != 403 {
+		t.Fatalf("no authz:check: %d %v", code, out)
+	}
+	if code, out := check(owner, aliceID, "Bad Feature"); code != 400 || out["error"] != "invalid_feature" {
+		t.Fatalf("bad feature: %d %v", code, out)
+	}
+	// カタログの単位の authz:check しか持たない連携先にも、形の誤りは 400。
+	for _, bad := range []string{"app.", "app", ""} {
+		if code, out := check(appChecker, aliceID, bad); code != 400 || out["error"] != "invalid_feature" {
+			t.Fatalf("bad feature %q by app checker: %d %v", bad, code, out)
+		}
+	}
+	long := strings.Repeat("u", 65)
+	if code, out := check(appChecker, long, "app.use"); code != 400 || out["error"] != "invalid_request" {
+		t.Fatalf("long user_id: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "POST", "", "/v1/admin/entitlements:check", map[string]any{"org_id": team, "user_id": aliceID, "feature": "app."}); code != 401 {
+		t.Fatalf("unauthenticated bad input: %d %v", code, out)
+	}
+	if code, out := check(owner, aliceID, "app.use"); code != 200 || out["reason"] != entitlements.ReasonPaymentRequired {
+		t.Fatalf("realm checker: %d %v", code, out)
+	}
+}
+
+func TestEntitlementCheckDisabled(t *testing.T) {
+	l := newLoginEnv(t)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	code, out := l.adminDo(t, "POST", owner, "/v1/admin/entitlements:check", map[string]any{"org_id": "org_x", "user_id": "usr_x", "feature": "app.use"})
+	if code != 404 || out["error"] != codeEntitlementsDisabled {
 		t.Fatalf("while off: %d %v", code, out)
 	}
 }
