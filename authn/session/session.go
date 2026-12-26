@@ -22,7 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/imohiyoko/iam/authn/account"
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/hook"
 	"github.com/imohiyoko/iam/authn/method"
 	"github.com/imohiyoko/iam/authn/warning"
@@ -961,15 +962,15 @@ func (m *Manager) checkSession(ctx context.Context, tx port.Tx, s port.Session, 
 	// 復旧専用のセッションは security_risk の停止を見ない（認証手段を入れ替えてから、セキュリティ担当が解除する。4.12）。
 	var ignore []string
 	if s.Restriction == port.RestrictionRecovery {
-		ignore = account.RecoveryIgnores
+		ignore = accountstate.RecoveryIgnores
 	}
 	// 削除の予定があれば、取り消し専用（と、そこへ至る途中の段）のセッションだけが使える（4.10）。
 	if u.DeletionScheduledAt != nil && s.Restriction == port.RestrictionNone {
 		return time.Time{}, port.User{}, rejected("deletion scheduled")
 	}
-	at, err := account.Check(ctx, tx, u, s.AuthenticatedAt, now, ignore...)
+	at, err := accountstate.Check(ctx, tx, u, s.AuthenticatedAt, now, ignore...)
 	if err != nil {
-		if errors.Is(err, account.ErrInactive) || errors.As(err, new(*account.UnavailableError)) {
+		if errors.Is(err, accountstate.ErrInactive) || errors.As(err, new(*accountstate.UnavailableError)) {
 			return time.Time{}, port.User{}, rejected(err.Error())
 		}
 		return time.Time{}, port.User{}, err

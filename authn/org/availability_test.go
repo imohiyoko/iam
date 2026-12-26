@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authn/session"
@@ -16,7 +18,7 @@ import (
 )
 
 func codes(err error) []string {
-	if ue, ok := errors.AsType[*account.UnavailableError](err); ok {
+	if ue, ok := errors.AsType[*accountstate.UnavailableError](err); ok {
 		return ue.Codes
 	}
 	return nil
@@ -52,7 +54,7 @@ func TestCheck(t *testing.T) {
 		}
 		later, end := now.Add(time.Hour), now.Add(2*time.Hour)
 		// 予約した停止と有効期間の終わりのうち、早いほうが次の判定の時刻。
-		if _, _, err := accounts.Suspend(ctx, tx, u.RealmID, org.MembershipTarget(m), account.Suspend{Category: account.CategoryCustomerRequest, Reason: "x", StartsAt: &later}, actor, ""); err != nil {
+		if _, _, err := accounts.Suspend(ctx, tx, u.RealmID, org.MembershipTarget(m), account.Suspend{Category: accountstate.CategoryCustomerRequest, Reason: "x", StartsAt: &later}, actor, ""); err != nil {
 			return err
 		}
 		if acme, err = s.SetOrgValidity(ctx, tx, acme, nil, &end, actor, ""); err != nil {
@@ -62,7 +64,7 @@ func TestCheck(t *testing.T) {
 			t.Fatalf("before = %v, %v", next, err)
 		}
 		// Org と Membership の理由を合わせて返す。
-		if _, _, err := accounts.Suspend(ctx, tx, u.RealmID, org.OrgTarget(acme), account.Suspend{Category: account.CategoryBilling, Reason: "x"}, actor, ""); err != nil {
+		if _, _, err := accounts.Suspend(ctx, tx, u.RealmID, org.OrgTarget(acme), account.Suspend{Category: accountstate.CategoryBilling, Reason: "x"}, actor, ""); err != nil {
 			return err
 		}
 		k.Clock.Advance(2 * time.Hour)

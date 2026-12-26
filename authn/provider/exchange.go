@@ -8,7 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/imohiyoko/iam/authn/account"
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/notify"
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/shared/audit"
@@ -564,8 +565,8 @@ func (t *Tokens) impersonate(ctx context.Context, tx port.Tx, cl port.Client, po
 		usable = false
 	}
 	if usable {
-		if _, err := account.Check(ctx, tx, target, now, now); err != nil {
-			if !errors.Is(err, account.ErrInactive) && !errors.As(err, new(*account.UnavailableError)) {
+		if _, err := accountstate.Check(ctx, tx, target, now, now); err != nil {
+			if !errors.Is(err, accountstate.ErrInactive) && !errors.As(err, new(*accountstate.UnavailableError)) {
 				return Issued{}, err
 			}
 			usable = false
@@ -746,8 +747,8 @@ func (t *Tokens) grantAliveUntil(ctx context.Context, tx port.Tx, g port.Grant, 
 	if u.DeletionScheduledAt != nil {
 		return time.Time{}, ErrInvalidToken
 	}
-	nu, err := account.Check(ctx, tx, u, g.CreatedAt, now)
-	if errors.Is(err, account.ErrInactive) || errors.As(err, new(*account.UnavailableError)) {
+	nu, err := accountstate.Check(ctx, tx, u, g.CreatedAt, now)
+	if errors.Is(err, accountstate.ErrInactive) || errors.As(err, new(*accountstate.UnavailableError)) {
 		return time.Time{}, ErrInvalidToken
 	}
 	if err != nil {

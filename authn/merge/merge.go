@@ -16,6 +16,8 @@ import (
 	"slices"
 	"time"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/attribute"
 	"github.com/imohiyoko/iam/authn/method"
@@ -131,7 +133,7 @@ func (s *Service) take(ctx context.Context, realmID, token string) (string, erro
 // mergeable は u が統合に加われるかを確かめる。
 func (s *Service) mergeable(ctx context.Context, tx port.Tx, u port.User) error {
 	now := s.Clock.Now()
-	if _, err := account.Check(ctx, tx, u, now, now); err != nil {
+	if _, err := accountstate.Check(ctx, tx, u, now, now); err != nil {
 		return err
 	}
 	switch {

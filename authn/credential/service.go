@@ -22,6 +22,8 @@ import (
 	"slices"
 	"time"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/lockout"
 	"github.com/imohiyoko/iam/authn/method"
@@ -733,7 +735,7 @@ func (s *Service) login(ctx context.Context, realmID, name string, state []byte,
 			}
 			// 停止と有効期間は照合が通った後に見る（本人確認の後なので理由を返す。4.9）。
 			now := s.Clock.Now()
-			if _, err := account.Check(ctx, tx, u, now, now); err != nil {
+			if _, err := accountstate.Check(ctx, tx, u, now, now); err != nil {
 				return err
 			}
 			// ログイン ID で本人を決めた方式（パスワード）は、セッションを引き当てたメールに結び付ける（従来どおり。パスワードの
@@ -762,7 +764,7 @@ func (s *Service) login(ctx context.Context, realmID, name string, state []byte,
 	}
 	if err != nil {
 		// 認証情報・ユーザーが無い、ログインできない状態（削除済みなど）は、照合の失敗と区別しない（4.9）。
-		if errors.Is(err, account.ErrInactive) || errors.Is(err, errs.NotFound) {
+		if errors.Is(err, accountstate.ErrInactive) || errors.Is(err, errs.NotFound) {
 			err = fmt.Errorf("%w: %w", errRejected, err)
 		}
 		return session.Issued{}, "", err

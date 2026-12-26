@@ -6,7 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/imohiyoko/iam/authn/account"
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/feature"
@@ -90,8 +91,8 @@ func (t *Tokens) offlineAliveUntil(ctx context.Context, tx port.Tx, g port.Grant
 		return time.Time{}, ErrInvalidToken
 	}
 	// 認可の後に始まった停止は、解除されても認可を戻さない（セッションと同じ。4.7）。
-	at, err := account.Check(ctx, tx, u, g.CreatedAt, now)
-	if errors.Is(err, account.ErrInactive) || errors.As(err, new(*account.UnavailableError)) {
+	at, err := accountstate.Check(ctx, tx, u, g.CreatedAt, now)
+	if errors.Is(err, accountstate.ErrInactive) || errors.As(err, new(*accountstate.UnavailableError)) {
 		return time.Time{}, ErrInvalidToken
 	}
 	if err != nil {

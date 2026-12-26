@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/method/ldap"
 	"github.com/imohiyoko/iam/authn/method/ldap/ldaptest"
@@ -414,7 +416,7 @@ func (e *env) suspended(t *testing.T, u port.User) bool {
 	t.Helper()
 	var out bool
 	e.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
-		_, err := account.Check(ctx, tx, u, e.k.Clock.Now(), e.k.Clock.Now())
+		_, err := accountstate.Check(ctx, tx, u, e.k.Clock.Now(), e.k.Clock.Now())
 		out = err != nil
 		return nil
 	})
@@ -498,7 +500,7 @@ func TestSync(t *testing.T) {
 	}
 	// 運営者の停止は同期で解除しない。
 	e.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
-		_, _, err := e.svc.Accounts.SuspendUser(ctx, tx, e.k.RealmID, bob, account.Suspend{Category: account.CategoryTOSViolation, Reason: "spam"},
+		_, _, err := e.svc.Accounts.SuspendUser(ctx, tx, e.k.RealmID, bob, account.Suspend{Category: accountstate.CategoryTOSViolation, Reason: "spam"},
 			audit.Actor{Type: "user"}, "")
 		return err
 	})

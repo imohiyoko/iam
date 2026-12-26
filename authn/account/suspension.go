@@ -6,23 +6,14 @@ import (
 	"strings"
 	"time"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/eventlog"
 	"github.com/imohiyoko/iam/shared/id"
 	"github.com/imohiyoko/iam/shared/port"
 )
-
-// 停止の種別（design.md 4.7）。realm で足せる（Service.ExtraCategories）。
-const (
-	CategoryTOSViolation    = "tos_violation"
-	CategoryCustomerRequest = "customer_request"
-	CategorySecurityRisk    = "security_risk"
-	CategoryBilling         = "billing"
-)
-
-// BuiltinCategories は組み込みの停止の種別。
-var BuiltinCategories = []string{CategoryTOSViolation, CategoryCustomerRequest, CategorySecurityRisk, CategoryBilling}
 
 // ユーザーの境界のイベントの種類（scheduled_events に予約し、時刻の後に監査ログへ出す。4.8）。
 // Org・Membership は接頭辞が org.・membership. になる（Target）。
@@ -61,7 +52,7 @@ type Suspend struct {
 
 // Categories は使える停止の種別。
 func (s *Service) Categories() []string {
-	return append(slices.Clone(BuiltinCategories), s.ExtraCategories...)
+	return append(slices.Clone(accountstate.BuiltinCategories), s.ExtraCategories...)
 }
 
 // Target は停止の対象（design.md 4.7）。

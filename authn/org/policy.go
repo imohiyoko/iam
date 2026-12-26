@@ -11,7 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/imohiyoko/iam/authn/account"
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/method"
 	passkeym "github.com/imohiyoko/iam/authn/method/passkey"
 	"github.com/imohiyoko/iam/authn/method/passkey/attestation"
@@ -156,7 +157,7 @@ func normalizePolicy(p *LoginPolicy) (*LoginPolicy, error) {
 }
 
 // policyDenied はログイン・切り替えの要求 in が o のログインポリシーを満たすかを確かめ、満たさなければ
-// 理由つきの *account.UnavailableError を返す。2要素目の前の段（Partial）では判定しない（完了のときに判定する）。
+// 理由つきの *accountstate.UnavailableError を返す。2要素目の前の段（Partial）では判定しない（完了のときに判定する）。
 func (s *Service) policyDenied(ctx context.Context, tx port.Tx, o port.Org, m port.Membership, in session.OrgPick) error {
 	if !s.LoginPolicies || in.Partial || o.Kind == port.OrgPersonal || len(o.Settings) == 0 {
 		return nil
@@ -209,7 +210,7 @@ func (s *Service) policyDenied(ctx context.Context, tx port.Tx, o port.Org, m po
 	if len(codes) == 0 {
 		return nil
 	}
-	return &account.UnavailableError{Codes: codes}
+	return &accountstate.UnavailableError{Codes: codes}
 }
 
 // emailInDomains は Membership に結び付けたメール（無ければ primary）のドメインが domains のどれかかを返す。

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/method"
 	"github.com/imohiyoko/iam/authn/session"
@@ -22,7 +24,7 @@ import (
 //     （Check、warningsDenied。ログインポリシーは後で足す）
 //     管理ユーザー（ADR 0076）は、管理する Org がこの条件を満たさなければログインそのものが失敗する。理由が passkey の必須だけで
 //     passkey が無ければ session.ErrPasskeyEnrollment（登録だけのセッションになる）
-//  2. 明示的な指定があれば、それが候補にあること（所属が無ければ ErrNoAvailableOrg、使えなければ理由つきの *account.UnavailableError）。
+//  2. 明示的な指定があれば、それが候補にあること（所属が無ければ ErrNoAvailableOrg、使えなければ理由つきの *accountstate.UnavailableError）。
 //     Fallback なら、候補に無いときは指定が無いものとして 3 へ進む
 //  3. ログインの手がかり（使ったメールや OAuth のアドレスを結び付けた Membership、passkey の既定の Org）に結び付いた候補。
 //     1つならそれ。複数なら前回の Org がその中にあればそれ、無ければ選ばせる（Choices を返し、4 へ進む）
@@ -61,7 +63,7 @@ func (s *Service) Pick(ctx context.Context, tx port.Tx, u port.User, in session.
 			}
 			return session.PickedOrg{}, err
 		}
-		if _, ok := errors.AsType[*account.UnavailableError](err); ok {
+		if _, ok := errors.AsType[*accountstate.UnavailableError](err); ok {
 			continue
 		}
 		if _, ok := errors.AsType[*warning.DeniedError](err); ok {
@@ -122,7 +124,7 @@ func (s *Service) Pick(ctx context.Context, tx port.Tx, u port.User, in session.
 // needsPasskey は、管理ユーザーが管理する Org に入れない理由 denied が passkey の必須だけで、passkey を1つも
 // 登録していない（無効化していないものが無い）かを返す。そのときは passkey の登録だけができるセッションにする（ADR 0076）。
 func needsPasskey(ctx context.Context, tx port.Tx, u port.User, denied error) (bool, error) {
-	ue, ok := errors.AsType[*account.UnavailableError](denied)
+	ue, ok := errors.AsType[*accountstate.UnavailableError](denied)
 	if !ok || !slices.Equal(ue.Codes, []string{"policy." + PolicyRequirePasskey}) {
 		return false, nil
 	}
