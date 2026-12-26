@@ -389,6 +389,11 @@ type Session struct {
 	// RevokedAt は失効の時刻。未来の時刻は失効の予定（ID の入れ替え後の猶予）を表す。
 	RevokedAt    *time.Time
 	RevokeReason string
+	// DeviceID はログインした端末の公開 ID（authn_known_devices。/v1/me/devices の id）。分からなければ空。ID を入れ替えても引き継ぐ（ADR 0133）。
+	DeviceID string
+	// LineageStartedAt はログインの系列（SID）の最初のログインの時刻。ID の入れ替えや再ログインで系列を引き継いでも変わらない。
+	// どちらの系列が先にいたかの判定に使う（ADR 0133）。零なら分からない（AuthenticatedAt で代える）。
+	LineageStartedAt time.Time
 }
 
 // SessionRestriction はセッションで使える操作の制限（design.md 4.1、4.12）。

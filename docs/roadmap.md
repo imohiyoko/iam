@@ -524,6 +524,10 @@ Group のネスト、Org 階層（M7）。
   使われる、短い時間にネットワークを渡り歩くことを見つけ、`session.anomaly_detected` に残し、リスクの引き上げ（step-up）・
   系列の失効・本人への通知 `suspicious_session` を兆候ごとに選べる。ユーザーが普段使う接続元（CIDR・ASN・国）とブラウザの種類の
   一覧を育て、一覧に無いものを `unfamiliar_network`・`unfamiliar_browser` にする。運営者は一覧を API で見る
+- [x] フィーチャー `takeover_response`（ADR 0133）：セッションに端末と系列の始まりを持たせ、本人の一覧に出す。自分より先に
+  始まった系列の失効には、その時点で持っていた認証手段を求める（乗っ取った人が後から足した手段で本人を切れない）
+- [ ] 「自分ではない」の報告：系列の失効と、その端末をアカウントに限った締め出し（期限・解除のリンク・運営者の解除）
+- [ ] 見直し：報告した系列が足した認証手段・メール・外部 ID・PAT・offline access をまとめて戻す
 - ホスト型のログイン画面の CAPTCHA のウィジェット、MaxMind の mmdb の GeoIP のアダプタ、ロックの本人への通知
 - 普段の接続元の一覧をログインのリスク（`login_risk`）の材料にする。本人が自分の一覧を見る API
 - `session.anomaly_detected` を SSF の CAEP（`session-revoked`・`credential-change` など）に対応付けて連携先に送る

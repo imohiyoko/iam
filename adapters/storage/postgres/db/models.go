@@ -297,6 +297,8 @@ type AuthnSession struct {
 	Restriction       string
 	Sid               string
 	Risk              []byte
+	DeviceID          string
+	LineageStartedAt  sql.NullString
 }
 
 type AuthnSigningKey struct {

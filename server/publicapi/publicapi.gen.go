@@ -1390,12 +1390,24 @@ type Session struct {
 	AuthenticatedAt time.Time `json:"authenticated_at"`
 
 	// Current このリクエストのセッションか
-	Current   bool      `json:"current"`
+	Current bool `json:"current"`
+
+	// DeviceId ログインした端末の ID（`/v1/me/devices` の id。フィーチャー device_recognition が動いていて分かるときだけ）
+	DeviceId  *string   `json:"device_id,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
 
 	// Id 公開のセッション ID（ses_…）
 	Id         string    `json:"id"`
 	LastSeenAt time.Time `json:"last_seen_at"`
+
+	// LineageStartedAt 系列の最初のログインの時刻。ID の入れ替えや同じブラウザでの再ログインでは変わらない（ADR 0133）
+	LineageStartedAt *time.Time `json:"lineage_started_at,omitempty"`
+
+	// Sid ログインの系列の ID（ID を入れ替えても変わらない。アクセス履歴の sid と同じ）
+	Sid *string `json:"sid,omitempty"`
+
+	// UserAgent ログインしたときの User-Agent
+	UserAgent *string `json:"user_agent,omitempty"`
 }
 
 // StepUp 認証をやり直せば満たせる条件（フィーチャー acr。ADR 0093）。`unmet` を返すときだけ。リソースサーバーは RFC 9470 の `WWW-Authenticate: Bearer error="insufficient_user_authentication"` に、`acr_values` と `max_age` として載せられる
@@ -13905,6 +13917,20 @@ func (response RevokeMySession401JSONResponse) VisitRevokeMySessionResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMySession403JSONResponse struct{ DeniedJSONResponse }
+
+func (response RevokeMySession403JSONResponse) VisitRevokeMySessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }

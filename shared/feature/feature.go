@@ -96,6 +96,8 @@ const (
 	SessionBinding = "session_binding"
 	// Entitlements は課金のプラン・利用権・シートの割り当てと、その判定（IAM の外の領域。ADR 0131）。
 	Entitlements = "entitlements"
+	// TakeoverResponse は本人が乗っ取りに気づいたときに、相手の系列を切り、端末を締め出し、相手が足したものを戻せるようにする（ADR 0133）。
+	TakeoverResponse = "takeover_response"
 )
 
 // Feature はバイナリに含まれるフィーチャーの宣言。
