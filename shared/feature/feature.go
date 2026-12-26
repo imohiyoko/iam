@@ -96,6 +96,8 @@ const (
 	SessionBinding = "session_binding"
 	// AccessHistory は本人に見せるアクセス履歴（ログイン・サービスの利用・兆候を地域・回線・ブラウザ付きで）を監査ログから作る（ADR 0132）。
 	AccessHistory = "access_history"
+	// Entitlements は課金のプラン・利用権・シートの割り当てと、その判定（IAM の外の領域。ADR 0131）。
+	Entitlements = "entitlements"
 )
 
 // Feature はバイナリに含まれるフィーチャーの宣言。

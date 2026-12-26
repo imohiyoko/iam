@@ -16,6 +16,7 @@ import (
 	_ "github.com/imohiyoko/iam/features/deviceflow"
 	_ "github.com/imohiyoko/iam/features/devicerecognition"
 	_ "github.com/imohiyoko/iam/features/dpop"
+	_ "github.com/imohiyoko/iam/features/entitlements"
 	_ "github.com/imohiyoko/iam/features/eventsubscriptions"
 	_ "github.com/imohiyoko/iam/features/fapi2"
 	_ "github.com/imohiyoko/iam/features/flowhooks"
@@ -64,6 +65,7 @@ import (
 	_ "github.com/imohiyoko/iam/adapters/botcheck/dev"
 	_ "github.com/imohiyoko/iam/adapters/botcheck/siteverify"
 	_ "github.com/imohiyoko/iam/adapters/breachcheck/hibp"
+	_ "github.com/imohiyoko/iam/adapters/entitlements/memory"
 	_ "github.com/imohiyoko/iam/adapters/ephemeral/memory"
 	_ "github.com/imohiyoko/iam/adapters/ephemeral/redis"
 	_ "github.com/imohiyoko/iam/adapters/eventsink/otlp"
@@ -83,5 +85,7 @@ import (
 	_ "github.com/imohiyoko/iam/adapters/sms/twilio"
 	_ "github.com/imohiyoko/iam/adapters/storage/memory"
 	_ "github.com/imohiyoko/iam/adapters/storage/postgres"
+	_ "github.com/imohiyoko/iam/adapters/storage/postgres/entstore"
 	_ "github.com/imohiyoko/iam/adapters/storage/sqlite"
+	_ "github.com/imohiyoko/iam/adapters/storage/sqlite/entstore"
 )

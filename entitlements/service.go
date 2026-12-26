@@ -41,6 +41,8 @@ const MaxSeats = 1_000_000
 type Service struct {
 	Store Store
 	Clock clock.Clock
+	// Settings は日数の設定（連携先ごとに上書きできる）。空なら既定値。
+	Settings Settings
 }
 
 // Decision は判定の結果。
@@ -95,7 +97,7 @@ func (s *Service) RegisterPlan(ctx context.Context, p Plan) (Plan, error) {
 	if p.SeatMode != SeatsAllMembers && p.SeatMode != SeatsAssigned {
 		return p, invalidPlan("invalid seat_mode")
 	}
-	p.ID = id.New(id.Plan)
+	p.ID = id.NewExternal(id.Plan)
 	p.Features = feats
 	p.Limits = maps.Clone(p.Limits)
 	p.OrgKinds = kinds
@@ -133,9 +135,9 @@ func (s *Service) Grant(ctx context.Context, e Entitlement) (Entitlement, error)
 	if e.PayerOrgID == "" {
 		e.PayerOrgID = e.OrgID
 	}
-	e.ID = id.New(id.Entitlement)
+	e.ID = id.NewExternal(id.Entitlement)
 	e.Status = StatusActive
-	e.SuspendReason = ""
+	e.SuspendReason, e.SuspendedAt = "", nil
 	startsAt := e.StartsAt
 	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
 		now := s.Clock.Now()
@@ -195,7 +197,11 @@ func (s *Service) Suspend(ctx context.Context, realmID, entID, reason string) (E
 	if reason == "" {
 		return Entitlement{}, invalidEnt("reason is required")
 	}
-	return s.change(ctx, realmID, entID, func(_ context.Context, _ Tx, e *Entitlement, _ time.Time) error {
+	return s.change(ctx, realmID, entID, func(_ context.Context, _ Tx, e *Entitlement, now time.Time) error {
+		// 停止中にもう一度止めても、未払いの日数は最初の停止から数える。
+		if e.Status != StatusSuspended || e.SuspendedAt == nil {
+			e.SuspendedAt = &now
+		}
 		e.Status, e.SuspendReason = StatusSuspended, reason
 		return nil
 	})
@@ -204,7 +210,7 @@ func (s *Service) Suspend(ctx context.Context, realmID, entID, reason string) (E
 // Resume は一時停止を解き、同じ利用権を元どおりにする。
 func (s *Service) Resume(ctx context.Context, realmID, entID string) (Entitlement, error) {
 	return s.change(ctx, realmID, entID, func(_ context.Context, _ Tx, e *Entitlement, _ time.Time) error {
-		e.Status, e.SuspendReason = StatusActive, ""
+		e.Status, e.SuspendReason, e.SuspendedAt = StatusActive, "", nil
 		return nil
 	})
 }
@@ -272,7 +278,7 @@ func activeSeats(list []SeatAssignment, t time.Time) int {
 // 一時停止中の利用権にも割り当てられる（支払いの後にそのまま使えるように）。割り当てとシートの数の確認は同じ
 // トランザクションで行うので、同時に割り当ててもシート数を超えない。
 func (s *Service) AssignSeat(ctx context.Context, realmID, entID, userID string) (SeatAssignment, error) {
-	a := SeatAssignment{ID: id.New(id.SeatAssignment), RealmID: realmID, EntitlementID: entID, UserID: userID}
+	a := SeatAssignment{ID: id.NewExternal(id.SeatAssignment), RealmID: realmID, EntitlementID: entID, UserID: userID}
 	if userID == "" {
 		return a, invalidEnt("user_id is required")
 	}
@@ -308,15 +314,16 @@ func (s *Service) AssignSeat(ctx context.Context, realmID, entID, userID string)
 	return a, err
 }
 
-// ReleaseSeat はシートの割り当てを今終える。終わっていれば何もしない。
-func (s *Service) ReleaseSeat(ctx context.Context, realmID, seatID, reason string) error {
+// ReleaseSeat はシートの割り当てを今終え、終えた後の割り当てを返す。終わっていれば何もしない。
+func (s *Service) ReleaseSeat(ctx context.Context, realmID, seatID, reason string) (SeatAssignment, error) {
 	if reason == "" {
 		reason = SeatReleasedByAdmin
 	}
-	return s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	var a SeatAssignment
+	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
 		now := s.Clock.Now()
-		a, err := tx.GetSeat(ctx, realmID, seatID)
-		if err != nil {
+		var err error
+		if a, err = tx.GetSeat(ctx, realmID, seatID); err != nil {
 			return err
 		}
 		if !a.Active(now) {
@@ -325,6 +332,54 @@ func (s *Service) ReleaseSeat(ctx context.Context, realmID, seatID, reason strin
 		a.EndsAt, a.EndReason = &now, reason
 		return tx.UpdateSeat(ctx, a)
 	})
+	return a, err
+}
+
+// Plan はプランを返す。
+func (s *Service) Plan(ctx context.Context, realmID, planID string) (Plan, error) {
+	var p Plan
+	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		p, err = tx.GetPlan(ctx, realmID, planID)
+		return err
+	})
+	return p, err
+}
+
+// Entitlement は利用権を返す。
+func (s *Service) Entitlement(ctx context.Context, realmID, entID string) (Entitlement, error) {
+	var e Entitlement
+	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		e, err = tx.GetEntitlement(ctx, realmID, entID)
+		return err
+	})
+	return e, err
+}
+
+// OrgEntitlements は Org の利用権を作成の順に返す（終了したものも含む）。
+func (s *Service) OrgEntitlements(ctx context.Context, realmID, orgID string) ([]Entitlement, error) {
+	var out []Entitlement
+	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		out, err = tx.ListEntitlementsByOrg(ctx, realmID, orgID)
+		return err
+	})
+	return out, err
+}
+
+// Seats は利用権のシートの割り当てを開始の順に返す（終えたものも含む）。利用権が無ければ errs.NotFound。
+func (s *Service) Seats(ctx context.Context, realmID, entID string) ([]SeatAssignment, error) {
+	var out []SeatAssignment
+	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		if _, err := tx.GetEntitlement(ctx, realmID, entID); err != nil {
+			return err
+		}
+		var err error
+		out, err = tx.ListSeatsByEntitlement(ctx, realmID, entID)
+		return err
+	})
+	return out, err
 }
 
 // Check は、Org orgID のユーザー userID が機能 feature を今使えるかを判定する。userID が Org の使えるメンバーであることは

@@ -46,6 +46,7 @@ import (
 	"github.com/imohiyoko/iam/authn/workloadidentity"
 	"github.com/imohiyoko/iam/authn/wsfed"
 	"github.com/imohiyoko/iam/authz/manage"
+	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/shared/acr"
 	"github.com/imohiyoko/iam/shared/eventlog"
 	"github.com/imohiyoko/iam/shared/feature"
@@ -131,6 +132,15 @@ var featureCatalog = map[string]struct {
 	feature.SSFReceiver:    {ssf.ReceiverFeature, module + "/features/ssfreceiver"},
 	// ADR 0120。
 	feature.APIKeyIntrospection: {serviceaccount.IntrospectionFeature, module + "/features/apikeyintrospection"},
+	// ADR 0131。
+	feature.Entitlements: {entitlements.Feature, module + "/features/entitlements"},
+}
+
+// entitlementsStores は、フィーチャー entitlements を含めたときに、選んだ Storage のアダプタに合わせて含める
+// entitlements の Storage のアダプタ（ADR 0131。IAM の Storage とは別のポート）。
+var entitlementsStores = map[string]string{
+	"memory": module + "/adapters/entitlements/memory", "sqlite": module + "/adapters/storage/sqlite/entstore",
+	"postgres": module + "/adapters/storage/postgres/entstore",
 }
 
 // adapterCatalog はバイナリに含められるアダプタのパッケージ。
@@ -249,6 +259,13 @@ func (s Spec) Imports() ([]byte, error) {
 	for k, names := range s.Adapters {
 		for _, n := range names {
 			if p := adapterCatalog[k][n]; p != "" && !slices.Contains(pkgs, p) {
+				pkgs = append(pkgs, p)
+			}
+		}
+	}
+	if slices.Contains(s.Features, feature.Entitlements) {
+		for _, n := range s.Adapters[plugin.KindStorage] {
+			if p := entitlementsStores[n]; p != "" && !slices.Contains(pkgs, p) {
 				pkgs = append(pkgs, p)
 			}
 		}

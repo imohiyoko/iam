@@ -33,6 +33,8 @@ const (
 	TypeAccountRecovered = "account_recovered"
 	// TypeImpersonated は運営者が本人になりすましたことの知らせ（確認済みの全メールへ。ADR 0099）。
 	TypeImpersonated = "impersonated"
+	// TypeLockRelease は本人によるロックの解除のリンク（停止より前に確認済みだったメールへ。ADR 0130）。category は停止の種別。
+	TypeLockRelease = "lock_release"
 )
 
 // Secret は claim で1回だけ返すもの。

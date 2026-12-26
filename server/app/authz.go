@@ -18,6 +18,16 @@ import (
 // 認可の判定（authz/check）の、authn 側の所属の問い合わせ（design.md 4.5、ADR 0064）。authz は authn を import しないので、
 // ここで組み立てる。
 
+// authzLocks は check.Locks の実装。ユーザーに効いている、操作の名前空間を範囲にした停止（ADR 0130）の名前空間を返す。
+type authzLocks struct{}
+
+func (authzLocks) LockedNamespaces(ctx context.Context, tx port.Tx, realmID string, p check.Principal, now time.Time) ([]string, error) {
+	if p.Type != port.PrincipalUser {
+		return nil, nil
+	}
+	return accountstate.LockedNamespaces(ctx, tx, realmID, p.ID, now)
+}
+
 // authzMembers は check.Members の実装。ユーザーの Membership が Org の可否（停止・有効期間・削除）の上で使える間、その
 // org_role を返す。Org に属するサービスアカウント（11.2）は、それ自身と Org が使える間、その Org に所属する。
 // サービスアカウントに org_role は無いので、Org の既定ロールは付かず、Org の範囲の付与と Org の Group だけが効く。

@@ -149,6 +149,19 @@ outbox:
   batch: 100
 
 # 証明済みのドメインの確かめ直し（フィーチャー org_managed_users。ADR 0087）。
+# 課金のプラン・利用権・シート（フィーチャー entitlements、既定オフ。ADR 0131）。storage を省略すると、上の storage と同じ DB に
+# entitlements_ の表を作る。IAM の DB と分けて運ぶなら、別の DB を指す（driver は storage と同じ種類から選ぶ）。
+# 日数は全体の値を連携先（プランの service）ごとに上書きできる（引く順は連携先 → 全体 → 既定値）。
+# entitlements:
+#   storage:
+#     driver: postgres
+#     dsn: postgres://iam:secret@ent-db.example.com:5432/entitlements?sslmode=verify-full
+#   unpaid_suspension: 7d  # 未払いの一時停止から終了まで
+#   data_retention: 30d    # 終了の後に連携先がデータを残す長さ（data_retained_until で知らせる）
+#   stale_if_error: 24h    # entitlements が応えないときに、連携先が判定の写しを使ってよい長さ
+#   services:
+#     docs: { unpaid_suspension: 14d, data_retention: 90d }
+
 org_domains:
   recheck: 1d  # 1つのドメインの TXT を確かめ直す間隔（0 で確かめ直さない）
   grace: 7d    # TXT が見つからなくなってから証明を外すまでの猶予

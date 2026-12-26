@@ -132,10 +132,11 @@ const (
 	// SSFStream は SSF の送信側のストリーム、SSFTransmitter は受信側が信頼する送信側（ADR 0118）。
 	SSFStream      Prefix = "sst"
 	SSFTransmitter Prefix = "stx"
-	// Plan・Entitlement・SeatAssignment は entitlements の記録（entitlements_plans など。ADR 0131）。
+	// Plan・Entitlement・SeatAssignment・BenefitRule は entitlements の記録（entitlements_plans など。ADR 0131）。
 	Plan           Prefix = "pln"
 	Entitlement    Prefix = "ent"
 	SeatAssignment Prefix = "sea"
+	BenefitRule    Prefix = "bnr"
 )
 
 // ErrInvalid は ID の形式が正しくないことを表す。

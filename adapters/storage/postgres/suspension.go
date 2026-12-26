@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/imohiyoko/iam/adapters/storage/postgres/db"
@@ -17,15 +18,51 @@ func toSuspension(r db.AuthnSuspension) (port.Suspension, error) {
 	s := port.Suspension{ID: r.ID, PublicID: r.PublicID, RealmID: r.RealmID, TargetType: port.SuspensionTarget(r.TargetType),
 		TargetID: r.TargetID, Category: r.Category, Reason: r.Reason, ExternalRef: r.ExternalRef, StartsAt: p.at(r.StartsAt),
 		EndsAt: p.null(r.EndsAt), CreatedBy: r.CreatedBy, CreatedAt: p.at(r.CreatedAt), LiftedAt: p.null(r.LiftedAt), LiftedBy: r.LiftedBy,
-		LiftReason: r.LiftReason}
+		LiftReason: r.LiftReason, Effect: r.Effect}
+	if r.Scope != "" {
+		if err := json.Unmarshal([]byte(r.Scope), &s.Scope); err != nil {
+			return port.Suspension{}, err
+		}
+	}
+	if r.SelfRelease != "" {
+		if err := json.Unmarshal([]byte(r.SelfRelease), &s.SelfRelease); err != nil {
+			return port.Suspension{}, err
+		}
+	}
 	return s, p.err
 }
 
+// suspensionSelfRelease は本人による解除のきっかけの列の値（無ければ空）。
+func suspensionSelfRelease(triggers []string) (string, error) {
+	if len(triggers) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(triggers)
+	return string(b), err
+}
+
+// suspensionScope は適用範囲の列の値（全体なら空）。
+func suspensionScope(sc port.SuspensionScope) (string, error) {
+	if sc.Global() {
+		return "", nil
+	}
+	b, err := json.Marshal(sc)
+	return string(b), err
+}
+
 func (r suspensions) Create(ctx context.Context, s port.Suspension) error {
+	scope, err := suspensionScope(s.Scope)
+	if err != nil {
+		return err
+	}
+	selfRelease, err := suspensionSelfRelease(s.SelfRelease)
+	if err != nil {
+		return err
+	}
 	return mapErr(r.q.CreateSuspension(ctx, db.CreateSuspensionParams{ID: s.ID, PublicID: s.PublicID, RealmID: s.RealmID,
 		TargetType: string(s.TargetType), TargetID: s.TargetID, Category: s.Category, Reason: s.Reason, ExternalRef: s.ExternalRef,
 		StartsAt: formatTime(s.StartsAt), EndsAt: nullTime(s.EndsAt), CreatedBy: s.CreatedBy, CreatedAt: formatTime(s.CreatedAt),
-		LiftedAt: nullTime(s.LiftedAt), LiftedBy: s.LiftedBy}))
+		LiftedAt: nullTime(s.LiftedAt), LiftedBy: s.LiftedBy, Scope: scope, SelfRelease: selfRelease, Effect: s.Effect}))
 }
 
 func (r suspensions) GetByPublicID(ctx context.Context, realmID, publicID string) (port.Suspension, error) {

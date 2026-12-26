@@ -1,4 +1,4 @@
--- 本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132。SQLite の 00086）。
+-- 本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132。SQLite の 00089）。
 
 -- +goose Up
 CREATE TABLE authn_access_history (

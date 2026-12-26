@@ -112,6 +112,8 @@ const (
 	// purgeEvery は保持期間の掃除の間隔。
 	purgeEvery = time.Hour
 	purgeBatch = 1000
+	// maxAttempts は 1 件のイベントを飛ばすまでに試す回数（回ごとに interval をあける）。
+	maxAttempts = 3
 	// defaultPage は照会の件数を省いたときの数。
 	defaultPage = 50
 )
@@ -128,9 +130,16 @@ type Service struct {
 	Log     *slog.Logger
 	Config  Config
 
-	// next は次に読む監査ログの seq（0 ならまだ決めていない）。lastPurge は最後に掃除した時刻。Run の goroutine だけが触る。
+	// ClientIP は監査ログのイベントの接続元の全文を読む（eventlog.ClientSealer.Open）。nil か読めなければ、切り詰めた値で
+	// 場所を引く。
+	ClientIP func(ctx context.Context, tx port.Tx, e audit.Event) (ip, userAgent string, err error)
+
+	// next は次に読む監査ログの seq（0 ならまだ決めていない）。lastPurge は最後に掃除した時刻。failSeq・failures は同じイベントで
+	// 続けて失敗した回数。Run の goroutine だけが触る。
 	next      int64
 	lastPurge time.Time
+	failSeq   int64
+	failures  int
 }
 
 func (s *Service) logger() *slog.Logger {
@@ -221,6 +230,10 @@ func (s *Service) start(ctx context.Context) error {
 }
 
 // step は 1 回分（batch）読んで履歴を作る。読んだ数が batch に届けば more を返す。
+//
+// イベントごとに短いトランザクション（読み取りと書き込み）に分け、GeoIP はトランザクションの外で引く（Storage のロックを長く
+// 持たず、ログインを待たせない）。1 件の失敗は次の回に読み直し、同じイベントで maxAttempts 回続けて失敗したら飛ばして先に進む
+// （1 人の鍵の不具合などで、全員の履歴を止めない）。
 func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
 	var rs []audit.Record
 	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
@@ -234,23 +247,23 @@ func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
 		return 0, false, nil
 	}
 	cutoff := s.Clock.Now().Add(-s.retention())
-	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
-		n = 0
-		for _, r := range rs {
-			ok, err := s.project(ctx, tx, r, cutoff)
-			if err != nil {
-				return fmt.Errorf("audit seq %d: %w", r.Seq, err)
+	for _, r := range rs {
+		ok, err := s.project(ctx, r, cutoff)
+		if err != nil {
+			if s.failSeq != r.Seq {
+				s.failSeq, s.failures = r.Seq, 0
 			}
-			if ok {
-				n++
+			s.failures++
+			if s.failures < maxAttempts || ctx.Err() != nil {
+				return n, false, fmt.Errorf("audit seq %d: %w", r.Seq, err)
 			}
+			s.logger().ErrorContext(ctx, "access history: skipping an audit event after repeated failures", "seq", r.Seq, "error", err)
 		}
-		return nil
-	})
-	if err != nil {
-		return 0, false, err
+		if ok {
+			n++
+		}
+		s.next = r.Seq + 1
 	}
-	s.next = rs[len(rs)-1].Seq + 1
 	return n, len(rs) >= s.batch(), nil
 }
 
@@ -318,8 +331,8 @@ func classify(e audit.Event) (candidate, bool) {
 	return candidate{}, false
 }
 
-// project は監査ログの 1 件から履歴を作る。作れば真。本人がもういない（削除済み）・鍵が無いものは作らずに飛ばす。
-func (s *Service) project(ctx context.Context, tx port.Tx, r audit.Record, cutoff time.Time) (bool, error) {
+// project は監査ログの 1 件から履歴を作る。作れば真。本人がもういない（削除済み・統合済み）・鍵が無いものは作らずに飛ばす。
+func (s *Service) project(ctx context.Context, r audit.Record, cutoff time.Time) (bool, error) {
 	var e audit.Event
 	if err := json.Unmarshal(r.Payload, &e); err != nil {
 		// 読めないイベントで後ろを止めない（チェーンの検証は監査ログの側で行う）。
@@ -333,34 +346,56 @@ func (s *Service) project(ctx context.Context, tx port.Tx, r audit.Record, cutof
 	if !ok {
 		return false, nil
 	}
-	u, err := tx.Users().GetByPublicID(ctx, e.RealmID, c.userPublicID)
-	if errors.Is(err, errs.NotFound) {
-		return false, nil
-	}
-	if err != nil {
+	// 読み取り：本人、同じ系列のログイン、場所を引くための全文の IP。
+	var u port.User
+	var fullIP string
+	skip := false
+	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		var err error
+		u, err = tx.Users().GetByPublicID(ctx, e.RealmID, c.userPublicID)
+		if errors.Is(err, errs.NotFound) || (err == nil && u.Status != port.UserActive) {
+			skip = true
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if c.inherit {
+			if err := s.inherit(ctx, tx, e.RealmID, u.ID, &c); err != nil {
+				return err
+			}
+		}
+		if c.locate && s.ClientIP != nil && e.Client != "" {
+			// 全文は監査ログの保持の鍵が残っている間だけ読める。読めなければ切り詰めた値で引く。
+			if ip, _, err := s.ClientIP(ctx, tx, e); err == nil {
+				fullIP = ip
+			}
+		}
+		return nil
+	}); err != nil || skip {
 		return false, err
 	}
-	if c.inherit {
-		if err := s.inherit(ctx, tx, e.RealmID, u.ID, &c); err != nil {
-			return false, err
-		}
-	}
 	if c.locate {
-		s.locate(ctx, &c.data)
+		s.locate(ctx, &c.data, fullIP)
 	}
 	b, err := json.Marshal(c.data)
 	if err != nil {
 		return false, err
 	}
-	ct, err := s.Crypter.Encrypt(ctx, tx.DataKeys(), u.ID, b, aad(u.ID))
-	if errors.Is(err, pii.ErrShredded) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return true, tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: id.NewExternal(id.AccessEntry), RealmID: e.RealmID, UserID: u.ID,
-		Seq: r.Seq, Kind: c.kind, SID: c.sid, ClientID: c.clientID, Proxy: c.proxy, Unusual: c.unusual, Data: ct, OccurredAt: e.Time})
+	// 書き込み。
+	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		ct, err := s.Crypter.Encrypt(ctx, tx.DataKeys(), u.ID, b, aad(u.ID))
+		if errors.Is(err, pii.ErrShredded) {
+			skip = true
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		return tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: id.NewExternal(id.AccessEntry), RealmID: e.RealmID, UserID: u.ID,
+			Seq: r.Seq, Kind: c.kind, SID: c.sid, ClientID: c.clientID, Proxy: c.proxy, Unusual: c.unusual, Data: ct, OccurredAt: e.Time})
+	})
+	return err == nil && !skip, err
 }
 
 // inherit は同じ系列のログインの行から、接続元（地域・回線・ブラウザ）と端末を写す。行が無ければ（フィーチャーを有効にする前の
@@ -385,16 +420,22 @@ func (s *Service) inherit(ctx context.Context, tx port.Tx, realmID, userID strin
 	return nil
 }
 
-// locate は切り詰めた接続元から地域と回線を引く。引けなければ（GeoIP が無い・障害）付けずに続ける。
-func (s *Service) locate(ctx context.Context, d *Data) {
+// locate は接続元から地域と回線を引く。全文の IP（fullIP）があればそれで、無ければ切り詰めた範囲の先頭のアドレスで引く
+// （GeoIP の表が /24 より細かいと、範囲の先頭の行に当たる）。引けなければ（GeoIP が無い・障害）付けずに続ける。
+// 残すのは引いた結果と切り詰めた値だけで、全文の IP は残さない。
+func (s *Service) locate(ctx context.Context, d *Data, fullIP string) {
 	if s.GeoIP == nil || d.Network == "" {
 		return
 	}
-	p, err := netip.ParsePrefix(d.Network)
-	if err != nil {
-		return
+	ip := fullIP
+	if ip == "" {
+		p, err := netip.ParsePrefix(d.Network)
+		if err != nil {
+			return
+		}
+		ip = p.Addr().String()
 	}
-	loc, ok, err := s.GeoIP.Lookup(ctx, p.Addr().String())
+	loc, ok, err := s.GeoIP.Lookup(ctx, ip)
 	if err != nil {
 		s.logger().WarnContext(ctx, "access history: geoip lookup failed", "error", err)
 		return

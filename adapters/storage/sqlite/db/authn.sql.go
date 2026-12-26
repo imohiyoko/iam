@@ -370,8 +370,8 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 
 const createSuspension = `-- name: CreateSuspension :exec
 INSERT INTO authn_suspensions (id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at,
-    created_by, created_at, lifted_at, lifted_by)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    created_by, created_at, lifted_at, lifted_by, scope, self_release, effect)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateSuspensionParams struct {
@@ -389,6 +389,9 @@ type CreateSuspensionParams struct {
 	CreatedAt   string
 	LiftedAt    sql.NullString
 	LiftedBy    string
+	Scope       string
+	SelfRelease string
+	Effect      string
 }
 
 func (q *Queries) CreateSuspension(ctx context.Context, arg CreateSuspensionParams) error {
@@ -407,6 +410,9 @@ func (q *Queries) CreateSuspension(ctx context.Context, arg CreateSuspensionPara
 		arg.CreatedAt,
 		arg.LiftedAt,
 		arg.LiftedBy,
+		arg.Scope,
+		arg.SelfRelease,
+		arg.Effect,
 	)
 	return err
 }
@@ -1055,7 +1061,7 @@ func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (AuthnSe
 }
 
 const getSuspension = `-- name: GetSuspension :one
-SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason FROM authn_suspensions WHERE realm_id = ? AND id = ?
+SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release, effect FROM authn_suspensions WHERE realm_id = ? AND id = ?
 `
 
 type GetSuspensionParams struct {
@@ -1082,12 +1088,15 @@ func (q *Queries) GetSuspension(ctx context.Context, arg GetSuspensionParams) (A
 		&i.LiftedAt,
 		&i.LiftedBy,
 		&i.LiftReason,
+		&i.Scope,
+		&i.SelfRelease,
+		&i.Effect,
 	)
 	return i, err
 }
 
 const getSuspensionByPublicID = `-- name: GetSuspensionByPublicID :one
-SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason FROM authn_suspensions WHERE realm_id = ? AND public_id = ?
+SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release, effect FROM authn_suspensions WHERE realm_id = ? AND public_id = ?
 `
 
 type GetSuspensionByPublicIDParams struct {
@@ -1114,6 +1123,9 @@ func (q *Queries) GetSuspensionByPublicID(ctx context.Context, arg GetSuspension
 		&i.LiftedAt,
 		&i.LiftedBy,
 		&i.LiftReason,
+		&i.Scope,
+		&i.SelfRelease,
+		&i.Effect,
 	)
 	return i, err
 }
@@ -1544,7 +1556,7 @@ func (q *Queries) ListSessionsByPrincipal(ctx context.Context, arg ListSessionsB
 }
 
 const listSuspensionsByTarget = `-- name: ListSuspensionsByTarget :many
-SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason FROM authn_suspensions WHERE realm_id = ? AND target_type = ? AND target_id = ? ORDER BY starts_at, id
+SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release, effect FROM authn_suspensions WHERE realm_id = ? AND target_type = ? AND target_id = ? ORDER BY starts_at, id
 `
 
 type ListSuspensionsByTargetParams struct {
@@ -1578,6 +1590,9 @@ func (q *Queries) ListSuspensionsByTarget(ctx context.Context, arg ListSuspensio
 			&i.LiftedAt,
 			&i.LiftedBy,
 			&i.LiftReason,
+			&i.Scope,
+			&i.SelfRelease,
+			&i.Effect,
 		); err != nil {
 			return nil, err
 		}
@@ -1976,7 +1991,8 @@ WHERE u.realm_id = ?1 AND u.public_id > ?2
         WHERE m.realm_id = u.realm_id AND m.user_id = u.id AND m.org_id = ?7 AND m.status = 'active'))
     AND (?8 = '' OR (?8 = 'yes') = EXISTS (SELECT 1 FROM authn_suspensions s
         WHERE s.realm_id = u.realm_id AND s.target_type = 'user' AND s.target_id = u.id AND s.starts_at <= ?9
-            AND (s.ends_at IS NULL OR s.ends_at > ?9) AND (s.lifted_at IS NULL OR s.lifted_at > ?9)))
+            AND (s.ends_at IS NULL OR s.ends_at > ?9) AND (s.lifted_at IS NULL OR s.lifted_at > ?9)
+            AND s.scope = '' AND s.effect = ''))
 ORDER BY u.public_id LIMIT ?10
 `
 

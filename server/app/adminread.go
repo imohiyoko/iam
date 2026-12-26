@@ -292,7 +292,11 @@ func (s adminServer) userDetail(ctx context.Context, tx port.Tx, u port.User, re
 	v.RecoveryCodesRemaining = &remaining
 	sub := subject{target: account.UserTarget(u), userID: u.ID, userPublicID: u.PublicID}
 	for _, sp := range ss {
-		v.Suspensions = append(v.Suspensions, s.suspensionView(sp, sub))
+		sv, err := s.suspensionView(ctx, tx, sp, sub)
+		if err != nil {
+			return v, false, err
+		}
+		v.Suspensions = append(v.Suspensions, sv)
 	}
 	if s.a.orgs != nil {
 		ms, err := s.membershipsOut(ctx, tx, u)

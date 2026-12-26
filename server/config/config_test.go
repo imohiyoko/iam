@@ -60,6 +60,9 @@ func TestParseRejects(t *testing.T) {
 		"overflow days":           "dev: true\noutbox: {interval: 106752d}\n",
 		"negative min":            "dev: true\nsecurity: {session: {max_auth_age: {default: 15m, min: -1h, max: 1d}}}\n",
 		"options without driver":  "dev: true\nstorage: {path: /var/lib/iam/iam.db}\n",
+		"entitlements no driver":  "dev: true\nentitlements: {storage: {path: /var/lib/iam/ent.db}}\n",
+		"entitlements negative":   "dev: true\nentitlements: {unpaid_suspension: -1d}\n",
+		"entitlements service":    "dev: true\nentitlements: {services: {Bad_Name: {data_retention: 1d}}}\n",
 		"public_url path":         "dev: true\nserver: {public_url: 'https://id.example.com/iam'}\n",
 		"public_url query":        "dev: true\nserver: {public_url: 'https://id.example.com?x=1'}\n",
 		"public_url empty query":  "dev: true\nserver: {public_url: 'https://id.example.com/?'}\n",
@@ -227,5 +230,38 @@ func TestTrustedProxyPrefixes(t *testing.T) {
 		if p.String() != want[i] {
 			t.Errorf("%d: got %s, want %s", i, p, want[i])
 		}
+	}
+}
+
+// entitlements の Storage は省略すると IAM の storage と同じ設定（ADR 0131）。
+func TestEntitlementsStorage(t *testing.T) {
+	c, err := Parse([]byte("dev: true\nstorage: {driver: sqlite, path: /var/lib/iam/iam.db}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.EntitlementsStorage(); got.Driver != "sqlite" || got.Options["path"] != "/var/lib/iam/iam.db" {
+		t.Fatalf("default: %+v", got)
+	}
+	c, err = Parse([]byte("dev: true\nentitlements: {storage: {driver: postgres, dsn: 'postgres://ent'}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.EntitlementsStorage(); got.Driver != "postgres" || got.Options["dsn"] != "postgres://ent" {
+		t.Fatalf("separate: %+v", got)
+	}
+}
+
+// 日数は全体の値を連携先ごとに上書きできる（ADR 0131）。
+func TestEntitlementsTiming(t *testing.T) {
+	c, err := Parse([]byte("dev: true\nentitlements: {unpaid_suspension: 10d, services: {docs: {data_retention: 90d}}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := c.EntitlementsSettings()
+	if got := s.For("docs"); got.UnpaidSuspension != 10*24*time.Hour || got.DataRetention != 90*24*time.Hour || got.StaleIfError != 24*time.Hour {
+		t.Fatalf("docs: %+v", got)
+	}
+	if got := s.For("crm"); got.DataRetention != 30*24*time.Hour {
+		t.Fatalf("crm: %+v", got)
 	}
 }

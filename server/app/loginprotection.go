@@ -244,7 +244,7 @@ const codeBotCheckRequired = "bot_check_required"
 // botEntry はボットの確認を求めるログインの入口か（パスは realm の接頭辞を外したもの）。
 func botEntry(path string) bool {
 	switch path {
-	case "/v1/login/email:start", "/v1/login/password", "/v1/recovery/email:start", "/v1/recovery/code:redeem":
+	case "/v1/login/email:start", "/v1/login/password", "/v1/recovery/email:start", "/v1/recovery/code:redeem", "/v1/lock-release:request":
 		return true
 	}
 	return strings.HasPrefix(path, "/v1/login/methods/") && strings.HasSuffix(path, ":complete")

@@ -74,6 +74,17 @@ func testSuspensions(t *testing.T, h Harness) {
 		if err := conflict("same external ref", repo.Create(ctx, again)); err != nil {
 			return err
 		}
+		// 適用範囲と本人による解除のきっかけ（ADR 0130）はそのまま戻る。
+		scoped := newSuspension(r, id.New(id.User))
+		scoped.Scope = port.SuspensionScope{Clients: []string{"cli_a"}, Namespaces: []string{"payment", "billing"}}
+		scoped.SelfRelease = []string{"request", "terms_accepted"}
+		scoped.Effect = port.SuspensionEffectFlag
+		if err := repo.Create(ctx, scoped); err != nil {
+			return err
+		}
+		if got, err := repo.GetByPublicID(ctx, r, scoped.PublicID); err != nil || !reflect.DeepEqual(got, scoped) {
+			return fmt.Errorf("scoped suspension = %+v, %v", got, err)
+		}
 		other := newSuspension(r, id.New(id.User))
 		other.Category, other.ExternalRef = "billing", "inv-1"
 		if err := repo.Create(ctx, other); err != nil {

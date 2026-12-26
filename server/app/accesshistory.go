@@ -29,8 +29,13 @@ func newAccessHistory(cfg config.Config, d Deps, plan feature.Plan, a *App) *acc
 		return nil
 	}
 	ah := cfg.Security.AccessHistory
-	return &accesshistory.Service{Storage: d.Storage, GeoIP: d.GeoIP, Crypter: a.pii, Clock: d.Clock, Log: d.Logger,
+	svc := &accesshistory.Service{Storage: d.Storage, GeoIP: d.GeoIP, Crypter: a.pii, Clock: d.Clock, Log: d.Logger,
 		Config: accesshistory.Config{Retention: ah.Retention.D(), Interval: ah.Interval.D(), Batch: ah.Batch}}
+	if a.clientSealer != nil {
+		// 場所は全文の IP で引き、残すのは切り詰めた値と結果だけ（ADR 0132）。
+		svc.ClientIP = a.clientSealer.Open
+	}
+	return svc
 }
 
 // accessHistoryCleaner はフィーチャー access_history の片付け。履歴を消す。

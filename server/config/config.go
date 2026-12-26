@@ -22,6 +22,7 @@ import (
 
 	"github.com/imohiyoko/iam/authn/method/passkey/attestation"
 	"github.com/imohiyoko/iam/authn/warning"
+	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/shared/id"
 	"github.com/imohiyoko/iam/shared/port"
 	"github.com/imohiyoko/iam/shared/settings"
@@ -65,6 +66,9 @@ type Config struct {
 
 	// OrgDomains は証明済みのドメインの確かめ直し（フィーチャー org_managed_users。ADR 0087）。
 	OrgDomains OrgDomains `yaml:"org_domains"`
+
+	// Entitlements は課金のプラン・利用権・シート（フィーチャー entitlements。ADR 0131）。
+	Entitlements Entitlements `yaml:"entitlements"`
 
 	// IDs は採番の方式（ADR 0045）。
 	IDs IDs `yaml:"ids"`
@@ -691,6 +695,62 @@ type Outbox struct {
 	Batch    int      `yaml:"batch"`
 }
 
+// Entitlements はフィーチャー entitlements の設定（ADR 0131）。
+type Entitlements struct {
+	// Storage は entitlements の表を置く場所。項目ごと省略すると IAM の storage と同じ設定（同じ DB の entitlements_ の表）。
+	// 別の DB を指せば、IAM の DB と別に運べる。
+	Storage Adapter `yaml:"storage"`
+	// 日数の全体の値（0 なら既定値：未払いの一時停止から終了まで 7 日、終了後のデータの保持 30 日、落ちたときに写しを使う長さ 24 時間）。
+	EntitlementsTiming `yaml:",inline"`
+	// Services は連携先（プランの service）ごとの上書き。0 の項目は全体の値を使う。
+	Services map[string]EntitlementsTiming `yaml:"services"`
+}
+
+// EntitlementsTiming は entitlements の日数（ADR 0131 の「日数の設定」）。
+type EntitlementsTiming struct {
+	UnpaidSuspension Duration `yaml:"unpaid_suspension"`
+	DataRetention    Duration `yaml:"data_retention"`
+	StaleIfError     Duration `yaml:"stale_if_error"`
+}
+
+func (t EntitlementsTiming) timing() entitlements.Timing {
+	return entitlements.Timing{UnpaidSuspension: t.UnpaidSuspension.D(), DataRetention: t.DataRetention.D(), StaleIfError: t.StaleIfError.D()}
+}
+
+// EntitlementsSettings は entitlements の日数の設定を返す。
+func (c Config) EntitlementsSettings() entitlements.Settings {
+	out := entitlements.Settings{Default: c.Entitlements.timing(), Services: map[string]entitlements.Timing{}}
+	for name, t := range c.Entitlements.Services {
+		out.Services[name] = t.timing()
+	}
+	return out
+}
+
+func (c Config) validateEntitlements() []string {
+	var problems []string
+	check := func(where string, t EntitlementsTiming) {
+		if t.UnpaidSuspension < 0 || t.DataRetention < 0 || t.StaleIfError < 0 {
+			problems = append(problems, where+": durations must not be negative")
+		}
+	}
+	check("entitlements", c.Entitlements.EntitlementsTiming)
+	for name, t := range c.Entitlements.Services {
+		if !entitlements.ValidService(name) {
+			problems = append(problems, fmt.Sprintf("entitlements.services: invalid service %q", name))
+		}
+		check("entitlements.services."+name, t)
+	}
+	return problems
+}
+
+// EntitlementsStorage は entitlements の Storage の設定を返す（省略していれば storage と同じ）。
+func (c Config) EntitlementsStorage() Adapter {
+	if c.Entitlements.Storage.Driver == "" {
+		return c.Storage
+	}
+	return c.Entitlements.Storage
+}
+
 // OrgDomains は証明済みのドメインの確かめ直しの設定（ADR 0087）。
 type OrgDomains struct {
 	// Recheck は1つのドメインの TXT を確かめ直す間隔。0 なら確かめ直さない。
@@ -830,6 +890,10 @@ func Parse(b []byte) (Config, error) {
 			// driver を書き忘れたまま既定のアダプタで別の場所を使い始めないように拒否する。
 			return Config{}, fmt.Errorf("config: %s.driver is required when %s has options", p.name, p.name)
 		}
+	}
+	if c.Entitlements.Storage.Driver == "" && len(c.Entitlements.Storage.Options) > 0 {
+		// 書き忘れたまま IAM の storage の場所を使い始めないように拒否する。
+		return Config{}, errors.New("config: entitlements.storage.driver is required when entitlements.storage has options")
 	}
 	return c, c.Validate()
 }
@@ -1105,6 +1169,7 @@ func (c Config) Validate() error {
 	problems = append(problems, c.validatePasskey()...)
 	problems = append(problems, c.validateAttestation()...)
 	problems = append(problems, c.validateHooks()...)
+	problems = append(problems, c.validateEntitlements()...)
 	problems = append(problems, c.validateMethods()...)
 	problems = append(problems, c.validateLoginProtection()...)
 	if len(problems) > 0 {

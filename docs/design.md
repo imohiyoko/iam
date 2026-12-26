@@ -511,7 +511,7 @@ check(principal, action, resource, context) -> allow / deny
 | `realm:admin` | ユーザー・Org の管理、`tos_violation` の停止・解除、監査ログの照会（`audit:read`） |
 | `realm:security` | `security_risk` の停止・解除、無効化、監査ログの照会と IP・User-Agent の全文の復号（`audit:read_client_data`） |
 | `realm:support` | 状態の閲覧、復旧手続き（個人情報の復号は不可） |
-| `realm:billing` | Quota の付与、`billing` の停止・解除（課金連携用のサービスアカウント向け） |
+| `realm:billing` | Quota の付与、`billing` の停止・解除、課金のプラン・利用権・シートの管理（`entitlements:manage`。ADR 0131）（課金連携用のサービスアカウント向け） |
 
 - 運営者ロールは `org_id` が NULL のロール付与で表し、ホスト先が独自のロールを追加できる。停止の種別ごとの解除権限は、これらのロールの permission として定義する
 - Org のロール：`org_role` を Org 範囲の既定ロールに対応させる。`owner`（削除・譲渡・全設定）、`admin`（招待・除名・Group とロール、`customer_request` の停止）、`member`。Group と所属の参照だけは `org:groups.read`（ADR 0085）
@@ -1024,6 +1024,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 | OpenID4VCI の発行者（5.14、ADR 0119） | オフ | ― | 発行者のメタデータ・nonce・credential・申し出・status list は 404、Pre-Authorized Code の grant は `unsupported_grant_type`、定義のスコープは認可要求で選べない。管理 API は `404 openid4vci_disabled`。無効化は定義と発行の記録を消して完了（status list も出なくなる） |
 | SSF の送信側（5.15、ADR 0118） | オフ | ― | `/.well-known/ssf-configuration` と `/ssf/*` の送信側の API は 404、ストリームの管理 API は `404 ssf_transmitter_disabled`。SET を送らない。無効化でストリーム（対象・poll の待ち・Authorization の鍵）を消して完了 |
 | SSF の受信側（5.15、ADR 0118） | オフ | ― | `/ssf/receiver/*` は 404、送信側の管理 API は `404 ssf_receiver_disabled`。無効化で送信側の登録と端末の準拠状態を消して完了 |
+| 課金のプラン・利用権・シート（11.20、ADR 0131） | オフ | Org | プラン・利用権・シートの管理と判定なし。entitlements の Storage を開かない。オンなら `entitlements.storage`（省略すると `storage` と同じ DB の `entitlements_` の表）を開き、開けなければ起動しない。無効化でデータは消さない（表は IAM の Storage の外で、再び有効にすれば戻る） |
 
 ### 11.1 複数 realm
 
@@ -1287,6 +1288,38 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 - 連携先は token エンドポイントを `urn:openid:params:grant-type:ciba` でポーリングする（ping は通知を受けてから）。承認の後は
   認可コードフローと同じトークン。CIBA の grant は zitadel/oidc の `op.Server` の前で受ける
 - 途中の状態は EphemeralStore に置く（Device Authorization Grant と同じ。複数インスタンスでは共有できるものが要る）
+
+### 11.20 課金のプランと利用権
+
+フィーチャー `entitlements`（既定オフ、Org に依存）。IAM の外の領域で、設計は ADR 0131。データは entitlements の Storage
+（既定は IAM と同じ DB の `entitlements_` の表、`entitlements.storage` で別の DB）にあり、IAM の Storage と 1 つのトランザクションにしない。
+
+- 管理 API（権限 `entitlements:manage`。`realm:owner` と `realm:billing`）：プランの登録（`/v1/admin/entitlement-plans`。`service` は
+  権限のカタログの接頭辞）、Org への利用権の付与・一時停止・解除・終了・シート数の変更（`/v1/admin/entitlements`）、Org の利用権の
+  一覧（`/v1/admin/orgs/{org_id}/entitlements`）、シートの割り当てと解除。フィーチャーがオフなら `404 entitlements_disabled`
+- Org とユーザーは外部 ID（トークンの `org_id`・`sub` と同じ）で持つ。付けるときに IAM で Org を確かめて種類を写し、シートは
+  Org の使えるメンバー（個人 Org は持ち主、共有 Org は active な Membership）にだけ割り当てる（`409 not_a_member`）
+- 判定の API `POST /v1/admin/entitlements:check`（`org_id`・`user_id`・`feature`）は `allowed`、理由（`not_in_plan`・
+  `payment_required`・`no_seat`）、使える利用権と数の上限を返す。呼び出し元は機能の接頭辞のカタログの `authz:check` か
+  realm 全体の `authz:check` を持つこと（ADR 0121 と同じ）。所属は呼び出し元が IAM で確かめている前提で、プランとシートだけを見る
+- IAM の出来事は監査ログ（全 realm で 1 本）を読み進めて受け取り、位置は entitlements の Storage（`entitlements_cursors`）に置く。
+  初めて動くときは今の最後から読む。`org.created` で Org の種類を写し、`membership.ended` でその人のその Org のシートを空け
+  （終了の理由 `membership_ended`）、`org.deleted` でその Org の利用権を終える。出来事は少なくとも 1 回届き、操作はどれも何度呼んでも同じ。
+  有効期間（`valid_until`）が過ぎた所属と、アカウントの統合で終えた所属は出来事が無いので、まだシートを空けない（福利厚生は見直しで外す）
+- 福利厚生の規則（`/v1/admin/orgs/{org_id}/benefit-rules`、`/v1/admin/benefit-rules/{rule_id}:end`）：共有 Org の使えるメンバー
+  （active で有効期間の中の Membership。停止中の人も含む）ごとに、その人の個人 Org へプランの利用権（`source: benefit`、参照は規則の ID、
+  負担はその Org）を作る。プランは個人 Org を対象にでき、シート制でないこと。作った時点のメンバーにはすぐ付け、招待の受け入れの
+  出来事と 1 時間ごとの見直しで合わせる。所属の終わりの出来事では、その時刻に猶予（`grace_days`、既定 0）を足した時刻で終え、
+  見直しで外れたと分かったときは今から猶予の後に終える。猶予の間に戻れば終わりの予定を外す。規則を終えれば規則の利用権を今終える
+- 未払いは一時停止（理由 `unpaid`）で表し、`suspended_at` から連携先の日数（`unpaid_suspension`）が過ぎたら、その時刻で利用権を終える
+  （監査ログ `entitlement.ended`、理由 `unpaid`、主体は system の `entitlements`）。停止の間に解除すれば数え直す。終わりの時刻を
+  過ぎた利用権も状態を `ended` にする（理由 `expired`）。終えた利用権は `data_retained_until`（終わり＋連携先の `data_retention`）を返し、
+  連携先はそれまでデータを残す。判定の API は `stale_if_error`（連携先の、落ちたときに写しを使ってよい秒数）を返す
+- 日数は設定ファイルの `entitlements` に全体の値（`unpaid_suspension` 既定 7 日・`data_retention` 30 日・`stale_if_error` 24 時間）を置き、
+  `entitlements.services.<service>` で連携先ごとに上書きする（引く順は連携先 → 全体 → 既定値）
+- 監査ログは entitlements の変更をコミットした後で IAM の Storage に書く（`entitlement_plan.created`・`entitlement.granted`・
+  `entitlement.suspended`・`entitlement.resumed`・`entitlement.ended`・`entitlement.seats_changed`・`entitlement_seat.assigned`・
+  `entitlement_seat.released`）。書けなければ 500 を返すが、変更は残る
 
 ## 12. テスト
 

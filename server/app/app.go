@@ -32,6 +32,7 @@ import (
 	"github.com/imohiyoko/iam/authn/eventsub"
 	"github.com/imohiyoko/iam/authn/hook"
 	"github.com/imohiyoko/iam/authn/lockout"
+	"github.com/imohiyoko/iam/authn/lockrelease"
 	"github.com/imohiyoko/iam/authn/loginlink"
 	"github.com/imohiyoko/iam/authn/merge"
 	"github.com/imohiyoko/iam/authn/method"
@@ -59,6 +60,7 @@ import (
 	"github.com/imohiyoko/iam/authn/wsfed"
 	"github.com/imohiyoko/iam/authz/check"
 	"github.com/imohiyoko/iam/authz/manage"
+	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/server/config"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
@@ -89,6 +91,9 @@ type Deps struct {
 	GeoIP port.GeoIP
 	// BotVerifier はボットの確認のトークンを確かめる（フィーチャー bot_protection。ADR 0105）。フィーチャーが動いていれば必須。
 	BotVerifier port.BotVerifier
+	// Entitlements は課金のプラン・利用権・シートの Storage（フィーチャー entitlements。ADR 0131）。IAM の Storage とは別の
+	// ポートで、別の接続を指せる。フィーチャーが動いていれば必須。
+	Entitlements entitlements.Store
 	// DNS は Org のドメインの証明で TXT を引く。nil なら net.DefaultResolver。
 	DNS org.TXTResolver
 	// Hooks は Go のインターフェースで実装したフロー フック（11.8）。設定の hooks で url の無いものに使う。
@@ -105,6 +110,10 @@ type App struct {
 	cfg  config.Config
 	deps Deps
 	plan feature.Plan
+	// entitlements は課金のプラン・利用権・シート（フィーチャー entitlements。ADR 0131）。nil ならフィーチャーが動いていない。
+	entitlements *entitlements.Service
+	// entFollow は IAM の出来事を entitlements に反映する（ADR 0131 の実装 4。全 realm で 1 つ）。フィーチャーがオフなら nil。
+	entFollow *entFollower
 	// binary はこのバイナリに含まれるフィーチャー（EnableFeature で使う）。
 	binary []feature.Feature
 	// clientSealer は監査ログの IP と User-Agent の全文を暗号化する（ADR 0063）。
@@ -171,8 +180,9 @@ type App struct {
 	bot           *botcheck.Guard
 	links         *loginlink.Service
 	// recovery はリカバリーコードと復旧の完了（4.12）。
-	recovery *recovery.Service
-	notifier *eventlog.Relay
+	recovery    *recovery.Service
+	lockRelease *lockrelease.Service
+	notifier    *eventlog.Relay
 	// logout は Back-Channel Logout を送る（ADR 0066）。
 	logout *eventlog.Relay
 	// mtls はクライアント証明書を求める専用の待ち受けのハンドラ、mtlsTLS はその TLS の設定（ADR 0103）。設定が無ければ nil。
@@ -297,6 +307,14 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 	}
 	if !slices.Contains(cfg.Realm.VerifiedVia, string(port.VerifiedViaCode)) {
 		d.Logger.Warn("realm.verified_via does not include code: email codes and links are disabled, and email recovery is unavailable")
+	}
+	if plan.IsActive(feature.Entitlements) {
+		if d.Entitlements == nil {
+			return nil, errors.New("app: the entitlements feature requires an entitlements storage")
+		}
+		a.entitlements = &entitlements.Service{Store: d.Entitlements, Clock: d.Clock, Settings: cfg.EntitlementsSettings()}
+		a.entFollow = &entFollower{Storage: d.Storage, Service: a.entitlements, Interval: cfg.Outbox.Interval.D(), Batch: cfg.Outbox.Batch,
+			Log: d.Logger, Clock: d.Clock}
 	}
 	if plan.IsActive(feature.BotProtection) && d.BotVerifier == nil {
 		return nil, errors.New("app: the bot_protection feature requires bot_check.driver")
@@ -485,7 +503,8 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 		a.accounts.Orgs, a.sessions.Orgs = a.orgs, a.orgs
 	}
 	// 判定の材料のキャッシュは、セッションの検証と同じ反映の遅れの上限（5.3）まで。
-	a.authz = &check.Checker{Storage: d.Storage, Clock: d.Clock, TTL: ss.ValidityMaxDelay.D(), NestedGroups: plan.IsActive(feature.NestedGroups)}
+	a.authz = &check.Checker{Storage: d.Storage, Clock: d.Clock, TTL: ss.ValidityMaxDelay.D(), NestedGroups: plan.IsActive(feature.NestedGroups),
+		Locks: authzLocks{}}
 	if a.orgs != nil {
 		a.authz.Members, a.authz.Hierarchy = authzMembers{}, a.orgs.Hierarchy
 	}
@@ -600,6 +619,8 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 		Params:     pwm.Params{Memory: ar.MemoryKiB, Time: ar.Iterations, Threads: ar.Parallelism},
 		PerAccount: a.accountLimiter(), Log: d.Logger,
 	}
+	a.lockRelease = &lockrelease.Service{Storage: d.Storage, Cache: d.Ephemeral, Clock: d.Clock, Accounts: a.accounts, Notify: a.notify,
+		TTL: cfg.Security.EmailFlow.TTL.D(), PerUser: a.accountLimiter(), Log: d.Logger}
 
 	a.oauth = &oauth.Service{
 		Storage: d.Storage, Cache: d.Ephemeral, Crypter: a.pii, Clock: d.Clock, Accounts: a.accounts, Sessions: a.sessions,
@@ -900,6 +921,12 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 	} else {
 		close(ldapDone)
 	}
+	entDone := make(chan struct{})
+	if a.entFollow != nil {
+		go func() { a.entFollow.Run(ctx); close(entDone) }()
+	} else {
+		close(entDone)
+	}
 	recheckDone := make(chan struct{})
 	if a.domainRecheck != nil {
 		go func() { a.domainRecheck.Run(ctx); close(recheckDone) }()
@@ -941,6 +968,7 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 	<-ssfDone
 	<-recheckDone
 	<-historyDone
+	<-entDone
 	<-ldapDone
 	// 止める前に残りを送る（届かなければ次の起動で送る）。
 	for _, r := range relays {

@@ -13,6 +13,7 @@ import (
 // 本人に見せるアクセス履歴（ADR 0132）を HTTP で確かめる。
 
 const historyGeo = `198.51.100.0/24,JP,64500,35.68,139.76,JP-13,Example Net
+198.51.100.128/25,JP,64510,34.69,135.50,JP-27,Kansai Net
 203.0.113.0/24,US,64501,40.71,-74.00,US-NY,Other ISP
 `
 
@@ -94,10 +95,15 @@ func TestAccessHistoryHTTP(t *testing.T) {
 			t.Errorf("%s: %d", q, code)
 		}
 	}
-	// ほかの人には見えない。
-	l.hdr = []string{"X-Forwarded-For", "198.51.100.11"}
+	// ほかの人には見えない。場所は切り詰める前の IP で引く（/24 より細かい GeoIP の行）。
+	l.hdr = []string{"X-Forwarded-For", "198.51.100.200"}
 	_, other := l.login(t, "sam@example.com")
 	l.flushHistory(t)
+	_, mine := l.meDo(t, "GET", other, "/v1/me/access-history?kind=login", nil)
+	if es := mine["entries"].([]any); len(es) != 1 || es[0].(map[string]any)["region"] != "JP-27" ||
+		es[0].(map[string]any)["network"] != "198.51.100.0/24" {
+		t.Fatalf("other's login = %v", mine)
+	}
 	_, out = l.meDo(t, "GET", other, "/v1/me/access-history", nil)
 	for _, x := range out["entries"].([]any) {
 		if x.(map[string]any)["sid"] == sid {

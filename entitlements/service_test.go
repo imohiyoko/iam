@@ -174,7 +174,7 @@ func TestSeats(t *testing.T) {
 	f.want("org_a", "usr_3", "crm.use", entitlements.ReasonNoSeat)
 
 	// 付け替え
-	if err := f.svc.ReleaseSeat(f.ctx, realm, s1.ID, ""); err != nil {
+	if _, err := f.svc.ReleaseSeat(f.ctx, realm, s1.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	f.want("org_a", "usr_1", "crm.use", entitlements.ReasonNoSeat)
@@ -393,5 +393,64 @@ func TestCheckInvalidFeature(t *testing.T) {
 	f := setup(t)
 	if _, err := f.svc.Check(f.ctx, realm, "org_a", "usr_1", "export"); !errors.Is(err, errs.Invalid) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// 読み出しは管理 API のため。終えたものも返し、無ければ errs.NotFound。
+func TestReads(t *testing.T) {
+	f := setup(t)
+	p := f.plan(seatPlan)
+	if got, err := f.svc.Plan(f.ctx, realm, p.ID); err != nil || got.ID != p.ID {
+		t.Fatalf("plan: %v %v", got, err)
+	}
+	e := f.grant(entitlements.Entitlement{OrgID: "org_a", PlanID: p.ID, Seats: 2})
+	a := f.seat(e.ID, "usr_1")
+	if _, err := f.svc.ReleaseSeat(f.ctx, realm, a.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.svc.Entitlement(f.ctx, realm, e.ID); err != nil || got.ID != e.ID {
+		t.Fatalf("entitlement: %v %v", got, err)
+	}
+	if es, err := f.svc.OrgEntitlements(f.ctx, realm, "org_a"); err != nil || len(es) != 1 {
+		t.Fatalf("org: %v %v", es, err)
+	}
+	if as, err := f.svc.Seats(f.ctx, realm, e.ID); err != nil || len(as) != 1 || as[0].EndReason != entitlements.SeatReleasedByAdmin {
+		t.Fatalf("seats: %v %v", as, err)
+	}
+	if _, err := f.svc.Seats(f.ctx, realm, "ent_missing"); !errors.Is(err, errs.NotFound) {
+		t.Fatalf("missing: %v", err)
+	}
+}
+
+// 所属の終わりでその人のシートだけを空け、Org の削除で利用権を終える。何度呼んでも同じ。
+func TestEventOperations(t *testing.T) {
+	f := setup(t)
+	p := f.plan(seatPlan)
+	e := f.grant(entitlements.Entitlement{OrgID: "org_a", PlanID: p.ID, Seats: 2})
+	f.seat(e.ID, "usr_1")
+	f.seat(e.ID, "usr_2")
+	for want := range []int{1, 0} {
+		n, err := f.svc.ReleaseMemberSeats(f.ctx, realm, "org_a", "usr_1", entitlements.SeatReleasedMembership)
+		if err != nil || n != 1-want {
+			t.Fatalf("release #%d: %d %v", want, n, err)
+		}
+	}
+	f.want("org_a", "usr_1", "crm.use", entitlements.ReasonNoSeat)
+	f.want("org_a", "usr_2", "crm.use", "")
+	for want := range []int{1, 0} {
+		n, err := f.svc.EndOrgEntitlements(f.ctx, realm, "org_a")
+		if err != nil || n != 1-want {
+			t.Fatalf("end #%d: %d %v", want, n, err)
+		}
+	}
+	f.want("org_a", "usr_2", "crm.use", entitlements.ReasonNotInPlan)
+	if seq, ok, err := f.svc.Cursor(f.ctx, "x"); err != nil || ok || seq != 0 {
+		t.Fatalf("missing cursor: %d %v %v", seq, ok, err)
+	}
+	if err := f.svc.SetCursor(f.ctx, "x", 7); err != nil {
+		t.Fatal(err)
+	}
+	if seq, ok, err := f.svc.Cursor(f.ctx, "x"); err != nil || !ok || seq != 7 {
+		t.Fatalf("cursor: %d %v %v", seq, ok, err)
 	}
 }

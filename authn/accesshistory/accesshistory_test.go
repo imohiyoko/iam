@@ -219,3 +219,48 @@ func TestRetention(t *testing.T) {
 		t.Errorf("after purge = %+v", es)
 	}
 }
+
+// 統合済み・削除済みのユーザーの行は作らない（統合で消した履歴を、遅れて読んだイベントから作り直さない）。
+func TestProjectSkipsInactiveUsers(t *testing.T) {
+	f := newFixture(t)
+	merged, into := f.k.SeedUser(t), f.k.SeedUser(t)
+	f.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		return tx.Users().SetMerged(ctx, f.k.RealmID, merged.ID, into.ID, f.k.Clock.Now())
+	})
+	f.record(t, audit.Event{Type: "session.created", Actor: user(merged.PublicID), SessionID: "ses_M", Details: map[string]any{"sid": "ses_M"}})
+	if n, err := f.s.Flush(f.ctx); err != nil || n != 0 {
+		t.Fatalf("flush = %d, %v", n, err)
+	}
+}
+
+// 1 件のイベントが続けて失敗しても、maxAttempts 回で飛ばして後ろのイベントから作る。
+func TestProjectSkipsPoisonEvent(t *testing.T) {
+	f := newFixture(t)
+	u := f.k.SeedUser(t)
+	// 同じ系列のログインの行が壊れている（復号はできるが JSON でない）。
+	f.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		ct, err := f.k.Crypter.Encrypt(ctx, tx.DataKeys(), u.ID, []byte("{broken"), "authn.access_history."+u.ID)
+		if err != nil {
+			return err
+		}
+		return tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: "ach_broken", RealmID: f.k.RealmID, UserID: u.ID, Seq: 1 << 40,
+			Kind: accesshistory.KindLogin, SID: "ses_X", Data: ct, OccurredAt: f.k.Clock.Now()})
+	})
+	// 読み始めを監査ログの先頭にする（壊れた行の seq は大きいので、別の Service で先頭から読む）。
+	s := &accesshistory.Service{Storage: f.k.Storage, Crypter: f.k.Crypter, Clock: f.k.Clock, Config: accesshistory.Config{Batch: 10}}
+	f.record(t, audit.Event{Type: "oidc.authorized", Actor: user(u.PublicID), SessionID: "ses_X", Details: map[string]any{"client_id": "cli_a"}})
+	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_Y", Details: map[string]any{"sid": "ses_Y"}})
+	s.SetNext(1)
+	for i := 1; i < 3; i++ {
+		if _, err := s.Flush(f.ctx); err == nil {
+			t.Fatalf("attempt %d succeeded", i)
+		}
+	}
+	if n, err := s.Flush(f.ctx); err != nil || n != 1 {
+		t.Fatalf("third attempt = %d, %v", n, err)
+	}
+	es, _ := f.list(t, u.ID, accesshistory.Query{Kind: accesshistory.KindLogin})
+	if len(es) != 1 || es[0].SID != "ses_Y" {
+		t.Fatalf("logins = %+v", es) // 壊れた行は照会で飛ばし、後ろのログインは作られている
+	}
+}
