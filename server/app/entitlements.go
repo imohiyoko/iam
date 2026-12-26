@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/imohiyoko/iam/authz/check"
 	"github.com/imohiyoko/iam/authz/permcatalog"
@@ -564,14 +565,16 @@ func (s adminServer) ReleaseSeat(ctx context.Context, req adminapi.ReleaseSeatRe
 // CheckEntitlement は判定の API（ADR 0131）。呼び出し元は機能の接頭辞（連携先）のカタログの authz:check か、realm 全体の
 // authz:check を持つこと（ADR 0121 と同じ。連携先にはほかの連携先の利用権を問い合わせさせない）。
 func (s adminServer) CheckEntitlement(ctx context.Context, req adminapi.CheckEntitlementRequestObject) (adminapi.CheckEntitlementResponseObject, error) {
-	res := check.Resource{}
-	svc, valid := "", false
-	if req.Body != nil {
-		if svc, valid = entitlements.ServiceOf(req.Body.Feature); valid {
-			res = check.Resource{Type: permcatalog.ResourceType, ID: svc}
+	// 形の誤りは、どのカタログの判定かが決まらないので、認証だけを確かめて 400 にする（カタログの単位の authz:check しか
+	// 持たない連携先にも、403 ではなく誤りを返す）。
+	code, svc := entCheckInput(req.Body)
+	if code != "" {
+		if _, authed := ctx.Value(adminKey{}).(adminPrincipal); !authed {
+			return adminapi.CheckEntitlement401JSONResponse(adminError(errs.CodeAuthenticationFailed, "")), nil
 		}
+		return adminapi.CheckEntitlement400JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(adminError(code, ""))}, nil
 	}
-	_, d, err := s.a.authorizeOn(ctx, role.PermAuthzCheck, res, true)
+	_, d, err := s.a.authorizeOn(ctx, role.PermAuthzCheck, check.Resource{Type: permcatalog.ResourceType, ID: svc}, true)
 	switch {
 	case err != nil:
 		return nil, err
@@ -581,10 +584,6 @@ func (s adminServer) CheckEntitlement(ctx context.Context, req adminapi.CheckEnt
 		return adminapi.CheckEntitlement403JSONResponse(d.Body), nil
 	case s.a.entitlements == nil:
 		return adminapi.CheckEntitlement404JSONResponse(adminError(codeEntitlementsDisabled, "")), nil
-	case req.Body == nil || req.Body.OrgId == "" || req.Body.UserId == "":
-		return adminapi.CheckEntitlement400JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(adminError("invalid_request", ""))}, nil
-	case !valid:
-		return adminapi.CheckEntitlement400JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(adminError("invalid_feature", ""))}, nil
 	}
 	dec, err := s.a.entitlements.Check(ctx, s.a.realm.ID, req.Body.OrgId, req.Body.UserId, req.Body.Feature)
 	if err != nil {
@@ -599,4 +598,20 @@ func (s adminServer) CheckEntitlement(ctx context.Context, req adminapi.CheckEnt
 		out.Reason = &r
 	}
 	return adminapi.CheckEntitlement200JSONResponse(out), nil
+}
+
+// entCheckIDMax は判定の API の org_id・user_id の長さの上限（API の定義の maxLength）。
+const entCheckIDMax = 64
+
+// entCheckInput は判定の API の入力を確かめ、誤りのコード（正しければ空）と機能の接頭辞を返す。
+func entCheckInput(b *adminapi.EntitlementCheckRequest) (code, service string) {
+	if b == nil || b.OrgId == "" || b.UserId == "" || utf8.RuneCountInString(b.OrgId) > entCheckIDMax ||
+		utf8.RuneCountInString(b.UserId) > entCheckIDMax {
+		return "invalid_request", ""
+	}
+	svc, ok := entitlements.ServiceOf(b.Feature)
+	if !ok {
+		return "invalid_feature", ""
+	}
+	return "", svc
 }
