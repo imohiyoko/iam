@@ -4,6 +4,7 @@
 //   - authn と authz は互いを import しない（受け渡しは ID だけ）
 //   - shared は authn、authz を import しない
 //   - account/state（アカウントが使えるかの判定）は shared だけに依存し、authz・shared は account を import しない（ADR 0129）
+//   - entitlements と IAM のモジュール（authn、account、authz）は互いを import しない（ADR 0131）
 package archtest
 
 import (
@@ -26,10 +27,12 @@ var rules = []struct {
 	from      string
 	forbidden []string
 }{
-	{"authn", []string{"adapters", "server", "cmd", "authz", "internal/testkit"}},
-	{"authz", []string{"adapters", "server", "cmd", "authn", "account", "internal/testkit"}},
-	{"shared", []string{"adapters", "server", "cmd", "authn", "authz", "account", "internal/testkit"}},
-	{"account/state", []string{"adapters", "server", "cmd", "authn", "authz", "internal/testkit"}},
+	{"authn", []string{"adapters", "server", "cmd", "authz", "entitlements", "internal/testkit"}},
+	{"authz", []string{"adapters", "server", "cmd", "authn", "account", "entitlements", "internal/testkit"}},
+	{"shared", []string{"adapters", "server", "cmd", "authn", "authz", "account", "entitlements", "internal/testkit"}},
+	{"account/state", []string{"adapters", "server", "cmd", "authn", "authz", "entitlements", "internal/testkit"}},
+	// entitlements は IAM の外の領域で、IAM のモジュールを import しない。受け渡しは ID とイベントだけ（ADR 0131）。
+	{"entitlements", []string{"adapters", "server", "cmd", "authn", "authz", "account", "internal/testkit"}},
 }
 
 // testAllowed は _test.go が例外として import してよいもの。

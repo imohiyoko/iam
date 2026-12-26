@@ -1,0 +1,151 @@
+// Package entitlements は課金のプランと利用権、シートの割り当てを持ち、「この Org でこの機能を使えるか、この人にシートが
+// あるか」を判定する（ADR 0131）。
+//
+// IAM の認可（authz）とは別のモジュールで、authn・account・authz を import しない（internal/archtest）。IAM から受け取る
+// のは Org・ユーザーの ID と Org の種類だけで、ロールは知らない。判定に使う記録は利用権（Entitlement）とシートの割り当て
+// （SeatAssignment）の 2 つだけで、場面ごとの分岐は持たない。
+package entitlements
+
+import (
+	"regexp"
+	"slices"
+	"time"
+)
+
+// OrgKind は Org の種類。IAM の orgs.kind の写し（ADR 0013）。
+type OrgKind string
+
+const (
+	OrgPersonal OrgKind = "personal"
+	OrgShared   OrgKind = "shared"
+)
+
+// SeatMode はプランのシートの方式。
+type SeatMode string
+
+const (
+	// SeatsAllMembers は Org の使えるメンバー全員が使える（シート制でない）。メンバーかどうかは IAM が確かめる。
+	SeatsAllMembers SeatMode = "all_members"
+	// SeatsAssigned は割り当てた人だけが使える。割り当てはシート数まで。
+	SeatsAssigned SeatMode = "assigned"
+)
+
+// Source は利用権の出どころ。判定には使わない（記録と表示のため）。
+type Source string
+
+const (
+	SourceSubscription Source = "subscription"
+	SourceBenefit      Source = "benefit"
+	SourceTrial        Source = "trial"
+	SourceManual       Source = "manual"
+)
+
+// Status は利用権の状態。
+type Status string
+
+const (
+	StatusActive Status = "active"
+	// StatusSuspended は一時停止。機能は止めるが、利用権・シートの割り当て・データは残し、active に戻せば元どおりになる。
+	StatusSuspended Status = "suspended"
+	// StatusEnded は終了。戻さない（契約し直すときは新しい利用権を作る）。
+	StatusEnded Status = "ended"
+)
+
+// 停止の理由。
+const SuspendUnpaid = "unpaid"
+
+// シートの割り当ての終了の理由。
+const (
+	SeatReleasedByAdmin     = "released"
+	SeatReleasedMembership  = "membership_ended"
+	SeatReleasedEntitlement = "entitlement_ended"
+)
+
+// Plan はプランの定義。連携先（サービス）が登録する。
+type Plan struct {
+	ID      string
+	RealmID string
+	// Service は連携先の識別子。権限のカタログの接頭辞（ADR 0121）と同じ形で、Features と Limits はすべてこの接頭辞の下。
+	Service  string
+	Name     string
+	Features []string
+	// Limits は数の上限（`docs.projects` → 10）。今の数と比べる判定は連携先が行う。
+	Limits   map[string]int64
+	OrgKinds []OrgKind
+	SeatMode SeatMode
+}
+
+// Has は p が機能 f を含むかを返す。
+func (p Plan) Has(f string) bool { return slices.Contains(p.Features, f) }
+
+// Allows は p を種類 k の Org に付けてよいかを返す。
+func (p Plan) Allows(k OrgKind) bool { return slices.Contains(p.OrgKinds, k) }
+
+// Entitlement は利用権。対象の Org でプランを使える期間と状態を表す。
+type Entitlement struct {
+	ID      string
+	RealmID string
+	OrgID   string
+	PlanID  string
+	// Seats はシート数。プランが assigned のときだけ使う（all_members なら 0）。
+	Seats     int
+	Source    Source
+	SourceRef string
+	// PayerOrgID は負担する Org。福利厚生では個人 Org の利用権を別の Org が負担する。
+	PayerOrgID    string
+	StartsAt      time.Time
+	EndsAt        *time.Time // nil は無期限
+	Status        Status
+	SuspendReason string
+	CreatedAt     time.Time
+}
+
+// InEffect は時刻 t に e が期間の中で、終了していないかを返す（一時停止中も true）。
+func (e Entitlement) InEffect(t time.Time) bool {
+	if e.Status == StatusEnded || t.Before(e.StartsAt) {
+		return false
+	}
+	return e.EndsAt == nil || t.Before(*e.EndsAt)
+}
+
+// SeatAssignment はシートの割り当て。
+type SeatAssignment struct {
+	ID            string
+	RealmID       string
+	EntitlementID string
+	UserID        string
+	StartsAt      time.Time
+	EndsAt        *time.Time // nil は外すまで
+	EndReason     string
+}
+
+// Active は時刻 t に a が有効かを返す。
+func (a SeatAssignment) Active(t time.Time) bool {
+	return !t.Before(a.StartsAt) && (a.EndsAt == nil || t.Before(*a.EndsAt))
+}
+
+// Org は IAM の Org の写し。IAM のイベントで受け取る（ADR 0131）。
+type Org struct {
+	ID      string
+	RealmID string
+	Kind    OrgKind
+}
+
+var (
+	serviceRE = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	nameRE    = regexp.MustCompile(`^[a-z][a-z0-9_.-]{0,63}$`) // 権限のカタログのリソースと同じ形（ADR 0121）
+)
+
+// ValidService は連携先の識別子の形かを返す（権限のカタログの接頭辞と同じ形）。
+func ValidService(s string) bool { return serviceRE.MatchString(s) }
+
+// ServiceOf は機能・上限の名前（`<連携先>.<名前>`。名前にも `.` を使える：`docs.doc.export`）の連携先を返す。形が違えば false。
+func ServiceOf(name string) (string, bool) {
+	for i := 0; i < len(name); i++ {
+		if name[i] == '.' {
+			svc, rest := name[:i], name[i+1:]
+			return svc, ValidService(svc) && nameRE.MatchString(rest)
+		}
+	}
+	return "", false
+}
