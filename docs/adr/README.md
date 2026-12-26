@@ -139,3 +139,4 @@
 | [0125](0125-rsa-xml-signatures.md) | SAML の IdP と WS-Federation の RSA-SHA256 の署名は、フィーチャー rs256 で SP・RP ごとに選べるようにする | 承認 |
 | [0122](0122-rs256-id-tokens.md) | RS256 の ID トークンは既定オフのフィーチャーにし、realm ごとに RSA 3072 の鍵を足して連携先ごとに選ばせる | 承認 |
 | [0118](0118-shared-signals-framework.md) | Shared Signals Framework は監査ログを outbox にした送信側と、許した動作だけを行う受信側の 2 つのフィーチャーにする | 承認 |
+| [0129](0129-account-management-module.md) | アカウント管理を認証・認可と並ぶモジュール account にし、同じバイナリの役割 account として分けて動かせるようにする | 承認 |
