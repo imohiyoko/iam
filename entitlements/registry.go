@@ -13,7 +13,7 @@ import (
 
 // Feature はフィーチャー entitlements（既定オフ。ADR 0131）。データは entitlements の Storage（entitlements_ の表）にあり、
 // IAM の Storage には無い。
-var Feature = feature.Feature{Name: feature.Entitlements, DataVersion: 1}
+var Feature = feature.Feature{Name: feature.Entitlements, DataVersion: 1, Requires: []string{feature.Org}}
 
 // ClosableStore は閉じられる Store。アダプタが返す。
 type ClosableStore interface {

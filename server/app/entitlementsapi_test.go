@@ -1,0 +1,174 @@
+package app
+
+import (
+	"context"
+	"testing"
+
+	entmemory "github.com/imohiyoko/iam/adapters/entitlements/memory"
+	"github.com/imohiyoko/iam/authz/role"
+	"github.com/imohiyoko/iam/entitlements"
+	"github.com/imohiyoko/iam/server/config"
+	"github.com/imohiyoko/iam/shared/feature"
+	"github.com/imohiyoko/iam/shared/port"
+)
+
+// entitlementsEnv はフィーチャー entitlements を有効にした環境（ADR 0131）。
+func entitlementsEnv(t *testing.T) *loginEnv {
+	t.Helper()
+	binary := []feature.Feature{{Name: feature.Org, DataVersion: 1}, entitlements.Feature}
+	return newLoginEnvDeps(t, func(c *config.Config) { c.Features = &[]string{feature.Org, feature.Entitlements} }, binary,
+		func(d *Deps) { d.Entitlements = entmemory.New() })
+}
+
+// personalOrgID はユーザー（メール）の個人 Org の外部 ID。
+func (l *loginEnv) personalOrgID(t *testing.T, email string) string {
+	t.Helper()
+	uid := l.internalUserID(t, l.userID(t, email))
+	var out string
+	if err := l.a.deps.Storage.Tx(context.Background(), func(ctx context.Context, tx port.Tx) error {
+		o, err := tx.Orgs().GetPersonal(ctx, l.a.realm.ID, uid)
+		out = o.PublicID
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestEntitlementsAdminAPI(t *testing.T) {
+	l := entitlementsEnv(t)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	_, billing := l.operator(t, "billing@example.com", role.RealmBilling)
+	_, support := l.operator(t, "support@example.com", role.RealmSupport)
+	_, alice := l.login(t, "alice@example.com")
+	l.login(t, "bob@example.com")
+	aliceID, bobID := l.userID(t, "alice@example.com"), l.userID(t, "bob@example.com")
+	team := l.sharedOrg(t, alice, "Team")
+	personal := l.personalOrgID(t, "alice@example.com")
+
+	plan := map[string]any{"service": "app", "name": "Team", "features": []string{"app.export", "app.use"},
+		"limits": map[string]int64{"app.projects": 10}, "org_kinds": []string{"shared"}, "seat_mode": "assigned"}
+	if code, out := l.adminDo(t, "POST", support, "/v1/admin/entitlement-plans", plan); code != 403 {
+		t.Fatalf("support creates a plan: %d %v", code, out)
+	}
+	// 連携先の名前は登録済みのカタログの接頭辞の下だけ。
+	bad := map[string]any{"service": "nope", "name": "X", "features": []string{"nope.use"}, "org_kinds": []string{"shared"}, "seat_mode": "assigned"}
+	if code, out := l.adminDo(t, "POST", owner, "/v1/admin/entitlement-plans", bad); code != 400 || out["error"] != entitlements.CodeInvalidPlan {
+		t.Fatalf("unknown service: %d %v", code, out)
+	}
+	code, p := l.adminDo(t, "POST", billing, "/v1/admin/entitlement-plans", plan)
+	if code != 201 || p["seat_mode"] != "assigned" || len(p["features"].([]any)) != 2 {
+		t.Fatalf("create plan: %d %v", code, p)
+	}
+	planID := p["id"].(string)
+	if code, out := l.adminDo(t, "GET", owner, "/v1/admin/entitlement-plans/"+planID, nil); code != 200 || out["name"] != "Team" {
+		t.Fatalf("get plan: %d %v", code, out)
+	}
+	if ev := l.lastAudit(t, "entitlement_plan.created"); ev.Details["plan_id"] != planID {
+		t.Fatalf("audit: %v", ev.Details)
+	}
+
+	// 個人 Org には付けられない（プランの対象は shared）。
+	if code, out := l.adminDo(t, "POST", owner, "/v1/admin/entitlements", map[string]any{"org_id": personal, "plan_id": planID, "seats": 1,
+		"source": "subscription"}); code != 409 || out["error"] != entitlements.CodeOrgKindNotAllowed {
+		t.Fatalf("personal org: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "POST", owner, "/v1/admin/entitlements", map[string]any{"org_id": "org_missing", "plan_id": planID, "seats": 1,
+		"source": "subscription"}); code != 404 {
+		t.Fatalf("missing org: %d %v", code, out)
+	}
+	code, e := l.adminDo(t, "POST", owner, "/v1/admin/entitlements", map[string]any{"org_id": team, "plan_id": planID, "seats": 1,
+		"source": "subscription", "source_ref": "sub_123"})
+	if code != 201 || e["status"] != "active" || e["payer_org_id"] != team || e["source_ref"] != "sub_123" {
+		t.Fatalf("grant: %d %v", code, e)
+	}
+	entID := e["id"].(string)
+	base := "/v1/admin/entitlements/" + entID
+	if code, out := l.adminDo(t, "GET", owner, "/v1/admin/orgs/"+team+"/entitlements", nil); code != 200 || len(out["entitlements"].([]any)) != 1 {
+		t.Fatalf("list: %d %v", code, out)
+	}
+
+	// シートは Org の使えるメンバーにだけ、シート数まで。
+	if code, out := l.adminDo(t, "POST", owner, base+"/seat-assignments", map[string]any{"user_id": bobID}); code != 409 || out["error"] != codeNotAMember {
+		t.Fatalf("non-member: %d %v", code, out)
+	}
+	code, seat := l.adminDo(t, "POST", owner, base+"/seat-assignments", map[string]any{"user_id": aliceID})
+	if code != 201 || seat["user_id"] != aliceID {
+		t.Fatalf("assign: %d %v", code, seat)
+	}
+	if code, out := l.adminDo(t, "POST", owner, base+"/seat-assignments", map[string]any{"user_id": aliceID}); code != 409 || out["error"] != entitlements.CodeSeatAssigned {
+		t.Fatalf("assign twice: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "POST", owner, base+":set-seats", map[string]any{"seats": 3}); code != 200 || out["seats"] != float64(3) {
+		t.Fatalf("set seats: %d %v", code, out)
+	}
+	if ev := l.lastAudit(t, "entitlement.seats_changed"); ev.Details["previous_seats"] != 1 && ev.Details["previous_seats"] != float64(1) {
+		t.Fatalf("audit: %v", ev.Details)
+	}
+
+	// 一時停止しても割り当ては残り、解けば元どおり。
+	if code, out := l.adminDo(t, "POST", owner, base+":suspend", map[string]any{"reason": entitlements.SuspendUnpaid}); code != 200 ||
+		out["status"] != "suspended" || out["suspend_reason"] != "unpaid" {
+		t.Fatalf("suspend: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "POST", owner, base+":resume", nil); code != 200 || out["status"] != "active" || out["suspend_reason"] != nil {
+		t.Fatalf("resume: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "GET", owner, base+"/seat-assignments", nil); code != 200 || len(out["seats"].([]any)) != 1 {
+		t.Fatalf("seats: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "POST", owner, "/v1/admin/entitlement-seat-assignments/"+seat["id"].(string)+":release", nil); code != 200 ||
+		out["end_reason"] != "released" {
+		t.Fatalf("release: %d %v", code, out)
+	}
+
+	// 終えたら変えられない。
+	if code, out := l.adminDo(t, "POST", owner, base+":end", nil); code != 200 || out["status"] != "ended" || out["ends_at"] == nil {
+		t.Fatalf("end: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "POST", owner, base+":resume", nil); code != 409 || out["error"] != entitlements.CodeEntitlementEnded {
+		t.Fatalf("resume ended: %d %v", code, out)
+	}
+	for _, typ := range []string{"entitlement.granted", "entitlement.suspended", "entitlement.resumed", "entitlement.ended",
+		"entitlement_seat.assigned", "entitlement_seat.released"} {
+		if len(l.auditOf(t, typ)) == 0 {
+			t.Errorf("no audit %s", typ)
+		}
+	}
+	if code, out := l.adminDo(t, "GET", owner, "/v1/admin/entitlements/ent_missing", nil); code != 404 {
+		t.Fatalf("missing: %d %v", code, out)
+	}
+}
+
+// 個人 Org のシートは持ち主だけに割り当てられる。
+func TestEntitlementsPersonalSeat(t *testing.T) {
+	l := entitlementsEnv(t)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	l.login(t, "alice@example.com")
+	l.login(t, "bob@example.com")
+	personal := l.personalOrgID(t, "alice@example.com")
+	code, p := l.adminDo(t, "POST", owner, "/v1/admin/entitlement-plans", map[string]any{"service": "app", "name": "Solo",
+		"features": []string{"app.use"}, "org_kinds": []string{"personal"}, "seat_mode": "assigned"})
+	if code != 201 {
+		t.Fatalf("plan: %d %v", code, p)
+	}
+	code, e := l.adminDo(t, "POST", owner, "/v1/admin/entitlements", map[string]any{"org_id": personal, "plan_id": p["id"], "seats": 1, "source": "trial"})
+	if code != 201 {
+		t.Fatalf("grant: %d %v", code, e)
+	}
+	path := "/v1/admin/entitlements/" + e["id"].(string) + "/seat-assignments"
+	if code, out := l.adminDo(t, "POST", owner, path, map[string]any{"user_id": l.userID(t, "bob@example.com")}); code != 409 || out["error"] != codeNotAMember {
+		t.Fatalf("other user: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "POST", owner, path, map[string]any{"user_id": l.userID(t, "alice@example.com")}); code != 201 {
+		t.Fatalf("owner: %d %v", code, out)
+	}
+}
+
+func TestEntitlementsAPIDisabled(t *testing.T) {
+	l := newLoginEnv(t)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	if code, out := l.adminDo(t, "GET", owner, "/v1/admin/entitlement-plans/pln_x", nil); code != 404 || out["error"] != codeEntitlementsDisabled {
+		t.Fatalf("while off: %d %v", code, out)
+	}
+}

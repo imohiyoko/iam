@@ -3431,6 +3431,259 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /v1/admin/entitlement-plans:
+    post:
+      operationId: createEntitlementPlan
+      summary: 課金のプランを登録する（ADR 0131）
+      description: |
+        権限 `entitlements:manage`。フィーチャー `entitlements` が動いていなければ `404 entitlements_disabled`。`service` は登録済みの
+        権限のカタログ（ADR 0121）の接頭辞で、`features` と `limits` の名前はその接頭辞の下（`docs.export`）。`org_kinds` は対象に
+        できる Org の種類、`seat_mode` は `all_members`（Org の使えるメンバー全員）か `assigned`（割り当てた人だけ）。
+        登録したプランは変えない（変えるときは新しいプランにし、利用権を移す）。内容が正しくなければ `400 invalid_plan`。
+        `entitlement_plan.created` を監査ログに残す。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntitlementPlanInput" }
+      responses:
+        "201":
+          description: 登録した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntitlementPlan" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/entitlement-plans/{plan_id}:
+    get:
+      operationId: getEntitlementPlan
+      summary: 課金のプランを返す
+      description: 権限 `entitlements:manage`。
+      parameters:
+        - { name: plan_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: プラン
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EntitlementPlan" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/entitlements:
+    post:
+      operationId: grantEntitlement
+      summary: Org に利用権を付ける（ADR 0131）
+      description: |
+        権限 `entitlements:manage`。`org_id` と `payer_org_id` は Org の ID（トークンの `org_id` と同じ）。`seats` はプランの
+        `seat_mode` が `assigned` なら 1 以上、`all_members` なら省略か 0。`starts_at` を省略すると今から、`ends_at` を省略すると
+        無期限、`payer_org_id` を省略すると対象の Org の負担。プランが対象にしない種類の Org には付けられない
+        （`409 org_kind_not_allowed`）。`entitlement.granted` を監査ログに残す。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntitlementInput" }
+      responses:
+        "201":
+          description: 付けた
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entitlement" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/entitlements/{entitlement_id}:
+    get:
+      operationId: getEntitlement
+      summary: 利用権を返す
+      description: 権限 `entitlements:manage`。
+      parameters:
+        - { name: entitlement_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: 利用権
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entitlement" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/orgs/{org_id}/entitlements:
+    get:
+      operationId: listOrgEntitlements
+      summary: Org の利用権の一覧
+      description: 権限 `entitlements:manage`。作成の順。終了したものも含む。
+      parameters:
+        - { name: org_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: 利用権
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entitlements" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/entitlements/{entitlement_id}:suspend:
+    post:
+      operationId: suspendEntitlement
+      summary: 利用権を一時停止する
+      description: |
+        権限 `entitlements:manage`。機能は止めるが、データ・設定・シートの割り当ては残す（未払いは `reason` を `unpaid` にする）。
+        終了した利用権は `409 entitlement_ended`。`entitlement.suspended` を監査ログに残す。
+      parameters:
+        - { name: entitlement_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntitlementSuspend" }
+      responses:
+        "200":
+          description: 一時停止した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entitlement" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/entitlements/{entitlement_id}:resume:
+    post:
+      operationId: resumeEntitlement
+      summary: 利用権の一時停止を解く
+      description: 権限 `entitlements:manage`。同じ利用権を元どおりにする。終了した利用権は `409 entitlement_ended`。`entitlement.resumed` を監査ログに残す。
+      parameters:
+        - { name: entitlement_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: 解いた
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entitlement" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/entitlements/{entitlement_id}:end:
+    post:
+      operationId: endEntitlement
+      summary: 利用権を今終える
+      description: |
+        権限 `entitlements:manage`。有効なシートの割り当ても今終える。データは Org に結び付くので消さない。終了した利用権は
+        `409 entitlement_ended`。`entitlement.ended` を監査ログに残す。
+      parameters:
+        - { name: entitlement_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: 終えた
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entitlement" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/entitlements/{entitlement_id}:set-seats:
+    post:
+      operationId: setEntitlementSeats
+      summary: 利用権のシート数を変える
+      description: |
+        権限 `entitlements:manage`。増やすのも減らすのも呼んだ時点で効く（減らす日を決めるのは契約の側）。今の割り当ての数より
+        減らせない（`409 seats_exhausted`。先に外す人を選ぶ）。シート制でないプランは `409 not_seat_based`。
+        `entitlement.seats_changed` を監査ログに残す。
+      parameters:
+        - { name: entitlement_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EntitlementSeatsInput" }
+      responses:
+        "200":
+          description: 変えた
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Entitlement" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/entitlements/{entitlement_id}/seat-assignments:
+    get:
+      operationId: listSeatAssignments
+      summary: 利用権のシートの割り当ての一覧
+      description: 権限 `entitlements:manage`。開始の順。終えたものも含む。
+      parameters:
+        - { name: entitlement_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: 割り当て
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeatAssignments" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: assignSeat
+      summary: シートを割り当てる
+      description: |
+        権限 `entitlements:manage`。`user_id` はユーザーの ID。シート数までで、足りなければ `409 seats_exhausted`（待機列は無い）。
+        同じ人にはもう割り当てていれば `409 seat_already_assigned`、シート制でないプランは `409 not_seat_based`、
+        使えない利用権は `409 entitlement_ended`。`entitlement_seat.assigned` を監査ログに残す。
+      parameters:
+        - { name: entitlement_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SeatAssignmentInput" }
+      responses:
+        "201":
+          description: 割り当てた
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeatAssignment" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/entitlement-seat-assignments/{seat_id}:release:
+    post:
+      operationId: releaseSeat
+      summary: シートの割り当てを外す
+      description: 権限 `entitlements:manage`。今終えて、シートを空ける。終えていれば何もしない。`entitlement_seat.released` を監査ログに残す。
+      parameters:
+        - { name: seat_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: 外した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SeatAssignment" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /v1/admin/oauth/resources:
     get:
       operationId: listOAuthResources
@@ -5514,6 +5767,109 @@ components:
         catalogs:
           type: array
           items: { $ref: "#/components/schemas/PermissionCatalog" }
+    EntitlementPlanInput:
+      type: object
+      required: [service, name, features, org_kinds, seat_mode]
+      properties:
+        service: { type: string, maxLength: 32, description: 権限のカタログの接頭辞 }
+        name: { type: string, minLength: 1, maxLength: 128 }
+        features:
+          type: array
+          maxItems: 500
+          items: { type: string, maxLength: 162 }
+        limits:
+          type: object
+          additionalProperties: { type: integer, format: int64, minimum: 0 }
+          description: 数の上限（`docs.projects` → 10）。今の数との比較は連携先がする
+        org_kinds:
+          type: array
+          minItems: 1
+          items: { type: string, enum: [personal, shared] }
+        seat_mode: { type: string, enum: [all_members, assigned] }
+    EntitlementPlan:
+      type: object
+      required: [id, service, name, features, limits, org_kinds, seat_mode]
+      properties:
+        id: { type: string }
+        service: { type: string }
+        name: { type: string }
+        features:
+          type: array
+          items: { type: string }
+        limits:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        org_kinds:
+          type: array
+          items: { type: string, enum: [personal, shared] }
+        seat_mode: { type: string, enum: [all_members, assigned] }
+    EntitlementInput:
+      type: object
+      required: [org_id, plan_id, source]
+      properties:
+        org_id: { type: string, maxLength: 64 }
+        plan_id: { type: string, maxLength: 64 }
+        seats: { type: integer, minimum: 0, maximum: 1000000 }
+        source: { type: string, enum: [subscription, benefit, trial, manual], description: 出どころ（契約・福利厚生・試用・手動） }
+        source_ref: { type: string, maxLength: 256, description: 出どころの記録の参照（外部の決済の契約など） }
+        payer_org_id: { type: string, maxLength: 64 }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+    Entitlement:
+      type: object
+      required: [id, org_id, plan_id, seats, source, payer_org_id, starts_at, status, created_at]
+      properties:
+        id: { type: string }
+        org_id: { type: string }
+        plan_id: { type: string }
+        seats: { type: integer }
+        source: { type: string, enum: [subscription, benefit, trial, manual] }
+        source_ref: { type: string }
+        payer_org_id: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        status: { type: string, enum: [active, suspended, ended] }
+        suspend_reason: { type: string }
+        created_at: { type: string, format: date-time }
+    Entitlements:
+      type: object
+      required: [entitlements]
+      properties:
+        entitlements:
+          type: array
+          items: { $ref: "#/components/schemas/Entitlement" }
+    EntitlementSuspend:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 64, description: "停止の理由（未払いは `unpaid`）" }
+    EntitlementSeatsInput:
+      type: object
+      required: [seats]
+      properties:
+        seats: { type: integer, minimum: 1, maximum: 1000000 }
+    SeatAssignmentInput:
+      type: object
+      required: [user_id]
+      properties:
+        user_id: { type: string, maxLength: 64 }
+    SeatAssignment:
+      type: object
+      required: [id, entitlement_id, user_id, starts_at]
+      properties:
+        id: { type: string }
+        entitlement_id: { type: string }
+        user_id: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        end_reason: { type: string, enum: [released, membership_ended, entitlement_ended] }
+    SeatAssignments:
+      type: object
+      required: [seats]
+      properties:
+        seats:
+          type: array
+          items: { $ref: "#/components/schemas/SeatAssignment" }
     OAuthResourceInput:
       type: object
       required: [uri, name, scopes]

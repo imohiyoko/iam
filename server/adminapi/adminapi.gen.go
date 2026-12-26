@@ -328,6 +328,147 @@ func (e ClientInputTokenEndpointAuthMethod) Valid() bool {
 	}
 }
 
+// Defines values for EntitlementSource.
+const (
+	EntitlementSourceBenefit      EntitlementSource = "benefit"
+	EntitlementSourceManual       EntitlementSource = "manual"
+	EntitlementSourceSubscription EntitlementSource = "subscription"
+	EntitlementSourceTrial        EntitlementSource = "trial"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementSource enum.
+func (e EntitlementSource) Valid() bool {
+	switch e {
+	case EntitlementSourceBenefit:
+		return true
+	case EntitlementSourceManual:
+		return true
+	case EntitlementSourceSubscription:
+		return true
+	case EntitlementSourceTrial:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EntitlementStatus.
+const (
+	EntitlementStatusActive    EntitlementStatus = "active"
+	EntitlementStatusEnded     EntitlementStatus = "ended"
+	EntitlementStatusSuspended EntitlementStatus = "suspended"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementStatus enum.
+func (e EntitlementStatus) Valid() bool {
+	switch e {
+	case EntitlementStatusActive:
+		return true
+	case EntitlementStatusEnded:
+		return true
+	case EntitlementStatusSuspended:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EntitlementInputSource.
+const (
+	EntitlementInputSourceBenefit      EntitlementInputSource = "benefit"
+	EntitlementInputSourceManual       EntitlementInputSource = "manual"
+	EntitlementInputSourceSubscription EntitlementInputSource = "subscription"
+	EntitlementInputSourceTrial        EntitlementInputSource = "trial"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementInputSource enum.
+func (e EntitlementInputSource) Valid() bool {
+	switch e {
+	case EntitlementInputSourceBenefit:
+		return true
+	case EntitlementInputSourceManual:
+		return true
+	case EntitlementInputSourceSubscription:
+		return true
+	case EntitlementInputSourceTrial:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EntitlementPlanOrgKinds.
+const (
+	EntitlementPlanOrgKindsPersonal EntitlementPlanOrgKinds = "personal"
+	EntitlementPlanOrgKindsShared   EntitlementPlanOrgKinds = "shared"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementPlanOrgKinds enum.
+func (e EntitlementPlanOrgKinds) Valid() bool {
+	switch e {
+	case EntitlementPlanOrgKindsPersonal:
+		return true
+	case EntitlementPlanOrgKindsShared:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EntitlementPlanSeatMode.
+const (
+	EntitlementPlanSeatModeAllMembers EntitlementPlanSeatMode = "all_members"
+	EntitlementPlanSeatModeAssigned   EntitlementPlanSeatMode = "assigned"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementPlanSeatMode enum.
+func (e EntitlementPlanSeatMode) Valid() bool {
+	switch e {
+	case EntitlementPlanSeatModeAllMembers:
+		return true
+	case EntitlementPlanSeatModeAssigned:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EntitlementPlanInputOrgKinds.
+const (
+	EntitlementPlanInputOrgKindsPersonal EntitlementPlanInputOrgKinds = "personal"
+	EntitlementPlanInputOrgKindsShared   EntitlementPlanInputOrgKinds = "shared"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementPlanInputOrgKinds enum.
+func (e EntitlementPlanInputOrgKinds) Valid() bool {
+	switch e {
+	case EntitlementPlanInputOrgKindsPersonal:
+		return true
+	case EntitlementPlanInputOrgKindsShared:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EntitlementPlanInputSeatMode.
+const (
+	EntitlementPlanInputSeatModeAllMembers EntitlementPlanInputSeatMode = "all_members"
+	EntitlementPlanInputSeatModeAssigned   EntitlementPlanInputSeatMode = "assigned"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementPlanInputSeatMode enum.
+func (e EntitlementPlanInputSeatMode) Valid() bool {
+	switch e {
+	case EntitlementPlanInputSeatModeAllMembers:
+		return true
+	case EntitlementPlanInputSeatModeAssigned:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EventSubscriptionPii.
 const (
 	EventSubscriptionPiiOmit         EventSubscriptionPii = "omit"
@@ -663,16 +804,16 @@ func (e QuotaGrantQuotaKey) Valid() bool {
 
 // Defines values for QuotaGrantSource.
 const (
-	External QuotaGrantSource = "external"
-	Manual   QuotaGrantSource = "manual"
+	QuotaGrantSourceExternal QuotaGrantSource = "external"
+	QuotaGrantSourceManual   QuotaGrantSource = "manual"
 )
 
 // Valid indicates whether the value is a known member of the QuotaGrantSource enum.
 func (e QuotaGrantSource) Valid() bool {
 	switch e {
-	case External:
+	case QuotaGrantSourceExternal:
 		return true
-	case Manual:
+	case QuotaGrantSourceManual:
 		return true
 	default:
 		return false
@@ -841,6 +982,27 @@ func (e SSFTransmitterInputAllowedActions) Valid() bool {
 	case RevokeSessions:
 		return true
 	case SuspendUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SeatAssignmentEndReason.
+const (
+	EntitlementEnded SeatAssignmentEndReason = "entitlement_ended"
+	MembershipEnded  SeatAssignmentEndReason = "membership_ended"
+	Released         SeatAssignmentEndReason = "released"
+)
+
+// Valid indicates whether the value is a known member of the SeatAssignmentEndReason enum.
+func (e SeatAssignmentEndReason) Valid() bool {
+	switch e {
+	case EntitlementEnded:
+		return true
+	case MembershipEnded:
+		return true
+	case Released:
 		return true
 	default:
 		return false
@@ -1745,6 +1907,100 @@ type EffectiveRoleBinding struct {
 
 	// ViaGroupId この Group の所属を通して効く（Group の付与のときだけ）
 	ViaGroupId *string `json:"via_group_id,omitempty"`
+}
+
+// Entitlement defines model for Entitlement.
+type Entitlement struct {
+	CreatedAt     time.Time         `json:"created_at"`
+	EndsAt        *time.Time        `json:"ends_at,omitempty"`
+	Id            string            `json:"id"`
+	OrgId         string            `json:"org_id"`
+	PayerOrgId    string            `json:"payer_org_id"`
+	PlanId        string            `json:"plan_id"`
+	Seats         int               `json:"seats"`
+	Source        EntitlementSource `json:"source"`
+	SourceRef     *string           `json:"source_ref,omitempty"`
+	StartsAt      time.Time         `json:"starts_at"`
+	Status        EntitlementStatus `json:"status"`
+	SuspendReason *string           `json:"suspend_reason,omitempty"`
+}
+
+// EntitlementSource defines model for Entitlement.Source.
+type EntitlementSource string
+
+// EntitlementStatus defines model for Entitlement.Status.
+type EntitlementStatus string
+
+// EntitlementInput defines model for EntitlementInput.
+type EntitlementInput struct {
+	EndsAt     *time.Time `json:"ends_at,omitempty"`
+	OrgId      string     `json:"org_id"`
+	PayerOrgId *string    `json:"payer_org_id,omitempty"`
+	PlanId     string     `json:"plan_id"`
+	Seats      *int       `json:"seats,omitempty"`
+
+	// Source 出どころ（契約・福利厚生・試用・手動）
+	Source EntitlementInputSource `json:"source"`
+
+	// SourceRef 出どころの記録の参照（外部の決済の契約など）
+	SourceRef *string    `json:"source_ref,omitempty"`
+	StartsAt  *time.Time `json:"starts_at,omitempty"`
+}
+
+// EntitlementInputSource 出どころ（契約・福利厚生・試用・手動）
+type EntitlementInputSource string
+
+// EntitlementPlan defines model for EntitlementPlan.
+type EntitlementPlan struct {
+	Features []string                  `json:"features"`
+	Id       string                    `json:"id"`
+	Limits   map[string]int64          `json:"limits"`
+	Name     string                    `json:"name"`
+	OrgKinds []EntitlementPlanOrgKinds `json:"org_kinds"`
+	SeatMode EntitlementPlanSeatMode   `json:"seat_mode"`
+	Service  string                    `json:"service"`
+}
+
+// EntitlementPlanOrgKinds defines model for EntitlementPlan.OrgKinds.
+type EntitlementPlanOrgKinds string
+
+// EntitlementPlanSeatMode defines model for EntitlementPlan.SeatMode.
+type EntitlementPlanSeatMode string
+
+// EntitlementPlanInput defines model for EntitlementPlanInput.
+type EntitlementPlanInput struct {
+	Features []string `json:"features"`
+
+	// Limits 数の上限（`docs.projects` → 10）。今の数との比較は連携先がする
+	Limits   *map[string]int64              `json:"limits,omitempty"`
+	Name     string                         `json:"name"`
+	OrgKinds []EntitlementPlanInputOrgKinds `json:"org_kinds"`
+	SeatMode EntitlementPlanInputSeatMode   `json:"seat_mode"`
+
+	// Service 権限のカタログの接頭辞
+	Service string `json:"service"`
+}
+
+// EntitlementPlanInputOrgKinds defines model for EntitlementPlanInput.OrgKinds.
+type EntitlementPlanInputOrgKinds string
+
+// EntitlementPlanInputSeatMode defines model for EntitlementPlanInput.SeatMode.
+type EntitlementPlanInputSeatMode string
+
+// EntitlementSeatsInput defines model for EntitlementSeatsInput.
+type EntitlementSeatsInput struct {
+	Seats int `json:"seats"`
+}
+
+// EntitlementSuspend defines model for EntitlementSuspend.
+type EntitlementSuspend struct {
+	// Reason 停止の理由（未払いは `unpaid`）
+	Reason string `json:"reason"`
+}
+
+// Entitlements defines model for Entitlements.
+type Entitlements struct {
+	Entitlements []Entitlement `json:"entitlements"`
 }
 
 // Error defines model for Error.
@@ -2767,6 +3023,29 @@ type SSFTransmitters struct {
 	Transmitters []SSFTransmitter `json:"transmitters"`
 }
 
+// SeatAssignment defines model for SeatAssignment.
+type SeatAssignment struct {
+	EndReason     *SeatAssignmentEndReason `json:"end_reason,omitempty"`
+	EndsAt        *time.Time               `json:"ends_at,omitempty"`
+	EntitlementId string                   `json:"entitlement_id"`
+	Id            string                   `json:"id"`
+	StartsAt      time.Time                `json:"starts_at"`
+	UserId        string                   `json:"user_id"`
+}
+
+// SeatAssignmentEndReason defines model for SeatAssignment.EndReason.
+type SeatAssignmentEndReason string
+
+// SeatAssignmentInput defines model for SeatAssignmentInput.
+type SeatAssignmentInput struct {
+	UserId string `json:"user_id"`
+}
+
+// SeatAssignments defines model for SeatAssignments.
+type SeatAssignments struct {
+	Seats []SeatAssignment `json:"seats"`
+}
+
 // ServiceAccount defines model for ServiceAccount.
 type ServiceAccount struct {
 	CreatedAt time.Time  `json:"created_at"`
@@ -3538,6 +3817,21 @@ type CreateLDAPConnectionJSONRequestBody = CreateLDAPConnectionInput
 // CreateSAMLConnectionJSONRequestBody defines body for CreateSAMLConnection for application/json ContentType.
 type CreateSAMLConnectionJSONRequestBody CreateSAMLConnectionJSONBody
 
+// CreateEntitlementPlanJSONRequestBody defines body for CreateEntitlementPlan for application/json ContentType.
+type CreateEntitlementPlanJSONRequestBody = EntitlementPlanInput
+
+// GrantEntitlementJSONRequestBody defines body for GrantEntitlement for application/json ContentType.
+type GrantEntitlementJSONRequestBody = EntitlementInput
+
+// AssignSeatJSONRequestBody defines body for AssignSeat for application/json ContentType.
+type AssignSeatJSONRequestBody = SeatAssignmentInput
+
+// SetEntitlementSeatsJSONRequestBody defines body for SetEntitlementSeats for application/json ContentType.
+type SetEntitlementSeatsJSONRequestBody = EntitlementSeatsInput
+
+// SuspendEntitlementJSONRequestBody defines body for SuspendEntitlement for application/json ContentType.
+type SuspendEntitlementJSONRequestBody = EntitlementSuspend
+
 // CreateEventSubscriptionJSONRequestBody defines body for CreateEventSubscription for application/json ContentType.
 type CreateEventSubscriptionJSONRequestBody = EventSubscriptionInput
 
@@ -3798,6 +4092,39 @@ type ServerInterface interface {
 	// CreateSAMLConnection IdP 接続（SAML 2.0）を登録する（ADR 0098）
 	// (POST /v1/admin/connections:saml)
 	CreateSAMLConnection(w http.ResponseWriter, r *http.Request)
+	// CreateEntitlementPlan 課金のプランを登録する（ADR 0131）
+	// (POST /v1/admin/entitlement-plans)
+	CreateEntitlementPlan(w http.ResponseWriter, r *http.Request)
+	// GetEntitlementPlan 課金のプランを返す
+	// (GET /v1/admin/entitlement-plans/{plan_id})
+	GetEntitlementPlan(w http.ResponseWriter, r *http.Request, planId string)
+	// ReleaseSeat シートの割り当てを外す
+	// (POST /v1/admin/entitlement-seat-assignments/{seat_id}:release)
+	ReleaseSeat(w http.ResponseWriter, r *http.Request, seatId string)
+	// GrantEntitlement Org に利用権を付ける（ADR 0131）
+	// (POST /v1/admin/entitlements)
+	GrantEntitlement(w http.ResponseWriter, r *http.Request)
+	// GetEntitlement 利用権を返す
+	// (GET /v1/admin/entitlements/{entitlement_id})
+	GetEntitlement(w http.ResponseWriter, r *http.Request, entitlementId string)
+	// ListSeatAssignments 利用権のシートの割り当ての一覧
+	// (GET /v1/admin/entitlements/{entitlement_id}/seat-assignments)
+	ListSeatAssignments(w http.ResponseWriter, r *http.Request, entitlementId string)
+	// AssignSeat シートを割り当てる
+	// (POST /v1/admin/entitlements/{entitlement_id}/seat-assignments)
+	AssignSeat(w http.ResponseWriter, r *http.Request, entitlementId string)
+	// EndEntitlement 利用権を今終える
+	// (POST /v1/admin/entitlements/{entitlement_id}:end)
+	EndEntitlement(w http.ResponseWriter, r *http.Request, entitlementId string)
+	// ResumeEntitlement 利用権の一時停止を解く
+	// (POST /v1/admin/entitlements/{entitlement_id}:resume)
+	ResumeEntitlement(w http.ResponseWriter, r *http.Request, entitlementId string)
+	// SetEntitlementSeats 利用権のシート数を変える
+	// (POST /v1/admin/entitlements/{entitlement_id}:set-seats)
+	SetEntitlementSeats(w http.ResponseWriter, r *http.Request, entitlementId string)
+	// SuspendEntitlement 利用権を一時停止する
+	// (POST /v1/admin/entitlements/{entitlement_id}:suspend)
+	SuspendEntitlement(w http.ResponseWriter, r *http.Request, entitlementId string)
 	// ListEventSubscriptions イベントの Webhook の購読の一覧（ADR 0100）
 	// (GET /v1/admin/event-subscriptions)
 	ListEventSubscriptions(w http.ResponseWriter, r *http.Request)
@@ -3930,6 +4257,9 @@ type ServerInterface interface {
 	// SetOrgParent Org の親を設定する・外す（Org 階層。11.4、ADR 0078）
 	// (POST /v1/admin/orgs/{id}:set-parent)
 	SetOrgParent(w http.ResponseWriter, r *http.Request, id string)
+	// ListOrgEntitlements Org の利用権の一覧
+	// (GET /v1/admin/orgs/{org_id}/entitlements)
+	ListOrgEntitlements(w http.ResponseWriter, r *http.Request, orgId string)
 	// ListPermissionCatalogs 連携先の権限のカタログの一覧（ADR 0121）
 	// (GET /v1/admin/permission-catalogs)
 	ListPermissionCatalogs(w http.ResponseWriter, r *http.Request)
@@ -5011,6 +5341,268 @@ func (siw *ServerInterfaceWrapper) CreateSAMLConnection(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateSAMLConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateEntitlementPlan operation middleware
+func (siw *ServerInterfaceWrapper) CreateEntitlementPlan(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateEntitlementPlan(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEntitlementPlan operation middleware
+func (siw *ServerInterfaceWrapper) GetEntitlementPlan(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "plan_id" -------------
+	var planId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "plan_id", r.PathValue("plan_id"), &planId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "plan_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEntitlementPlan(w, r, planId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReleaseSeat operation middleware
+func (siw *ServerInterfaceWrapper) ReleaseSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "seat_id" -------------
+	var seatId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "seat_id", r.PathValue("seat_id"), &seatId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "seat_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReleaseSeat(w, r, seatId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GrantEntitlement operation middleware
+func (siw *ServerInterfaceWrapper) GrantEntitlement(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GrantEntitlement(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEntitlement operation middleware
+func (siw *ServerInterfaceWrapper) GetEntitlement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entitlement_id" -------------
+	var entitlementId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entitlement_id", r.PathValue("entitlement_id"), &entitlementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entitlement_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEntitlement(w, r, entitlementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSeatAssignments operation middleware
+func (siw *ServerInterfaceWrapper) ListSeatAssignments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entitlement_id" -------------
+	var entitlementId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entitlement_id", r.PathValue("entitlement_id"), &entitlementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entitlement_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSeatAssignments(w, r, entitlementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AssignSeat operation middleware
+func (siw *ServerInterfaceWrapper) AssignSeat(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entitlement_id" -------------
+	var entitlementId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entitlement_id", r.PathValue("entitlement_id"), &entitlementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entitlement_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AssignSeat(w, r, entitlementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EndEntitlement operation middleware
+func (siw *ServerInterfaceWrapper) EndEntitlement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entitlement_id" -------------
+	var entitlementId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entitlement_id", r.PathValue("entitlement_id"), &entitlementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entitlement_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EndEntitlement(w, r, entitlementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ResumeEntitlement operation middleware
+func (siw *ServerInterfaceWrapper) ResumeEntitlement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entitlement_id" -------------
+	var entitlementId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entitlement_id", r.PathValue("entitlement_id"), &entitlementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entitlement_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ResumeEntitlement(w, r, entitlementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetEntitlementSeats operation middleware
+func (siw *ServerInterfaceWrapper) SetEntitlementSeats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entitlement_id" -------------
+	var entitlementId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entitlement_id", r.PathValue("entitlement_id"), &entitlementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entitlement_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetEntitlementSeats(w, r, entitlementId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SuspendEntitlement operation middleware
+func (siw *ServerInterfaceWrapper) SuspendEntitlement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "entitlement_id" -------------
+	var entitlementId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "entitlement_id", r.PathValue("entitlement_id"), &entitlementId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "entitlement_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SuspendEntitlement(w, r, entitlementId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6208,6 +6800,32 @@ func (siw *ServerInterfaceWrapper) SetOrgParent(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetOrgParent(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrgEntitlements operation middleware
+func (siw *ServerInterfaceWrapper) ListOrgEntitlements(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "org_id" -------------
+	var orgId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "org_id", r.PathValue("org_id"), &orgId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "org_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrgEntitlements(w, r, orgId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9040,6 +9658,18 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/permission-catalogs/{prefix}", wrapper.GetPermissionCatalog)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/permission-catalogs/{prefix}", wrapper.UpdatePermissionCatalog)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/permission-catalogs/{prefix}:delete", wrapper.DeletePermissionCatalog)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlement-plans", wrapper.CreateEntitlementPlan)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/entitlement-plans/{plan_id}", wrapper.GetEntitlementPlan)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlements", wrapper.GrantEntitlement)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}", wrapper.GetEntitlement)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/orgs/{org_id}/entitlements", wrapper.ListOrgEntitlements)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}:suspend", wrapper.SuspendEntitlement)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}:resume", wrapper.ResumeEntitlement)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}:end", wrapper.EndEntitlement)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}:set-seats", wrapper.SetEntitlementSeats)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}/seat-assignments", wrapper.ListSeatAssignments)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlements/{entitlement_id}/seat-assignments", wrapper.AssignSeat)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/entitlement-seat-assignments/{seat_id}:release", wrapper.ReleaseSeat)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/oauth/resources", wrapper.ListOAuthResources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/oauth/resources", wrapper.CreateOAuthResource)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/oauth/resources/{id}", wrapper.GetOAuthResource)
@@ -11215,6 +11845,867 @@ func (response CreateSAMLConnection404JSONResponse) VisitCreateSAMLConnectionRes
 type CreateSAMLConnection409JSONResponse Error
 
 func (response CreateSAMLConnection409JSONResponse) VisitCreateSAMLConnectionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEntitlementPlanRequestObject struct {
+	Body *CreateEntitlementPlanJSONRequestBody
+}
+
+type CreateEntitlementPlanResponseObject interface {
+	VisitCreateEntitlementPlanResponse(w http.ResponseWriter) error
+}
+
+type CreateEntitlementPlan201JSONResponse EntitlementPlan
+
+func (response CreateEntitlementPlan201JSONResponse) VisitCreateEntitlementPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEntitlementPlan400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateEntitlementPlan400JSONResponse) VisitCreateEntitlementPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEntitlementPlan401JSONResponse Error
+
+func (response CreateEntitlementPlan401JSONResponse) VisitCreateEntitlementPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEntitlementPlan403JSONResponse Error
+
+func (response CreateEntitlementPlan403JSONResponse) VisitCreateEntitlementPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEntitlementPlan404JSONResponse Error
+
+func (response CreateEntitlementPlan404JSONResponse) VisitCreateEntitlementPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntitlementPlanRequestObject struct {
+	PlanId string `json:"plan_id"`
+}
+
+type GetEntitlementPlanResponseObject interface {
+	VisitGetEntitlementPlanResponse(w http.ResponseWriter) error
+}
+
+type GetEntitlementPlan200JSONResponse EntitlementPlan
+
+func (response GetEntitlementPlan200JSONResponse) VisitGetEntitlementPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntitlementPlan401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetEntitlementPlan401JSONResponse) VisitGetEntitlementPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntitlementPlan403JSONResponse Error
+
+func (response GetEntitlementPlan403JSONResponse) VisitGetEntitlementPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntitlementPlan404JSONResponse Error
+
+func (response GetEntitlementPlan404JSONResponse) VisitGetEntitlementPlanResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseSeatRequestObject struct {
+	SeatId string `json:"seat_id"`
+}
+
+type ReleaseSeatResponseObject interface {
+	VisitReleaseSeatResponse(w http.ResponseWriter) error
+}
+
+type ReleaseSeat200JSONResponse SeatAssignment
+
+func (response ReleaseSeat200JSONResponse) VisitReleaseSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseSeat401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ReleaseSeat401JSONResponse) VisitReleaseSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseSeat403JSONResponse Error
+
+func (response ReleaseSeat403JSONResponse) VisitReleaseSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReleaseSeat404JSONResponse Error
+
+func (response ReleaseSeat404JSONResponse) VisitReleaseSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantEntitlementRequestObject struct {
+	Body *GrantEntitlementJSONRequestBody
+}
+
+type GrantEntitlementResponseObject interface {
+	VisitGrantEntitlementResponse(w http.ResponseWriter) error
+}
+
+type GrantEntitlement201JSONResponse Entitlement
+
+func (response GrantEntitlement201JSONResponse) VisitGrantEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantEntitlement400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GrantEntitlement400JSONResponse) VisitGrantEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantEntitlement401JSONResponse Error
+
+func (response GrantEntitlement401JSONResponse) VisitGrantEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantEntitlement403JSONResponse Error
+
+func (response GrantEntitlement403JSONResponse) VisitGrantEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantEntitlement404JSONResponse Error
+
+func (response GrantEntitlement404JSONResponse) VisitGrantEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GrantEntitlement409JSONResponse Error
+
+func (response GrantEntitlement409JSONResponse) VisitGrantEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntitlementRequestObject struct {
+	EntitlementId string `json:"entitlement_id"`
+}
+
+type GetEntitlementResponseObject interface {
+	VisitGetEntitlementResponse(w http.ResponseWriter) error
+}
+
+type GetEntitlement200JSONResponse Entitlement
+
+func (response GetEntitlement200JSONResponse) VisitGetEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntitlement401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetEntitlement401JSONResponse) VisitGetEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntitlement403JSONResponse Error
+
+func (response GetEntitlement403JSONResponse) VisitGetEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEntitlement404JSONResponse Error
+
+func (response GetEntitlement404JSONResponse) VisitGetEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSeatAssignmentsRequestObject struct {
+	EntitlementId string `json:"entitlement_id"`
+}
+
+type ListSeatAssignmentsResponseObject interface {
+	VisitListSeatAssignmentsResponse(w http.ResponseWriter) error
+}
+
+type ListSeatAssignments200JSONResponse SeatAssignments
+
+func (response ListSeatAssignments200JSONResponse) VisitListSeatAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSeatAssignments401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSeatAssignments401JSONResponse) VisitListSeatAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSeatAssignments403JSONResponse Error
+
+func (response ListSeatAssignments403JSONResponse) VisitListSeatAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSeatAssignments404JSONResponse Error
+
+func (response ListSeatAssignments404JSONResponse) VisitListSeatAssignmentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignSeatRequestObject struct {
+	EntitlementId string `json:"entitlement_id"`
+	Body          *AssignSeatJSONRequestBody
+}
+
+type AssignSeatResponseObject interface {
+	VisitAssignSeatResponse(w http.ResponseWriter) error
+}
+
+type AssignSeat201JSONResponse SeatAssignment
+
+func (response AssignSeat201JSONResponse) VisitAssignSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignSeat400JSONResponse struct{ ErrorJSONResponse }
+
+func (response AssignSeat400JSONResponse) VisitAssignSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignSeat401JSONResponse Error
+
+func (response AssignSeat401JSONResponse) VisitAssignSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignSeat403JSONResponse Error
+
+func (response AssignSeat403JSONResponse) VisitAssignSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignSeat404JSONResponse Error
+
+func (response AssignSeat404JSONResponse) VisitAssignSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AssignSeat409JSONResponse Error
+
+func (response AssignSeat409JSONResponse) VisitAssignSeatResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndEntitlementRequestObject struct {
+	EntitlementId string `json:"entitlement_id"`
+}
+
+type EndEntitlementResponseObject interface {
+	VisitEndEntitlementResponse(w http.ResponseWriter) error
+}
+
+type EndEntitlement200JSONResponse Entitlement
+
+func (response EndEntitlement200JSONResponse) VisitEndEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndEntitlement401JSONResponse struct{ ErrorJSONResponse }
+
+func (response EndEntitlement401JSONResponse) VisitEndEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndEntitlement403JSONResponse Error
+
+func (response EndEntitlement403JSONResponse) VisitEndEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndEntitlement404JSONResponse Error
+
+func (response EndEntitlement404JSONResponse) VisitEndEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EndEntitlement409JSONResponse Error
+
+func (response EndEntitlement409JSONResponse) VisitEndEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeEntitlementRequestObject struct {
+	EntitlementId string `json:"entitlement_id"`
+}
+
+type ResumeEntitlementResponseObject interface {
+	VisitResumeEntitlementResponse(w http.ResponseWriter) error
+}
+
+type ResumeEntitlement200JSONResponse Entitlement
+
+func (response ResumeEntitlement200JSONResponse) VisitResumeEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeEntitlement401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ResumeEntitlement401JSONResponse) VisitResumeEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeEntitlement403JSONResponse Error
+
+func (response ResumeEntitlement403JSONResponse) VisitResumeEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeEntitlement404JSONResponse Error
+
+func (response ResumeEntitlement404JSONResponse) VisitResumeEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ResumeEntitlement409JSONResponse Error
+
+func (response ResumeEntitlement409JSONResponse) VisitResumeEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetEntitlementSeatsRequestObject struct {
+	EntitlementId string `json:"entitlement_id"`
+	Body          *SetEntitlementSeatsJSONRequestBody
+}
+
+type SetEntitlementSeatsResponseObject interface {
+	VisitSetEntitlementSeatsResponse(w http.ResponseWriter) error
+}
+
+type SetEntitlementSeats200JSONResponse Entitlement
+
+func (response SetEntitlementSeats200JSONResponse) VisitSetEntitlementSeatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetEntitlementSeats400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetEntitlementSeats400JSONResponse) VisitSetEntitlementSeatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetEntitlementSeats401JSONResponse Error
+
+func (response SetEntitlementSeats401JSONResponse) VisitSetEntitlementSeatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetEntitlementSeats403JSONResponse Error
+
+func (response SetEntitlementSeats403JSONResponse) VisitSetEntitlementSeatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetEntitlementSeats404JSONResponse Error
+
+func (response SetEntitlementSeats404JSONResponse) VisitSetEntitlementSeatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetEntitlementSeats409JSONResponse Error
+
+func (response SetEntitlementSeats409JSONResponse) VisitSetEntitlementSeatsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendEntitlementRequestObject struct {
+	EntitlementId string `json:"entitlement_id"`
+	Body          *SuspendEntitlementJSONRequestBody
+}
+
+type SuspendEntitlementResponseObject interface {
+	VisitSuspendEntitlementResponse(w http.ResponseWriter) error
+}
+
+type SuspendEntitlement200JSONResponse Entitlement
+
+func (response SuspendEntitlement200JSONResponse) VisitSuspendEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendEntitlement400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SuspendEntitlement400JSONResponse) VisitSuspendEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendEntitlement401JSONResponse Error
+
+func (response SuspendEntitlement401JSONResponse) VisitSuspendEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendEntitlement403JSONResponse Error
+
+func (response SuspendEntitlement403JSONResponse) VisitSuspendEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendEntitlement404JSONResponse Error
+
+func (response SuspendEntitlement404JSONResponse) VisitSuspendEntitlementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendEntitlement409JSONResponse Error
+
+func (response SuspendEntitlement409JSONResponse) VisitSuspendEntitlementResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -14664,6 +16155,70 @@ func (response SetOrgParent409JSONResponse) VisitSetOrgParentResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrgEntitlementsRequestObject struct {
+	OrgId string `json:"org_id"`
+}
+
+type ListOrgEntitlementsResponseObject interface {
+	VisitListOrgEntitlementsResponse(w http.ResponseWriter) error
+}
+
+type ListOrgEntitlements200JSONResponse Entitlements
+
+func (response ListOrgEntitlements200JSONResponse) VisitListOrgEntitlementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrgEntitlements401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListOrgEntitlements401JSONResponse) VisitListOrgEntitlementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrgEntitlements403JSONResponse Error
+
+func (response ListOrgEntitlements403JSONResponse) VisitListOrgEntitlementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrgEntitlements404JSONResponse Error
+
+func (response ListOrgEntitlements404JSONResponse) VisitListOrgEntitlementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -22087,6 +23642,39 @@ type StrictServerInterface interface {
 	// CreateSAMLConnection IdP 接続（SAML 2.0）を登録する（ADR 0098）
 	// (POST /v1/admin/connections:saml)
 	CreateSAMLConnection(ctx context.Context, request CreateSAMLConnectionRequestObject) (CreateSAMLConnectionResponseObject, error)
+	// CreateEntitlementPlan 課金のプランを登録する（ADR 0131）
+	// (POST /v1/admin/entitlement-plans)
+	CreateEntitlementPlan(ctx context.Context, request CreateEntitlementPlanRequestObject) (CreateEntitlementPlanResponseObject, error)
+	// GetEntitlementPlan 課金のプランを返す
+	// (GET /v1/admin/entitlement-plans/{plan_id})
+	GetEntitlementPlan(ctx context.Context, request GetEntitlementPlanRequestObject) (GetEntitlementPlanResponseObject, error)
+	// ReleaseSeat シートの割り当てを外す
+	// (POST /v1/admin/entitlement-seat-assignments/{seat_id}:release)
+	ReleaseSeat(ctx context.Context, request ReleaseSeatRequestObject) (ReleaseSeatResponseObject, error)
+	// GrantEntitlement Org に利用権を付ける（ADR 0131）
+	// (POST /v1/admin/entitlements)
+	GrantEntitlement(ctx context.Context, request GrantEntitlementRequestObject) (GrantEntitlementResponseObject, error)
+	// GetEntitlement 利用権を返す
+	// (GET /v1/admin/entitlements/{entitlement_id})
+	GetEntitlement(ctx context.Context, request GetEntitlementRequestObject) (GetEntitlementResponseObject, error)
+	// ListSeatAssignments 利用権のシートの割り当ての一覧
+	// (GET /v1/admin/entitlements/{entitlement_id}/seat-assignments)
+	ListSeatAssignments(ctx context.Context, request ListSeatAssignmentsRequestObject) (ListSeatAssignmentsResponseObject, error)
+	// AssignSeat シートを割り当てる
+	// (POST /v1/admin/entitlements/{entitlement_id}/seat-assignments)
+	AssignSeat(ctx context.Context, request AssignSeatRequestObject) (AssignSeatResponseObject, error)
+	// EndEntitlement 利用権を今終える
+	// (POST /v1/admin/entitlements/{entitlement_id}:end)
+	EndEntitlement(ctx context.Context, request EndEntitlementRequestObject) (EndEntitlementResponseObject, error)
+	// ResumeEntitlement 利用権の一時停止を解く
+	// (POST /v1/admin/entitlements/{entitlement_id}:resume)
+	ResumeEntitlement(ctx context.Context, request ResumeEntitlementRequestObject) (ResumeEntitlementResponseObject, error)
+	// SetEntitlementSeats 利用権のシート数を変える
+	// (POST /v1/admin/entitlements/{entitlement_id}:set-seats)
+	SetEntitlementSeats(ctx context.Context, request SetEntitlementSeatsRequestObject) (SetEntitlementSeatsResponseObject, error)
+	// SuspendEntitlement 利用権を一時停止する
+	// (POST /v1/admin/entitlements/{entitlement_id}:suspend)
+	SuspendEntitlement(ctx context.Context, request SuspendEntitlementRequestObject) (SuspendEntitlementResponseObject, error)
 	// ListEventSubscriptions イベントの Webhook の購読の一覧（ADR 0100）
 	// (GET /v1/admin/event-subscriptions)
 	ListEventSubscriptions(ctx context.Context, request ListEventSubscriptionsRequestObject) (ListEventSubscriptionsResponseObject, error)
@@ -22219,6 +23807,9 @@ type StrictServerInterface interface {
 	// SetOrgParent Org の親を設定する・外す（Org 階層。11.4、ADR 0078）
 	// (POST /v1/admin/orgs/{id}:set-parent)
 	SetOrgParent(ctx context.Context, request SetOrgParentRequestObject) (SetOrgParentResponseObject, error)
+	// ListOrgEntitlements Org の利用権の一覧
+	// (GET /v1/admin/orgs/{org_id}/entitlements)
+	ListOrgEntitlements(ctx context.Context, request ListOrgEntitlementsRequestObject) (ListOrgEntitlementsResponseObject, error)
 	// ListPermissionCatalogs 連携先の権限のカタログの一覧（ADR 0121）
 	// (GET /v1/admin/permission-catalogs)
 	ListPermissionCatalogs(ctx context.Context, request ListPermissionCatalogsRequestObject) (ListPermissionCatalogsResponseObject, error)
@@ -23398,6 +24989,323 @@ func (sh *strictHandler) CreateSAMLConnection(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateSAMLConnectionResponseObject); ok {
 		if err := validResponse.VisitCreateSAMLConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateEntitlementPlan operation middleware
+func (sh *strictHandler) CreateEntitlementPlan(w http.ResponseWriter, r *http.Request) {
+	var request CreateEntitlementPlanRequestObject
+
+	var body CreateEntitlementPlanJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateEntitlementPlan(ctx, request.(CreateEntitlementPlanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateEntitlementPlan")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateEntitlementPlanResponseObject); ok {
+		if err := validResponse.VisitCreateEntitlementPlanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEntitlementPlan operation middleware
+func (sh *strictHandler) GetEntitlementPlan(w http.ResponseWriter, r *http.Request, planId string) {
+	var request GetEntitlementPlanRequestObject
+
+	request.PlanId = planId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetEntitlementPlan(ctx, request.(GetEntitlementPlanRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEntitlementPlan")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEntitlementPlanResponseObject); ok {
+		if err := validResponse.VisitGetEntitlementPlanResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReleaseSeat operation middleware
+func (sh *strictHandler) ReleaseSeat(w http.ResponseWriter, r *http.Request, seatId string) {
+	var request ReleaseSeatRequestObject
+
+	request.SeatId = seatId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReleaseSeat(ctx, request.(ReleaseSeatRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReleaseSeat")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReleaseSeatResponseObject); ok {
+		if err := validResponse.VisitReleaseSeatResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GrantEntitlement operation middleware
+func (sh *strictHandler) GrantEntitlement(w http.ResponseWriter, r *http.Request) {
+	var request GrantEntitlementRequestObject
+
+	var body GrantEntitlementJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GrantEntitlement(ctx, request.(GrantEntitlementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GrantEntitlement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GrantEntitlementResponseObject); ok {
+		if err := validResponse.VisitGrantEntitlementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEntitlement operation middleware
+func (sh *strictHandler) GetEntitlement(w http.ResponseWriter, r *http.Request, entitlementId string) {
+	var request GetEntitlementRequestObject
+
+	request.EntitlementId = entitlementId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetEntitlement(ctx, request.(GetEntitlementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEntitlement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEntitlementResponseObject); ok {
+		if err := validResponse.VisitGetEntitlementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSeatAssignments operation middleware
+func (sh *strictHandler) ListSeatAssignments(w http.ResponseWriter, r *http.Request, entitlementId string) {
+	var request ListSeatAssignmentsRequestObject
+
+	request.EntitlementId = entitlementId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListSeatAssignments(ctx, request.(ListSeatAssignmentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSeatAssignments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSeatAssignmentsResponseObject); ok {
+		if err := validResponse.VisitListSeatAssignmentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AssignSeat operation middleware
+func (sh *strictHandler) AssignSeat(w http.ResponseWriter, r *http.Request, entitlementId string) {
+	var request AssignSeatRequestObject
+
+	request.EntitlementId = entitlementId
+
+	var body AssignSeatJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AssignSeat(ctx, request.(AssignSeatRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AssignSeat")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AssignSeatResponseObject); ok {
+		if err := validResponse.VisitAssignSeatResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EndEntitlement operation middleware
+func (sh *strictHandler) EndEntitlement(w http.ResponseWriter, r *http.Request, entitlementId string) {
+	var request EndEntitlementRequestObject
+
+	request.EntitlementId = entitlementId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.EndEntitlement(ctx, request.(EndEntitlementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EndEntitlement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EndEntitlementResponseObject); ok {
+		if err := validResponse.VisitEndEntitlementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ResumeEntitlement operation middleware
+func (sh *strictHandler) ResumeEntitlement(w http.ResponseWriter, r *http.Request, entitlementId string) {
+	var request ResumeEntitlementRequestObject
+
+	request.EntitlementId = entitlementId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ResumeEntitlement(ctx, request.(ResumeEntitlementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ResumeEntitlement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ResumeEntitlementResponseObject); ok {
+		if err := validResponse.VisitResumeEntitlementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetEntitlementSeats operation middleware
+func (sh *strictHandler) SetEntitlementSeats(w http.ResponseWriter, r *http.Request, entitlementId string) {
+	var request SetEntitlementSeatsRequestObject
+
+	request.EntitlementId = entitlementId
+
+	var body SetEntitlementSeatsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetEntitlementSeats(ctx, request.(SetEntitlementSeatsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetEntitlementSeats")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetEntitlementSeatsResponseObject); ok {
+		if err := validResponse.VisitSetEntitlementSeatsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SuspendEntitlement operation middleware
+func (sh *strictHandler) SuspendEntitlement(w http.ResponseWriter, r *http.Request, entitlementId string) {
+	var request SuspendEntitlementRequestObject
+
+	request.EntitlementId = entitlementId
+
+	var body SuspendEntitlementJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SuspendEntitlement(ctx, request.(SuspendEntitlementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SuspendEntitlement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SuspendEntitlementResponseObject); ok {
+		if err := validResponse.VisitSuspendEntitlementResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -24669,6 +26577,32 @@ func (sh *strictHandler) SetOrgParent(w http.ResponseWriter, r *http.Request, id
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetOrgParentResponseObject); ok {
 		if err := validResponse.VisitSetOrgParentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOrgEntitlements operation middleware
+func (sh *strictHandler) ListOrgEntitlements(w http.ResponseWriter, r *http.Request, orgId string) {
+	var request ListOrgEntitlementsRequestObject
+
+	request.OrgId = orgId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListOrgEntitlements(ctx, request.(ListOrgEntitlementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrgEntitlements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrgEntitlementsResponseObject); ok {
+		if err := validResponse.VisitListOrgEntitlementsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
