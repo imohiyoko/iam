@@ -29,6 +29,18 @@ type Tx interface {
 	// ListSeatsByEntitlement は利用権のシートの割り当てを、終わったものも含めて開始の順に返す。
 	ListSeatsByEntitlement(ctx context.Context, realmID, entitlementID string) ([]SeatAssignment, error)
 
+	// ListEntitlementsBySource は出どころ source・参照 ref の利用権を、終了したものも含めて作成の順に返す（福利厚生の規則の利用権）。
+	ListEntitlementsBySource(ctx context.Context, realmID string, source Source, ref string) ([]Entitlement, error)
+
+	GetBenefitRule(ctx context.Context, realmID, id string) (BenefitRule, error)
+	CreateBenefitRule(ctx context.Context, r BenefitRule) error
+	// UpdateBenefitRule は猶予と終えた時刻を置き換える。無ければ errs.NotFound。
+	UpdateBenefitRule(ctx context.Context, r BenefitRule) error
+	// ListBenefitRulesByOrg は負担する Org の規則を、終えたものも含めて作成の順に返す。
+	ListBenefitRulesByOrg(ctx context.Context, realmID, orgID string) ([]BenefitRule, error)
+	// ListActiveBenefitRules は全 realm の終えていない規則を、realm と ID の順に afterRealm・afterID より後から最大 limit 件返す。
+	ListActiveBenefitRules(ctx context.Context, afterRealm, afterID string, limit int) ([]BenefitRule, error)
+
 	// GetCursor は名前 name の読み進めた位置（IAM の監査ログの seq）を返す。無ければ errs.NotFound。
 	GetCursor(ctx context.Context, name string) (int64, error)
 	// PutCursor は名前 name の位置を置き換える（無ければ作る）。

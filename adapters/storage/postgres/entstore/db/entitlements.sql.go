@@ -10,6 +10,34 @@ import (
 	"database/sql"
 )
 
+const createBenefitRule = `-- name: CreateBenefitRule :exec
+INSERT INTO entitlements_benefit_rules (realm_id, id, org_id, plan_id, grace_seconds, created_at, ended_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type CreateBenefitRuleParams struct {
+	RealmID      string
+	ID           string
+	OrgID        string
+	PlanID       string
+	GraceSeconds int64
+	CreatedAt    string
+	EndedAt      sql.NullString
+}
+
+func (q *Queries) CreateBenefitRule(ctx context.Context, arg CreateBenefitRuleParams) error {
+	_, err := q.db.ExecContext(ctx, createBenefitRule,
+		arg.RealmID,
+		arg.ID,
+		arg.OrgID,
+		arg.PlanID,
+		arg.GraceSeconds,
+		arg.CreatedAt,
+		arg.EndedAt,
+	)
+	return err
+}
+
 const createEntitlement = `-- name: CreateEntitlement :exec
 INSERT INTO entitlements_entitlements (realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at,
     status, suspend_reason, created_at)
@@ -77,6 +105,30 @@ func (q *Queries) CreateSeat(ctx context.Context, arg CreateSeatParams) error {
 		arg.EndReason,
 	)
 	return err
+}
+
+const getBenefitRule = `-- name: GetBenefitRule :one
+SELECT realm_id, id, org_id, plan_id, grace_seconds, created_at, ended_at FROM entitlements_benefit_rules WHERE realm_id = $1 AND id = $2
+`
+
+type GetBenefitRuleParams struct {
+	RealmID string
+	ID      string
+}
+
+func (q *Queries) GetBenefitRule(ctx context.Context, arg GetBenefitRuleParams) (EntitlementsBenefitRule, error) {
+	row := q.db.QueryRowContext(ctx, getBenefitRule, arg.RealmID, arg.ID)
+	var i EntitlementsBenefitRule
+	err := row.Scan(
+		&i.RealmID,
+		&i.ID,
+		&i.OrgID,
+		&i.PlanID,
+		&i.GraceSeconds,
+		&i.CreatedAt,
+		&i.EndedAt,
+	)
+	return i, err
 }
 
 const getCursor = `-- name: GetCursor :one
@@ -187,6 +239,89 @@ func (q *Queries) GetSeat(ctx context.Context, arg GetSeatParams) (EntitlementsS
 	return i, err
 }
 
+const listActiveBenefitRules = `-- name: ListActiveBenefitRules :many
+SELECT realm_id, id, org_id, plan_id, grace_seconds, created_at, ended_at FROM entitlements_benefit_rules
+WHERE ended_at IS NULL AND (realm_id > $1 OR (realm_id = $1 AND id > $2))
+ORDER BY realm_id, id LIMIT $3::bigint
+`
+
+type ListActiveBenefitRulesParams struct {
+	AfterRealm string
+	AfterID    string
+	Lim        int64
+}
+
+func (q *Queries) ListActiveBenefitRules(ctx context.Context, arg ListActiveBenefitRulesParams) ([]EntitlementsBenefitRule, error) {
+	rows, err := q.db.QueryContext(ctx, listActiveBenefitRules, arg.AfterRealm, arg.AfterID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EntitlementsBenefitRule
+	for rows.Next() {
+		var i EntitlementsBenefitRule
+		if err := rows.Scan(
+			&i.RealmID,
+			&i.ID,
+			&i.OrgID,
+			&i.PlanID,
+			&i.GraceSeconds,
+			&i.CreatedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBenefitRulesByOrg = `-- name: ListBenefitRulesByOrg :many
+SELECT realm_id, id, org_id, plan_id, grace_seconds, created_at, ended_at FROM entitlements_benefit_rules WHERE realm_id = $1 AND org_id = $2 ORDER BY created_at, id
+`
+
+type ListBenefitRulesByOrgParams struct {
+	RealmID string
+	OrgID   string
+}
+
+func (q *Queries) ListBenefitRulesByOrg(ctx context.Context, arg ListBenefitRulesByOrgParams) ([]EntitlementsBenefitRule, error) {
+	rows, err := q.db.QueryContext(ctx, listBenefitRulesByOrg, arg.RealmID, arg.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EntitlementsBenefitRule
+	for rows.Next() {
+		var i EntitlementsBenefitRule
+		if err := rows.Scan(
+			&i.RealmID,
+			&i.ID,
+			&i.OrgID,
+			&i.PlanID,
+			&i.GraceSeconds,
+			&i.CreatedAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listEntitlementsByOrg = `-- name: ListEntitlementsByOrg :many
 SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at FROM entitlements_entitlements WHERE realm_id = $1 AND org_id = $2 ORDER BY created_at, id
 `
@@ -198,6 +333,53 @@ type ListEntitlementsByOrgParams struct {
 
 func (q *Queries) ListEntitlementsByOrg(ctx context.Context, arg ListEntitlementsByOrgParams) ([]EntitlementsEntitlement, error) {
 	rows, err := q.db.QueryContext(ctx, listEntitlementsByOrg, arg.RealmID, arg.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EntitlementsEntitlement
+	for rows.Next() {
+		var i EntitlementsEntitlement
+		if err := rows.Scan(
+			&i.RealmID,
+			&i.ID,
+			&i.OrgID,
+			&i.PlanID,
+			&i.Seats,
+			&i.Source,
+			&i.SourceRef,
+			&i.PayerOrgID,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.Status,
+			&i.SuspendReason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEntitlementsBySource = `-- name: ListEntitlementsBySource :many
+SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at FROM entitlements_entitlements WHERE realm_id = $1 AND source = $2 AND source_ref = $3 ORDER BY created_at, id
+`
+
+type ListEntitlementsBySourceParams struct {
+	RealmID   string
+	Source    string
+	SourceRef string
+}
+
+func (q *Queries) ListEntitlementsBySource(ctx context.Context, arg ListEntitlementsBySourceParams) ([]EntitlementsEntitlement, error) {
+	rows, err := q.db.QueryContext(ctx, listEntitlementsBySource, arg.RealmID, arg.Source, arg.SourceRef)
 	if err != nil {
 		return nil, err
 	}
@@ -334,6 +516,30 @@ func (q *Queries) PutPlan(ctx context.Context, arg PutPlanParams) error {
 		arg.SeatMode,
 	)
 	return err
+}
+
+const updateBenefitRule = `-- name: UpdateBenefitRule :execrows
+UPDATE entitlements_benefit_rules SET grace_seconds = $1, ended_at = $2 WHERE realm_id = $3 AND id = $4
+`
+
+type UpdateBenefitRuleParams struct {
+	GraceSeconds int64
+	EndedAt      sql.NullString
+	RealmID      string
+	ID           string
+}
+
+func (q *Queries) UpdateBenefitRule(ctx context.Context, arg UpdateBenefitRuleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateBenefitRule,
+		arg.GraceSeconds,
+		arg.EndedAt,
+		arg.RealmID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateEntitlement = `-- name: UpdateEntitlement :execrows

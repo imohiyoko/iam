@@ -3747,6 +3747,69 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /v1/admin/orgs/{org_id}/benefit-rules:
+    get:
+      operationId: listBenefitRules
+      summary: 共有 Org の福利厚生の規則の一覧（ADR 0131）
+      description: 権限 `entitlements:manage`。作成の順。終えたものも含む。
+      parameters:
+        - { name: org_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: 規則
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BenefitRules" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      operationId: createBenefitRule
+      summary: 共有 Org の福利厚生の規則を作る（ADR 0131）
+      description: |
+        権限 `entitlements:manage`。共有 Org（負担する Org）の使えるメンバー（active で有効期間の中の Membership）ごとに、その人の
+        個人 Org へプランの利用権（`source: benefit`、`source_ref` は規則の ID、負担はこの Org）を作る。作った時点のメンバーにはすぐ付け、
+        その後は IAM の出来事と 1 時間ごとの見直しで合わせる。所属が終われば、その時刻に `grace_days` を足した時刻に利用権が終わる
+        （既定 0 日。猶予の間に戻れば続く）。プランは個人 Org を対象にでき、シート制でないこと（`409 org_kind_not_allowed`・
+        `400 invalid_benefit_rule`）。個人 Org の Org には作れない（`409 org_kind_not_allowed`）。`benefit_rule.created` を監査ログに残す。
+      parameters:
+        - { name: org_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BenefitRuleInput" }
+      responses:
+        "201":
+          description: 作った
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BenefitRule" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/benefit-rules/{rule_id}:end:
+    post:
+      operationId: endBenefitRule
+      summary: 福利厚生の規則を終える
+      description: |
+        権限 `entitlements:manage`。規則から作った利用権を今終える（データは個人 Org に結び付くので消さない）。終えていれば何もしない。
+        `benefit_rule.ended` を監査ログに残す。
+      parameters:
+        - { name: rule_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: 終えた
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BenefitRule" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /v1/admin/oauth/resources:
     get:
       operationId: listOAuthResources
@@ -5963,6 +6026,29 @@ components:
         limits:
           type: object
           additionalProperties: { type: integer, format: int64 }
+    BenefitRuleInput:
+      type: object
+      required: [plan_id]
+      properties:
+        plan_id: { type: string, maxLength: 64 }
+        grace_days: { type: integer, minimum: 0, maximum: 365, description: 所属の終わりから利用権の終わりまでの猶予（既定 0） }
+    BenefitRule:
+      type: object
+      required: [id, org_id, plan_id, grace_days, created_at]
+      properties:
+        id: { type: string }
+        org_id: { type: string }
+        plan_id: { type: string }
+        grace_days: { type: integer }
+        created_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time }
+    BenefitRules:
+      type: object
+      required: [rules]
+      properties:
+        rules:
+          type: array
+          items: { $ref: "#/components/schemas/BenefitRule" }
     OAuthResourceInput:
       type: object
       required: [uri, name, scopes]

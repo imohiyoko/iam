@@ -29,6 +29,8 @@ func Run(t *testing.T, newStore func(t *testing.T) entitlements.Store) {
 	t.Run("Rollback", func(t *testing.T) { rollback(t, newStore(t)) })
 	t.Run("AssignSeatConcurrent", func(t *testing.T) { assignSeatConcurrent(t, newStore(t)) })
 	t.Run("Cursor", func(t *testing.T) { cursor(t, newStore(t)) })
+	t.Run("BenefitRules", func(t *testing.T) { benefitRules(t, newStore(t)) })
+	t.Run("EntitlementsBySource", func(t *testing.T) { entitlementsBySource(t, newStore(t)) })
 }
 
 func tx(t *testing.T, s entitlements.Store, fn func(context.Context, entitlements.Tx) error) {
@@ -309,6 +311,82 @@ func cursor(t *testing.T, s entitlements.Store) {
 		}
 		if _, err := x.GetCursor(ctx, "other"); !errors.Is(err, errs.NotFound) {
 			t.Fatalf("other cursor: %v", err)
+		}
+		return nil
+	})
+}
+
+func benefitRules(t *testing.T, s entitlements.Store) {
+	r1 := entitlements.BenefitRule{ID: "bnr_1", RealmID: "rlm_1", OrgID: "org_a", PlanID: "pln_1", Grace: 72 * time.Hour, CreatedAt: T0.Add(time.Second)}
+	r2 := entitlements.BenefitRule{ID: "bnr_2", RealmID: "rlm_1", OrgID: "org_a", PlanID: "pln_2", CreatedAt: T0}
+	r3 := entitlements.BenefitRule{ID: "bnr_0", RealmID: "rlm_2", OrgID: "org_b", PlanID: "pln_1", CreatedAt: T0}
+	tx(t, s, func(ctx context.Context, tx entitlements.Tx) error {
+		for _, r := range []entitlements.BenefitRule{r1, r2, r3} {
+			if err := tx.CreateBenefitRule(ctx, r); err != nil {
+				return err
+			}
+		}
+		if err := tx.CreateBenefitRule(ctx, r1); !errors.Is(err, errs.Conflict) {
+			return fmt.Errorf("duplicate: err = %v", err)
+		}
+		return nil
+	})
+	tx(t, s, func(ctx context.Context, tx entitlements.Tx) error {
+		got, err := tx.GetBenefitRule(ctx, "rlm_1", "bnr_1")
+		if err != nil || got.Grace != r1.Grace || got.PlanID != "pln_1" || !got.CreatedAt.Equal(r1.CreatedAt) || got.EndedAt != nil {
+			return fmt.Errorf("rule = %+v %v", got, err)
+		}
+		list, err := tx.ListBenefitRulesByOrg(ctx, "rlm_1", "org_a")
+		if err != nil || len(list) != 2 || list[0].ID != "bnr_2" || list[1].ID != "bnr_1" {
+			return fmt.Errorf("by org = %+v %v", list, err)
+		}
+		r2.EndedAt, r2.Grace = ptr(T0.Add(time.Hour)), time.Hour
+		if err := tx.UpdateBenefitRule(ctx, r2); err != nil {
+			return err
+		}
+		missing := r2
+		missing.ID = "bnr_x"
+		if err := tx.UpdateBenefitRule(ctx, missing); !errors.Is(err, errs.NotFound) {
+			return fmt.Errorf("update missing: %v", err)
+		}
+		if _, err := tx.GetBenefitRule(ctx, "rlm_2", "bnr_1"); !errors.Is(err, errs.NotFound) {
+			return fmt.Errorf("other realm: %v", err)
+		}
+		return nil
+	})
+	tx(t, s, func(ctx context.Context, tx entitlements.Tx) error {
+		got, err := tx.GetBenefitRule(ctx, "rlm_1", "bnr_2")
+		if err != nil || got.EndedAt == nil || !got.EndedAt.Equal(T0.Add(time.Hour)) || got.Grace != time.Hour {
+			return fmt.Errorf("updated = %+v %v", got, err)
+		}
+		// 終えていない規則を realm と ID の順にページで返す。
+		page, err := tx.ListActiveBenefitRules(ctx, "", "", 1)
+		if err != nil || len(page) != 1 || page[0].ID != "bnr_1" {
+			return fmt.Errorf("page 1 = %+v %v", page, err)
+		}
+		page, err = tx.ListActiveBenefitRules(ctx, page[0].RealmID, page[0].ID, 10)
+		if err != nil || len(page) != 1 || page[0].ID != "bnr_0" || page[0].RealmID != "rlm_2" {
+			return fmt.Errorf("page 2 = %+v %v", page, err)
+		}
+		return nil
+	})
+}
+
+func entitlementsBySource(t *testing.T, s entitlements.Store) {
+	mk := func(id, ref string, src entitlements.Source, at time.Duration) entitlements.Entitlement {
+		return entitlements.Entitlement{ID: id, RealmID: "rlm_1", OrgID: "org_" + id, PlanID: "pln_1", Source: src, SourceRef: ref,
+			PayerOrgID: "org_a", StartsAt: T0, Status: entitlements.StatusActive, CreatedAt: T0.Add(at)}
+	}
+	tx(t, s, func(ctx context.Context, tx entitlements.Tx) error {
+		for _, e := range []entitlements.Entitlement{mk("e2", "bnr_1", entitlements.SourceBenefit, 2), mk("e1", "bnr_1", entitlements.SourceBenefit, 1),
+			mk("e3", "bnr_2", entitlements.SourceBenefit, 0), mk("e4", "bnr_1", entitlements.SourceManual, 0)} {
+			if err := tx.CreateEntitlement(ctx, e); err != nil {
+				return err
+			}
+		}
+		list, err := tx.ListEntitlementsBySource(ctx, "rlm_1", entitlements.SourceBenefit, "bnr_1")
+		if err != nil || len(list) != 2 || list[0].ID != "e1" || list[1].ID != "e2" {
+			return fmt.Errorf("by source = %+v %v", list, err)
 		}
 		return nil
 	})

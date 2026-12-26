@@ -178,7 +178,7 @@ func (s adminServer) usableMember(ctx context.Context, orgPublicID, userPublicID
 			return notMember
 		case err != nil:
 			return err
-		case m.Status != port.MembershipActive:
+		case !usableMembership(m, s.a.deps.Clock.Now()):
 			return notMember
 		}
 		return nil
