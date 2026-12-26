@@ -27,6 +27,7 @@ import (
 	"github.com/imohiyoko/iam/authn/hook"
 	"github.com/imohiyoko/iam/authn/method"
 	"github.com/imohiyoko/iam/authn/warning"
+	"github.com/imohiyoko/iam/shared/acr"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -55,6 +56,36 @@ type Config struct {
 	SecondFactorTTL time.Duration
 	// RecoveryTTL は復旧専用のセッションの寿命（4.12）。既定 15 分。
 	RecoveryTTL time.Duration
+	// ByAAL は、セッションを結んだ認証の強さ（acr.AAL で amr から求める。ADR 0093）ごとの寿命の上限（ADR 0134）。
+	// realm・Org で決まる値より短いときだけ効く。無い段・0 の項目は上限を置かない。
+	ByAAL map[int]Cap
+}
+
+// Cap は寿命の上限（ADR 0134）。0 の項目は上限を置かない。
+type Cap struct {
+	AbsoluteLifetime time.Duration
+	IdleTimeout      time.Duration
+}
+
+// capFor は amr の認証の強さに当てはまる上限。
+func (c Config) capFor(amr []string) Cap {
+	if len(c.ByAAL) == 0 {
+		return Cap{}
+	}
+	return c.ByAAL[acr.AAL(amr)]
+}
+
+// shorter は、上限 limit が置かれていて v より短ければ limit、それ以外は v（v が 0 なら上限をそのまま使う）。
+func shorter(v, limit time.Duration) time.Duration {
+	if limit > 0 && (v <= 0 || limit < v) {
+		return limit
+	}
+	return v
+}
+
+// idleTimeout はホストの無操作の期限に、amr の強さの上限を当てはめた値（一覧の絞り込み。Org の値は見ない）。
+func (c Config) idleTimeout(amr []string) time.Duration {
+	return shorter(c.IdleTimeout, c.capFor(amr).IdleTimeout)
 }
 
 // 失効の理由。
@@ -186,8 +217,9 @@ var ErrReauthRequired = errs.WithCode(errs.KindUnauthenticated, CodeReauthRequir
 // CodeReauthRequired は再認証を求めるエラーのコード。
 const CodeReauthRequired = "reauthentication_required"
 
-// limits は Org の段の値を realm の値で埋めて返す。Org がオフか orgID が空なら realm の値。
-func (m *Manager) limits(ctx context.Context, tx port.Tx, realmID, orgID string) (OrgLimits, error) {
+// limits は Org の段の値を realm の値で埋め、セッションを結んだ認証の強さ（amr）の上限を当てはめて返す（ADR 0134）。
+// Org がオフか orgID が空なら realm の値。
+func (m *Manager) limits(ctx context.Context, tx port.Tx, realmID, orgID string, amr []string) (OrgLimits, error) {
 	var l OrgLimits
 	if m.Orgs != nil && orgID != "" {
 		var err error
@@ -204,6 +236,9 @@ func (m *Manager) limits(ctx context.Context, tx port.Tx, realmID, orgID string)
 	if l.MaxAuthAge <= 0 {
 		l.MaxAuthAge = m.Config.MaxAuthAge
 	}
+	c := m.Config.capFor(amr)
+	l.AbsoluteLifetime = shorter(l.AbsoluteLifetime, c.AbsoluteLifetime)
+	l.IdleTimeout = shorter(l.IdleTimeout, c.IdleTimeout)
 	return l, nil
 }
 
@@ -437,7 +472,7 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 		}
 		s.ActiveOrgID, choices = picked.OrgID, picked.Choices
 	}
-	lim, err := m.limits(ctx, tx, in.RealmID, s.ActiveOrgID)
+	lim, err := m.limits(ctx, tx, in.RealmID, s.ActiveOrgID, s.AuthMethods)
 	if err != nil {
 		return Issued{}, err
 	}
@@ -958,7 +993,7 @@ func (m *Manager) check(ctx context.Context, tx port.Tx, s port.Session, now tim
 	if err != nil {
 		return time.Time{}, port.User{}, OrgLimits{}, err
 	}
-	lim, err := m.limits(ctx, tx, s.RealmID, s.ActiveOrgID)
+	lim, err := m.limits(ctx, tx, s.RealmID, s.ActiveOrgID, s.AuthMethods)
 	if err != nil {
 		return time.Time{}, port.User{}, OrgLimits{}, err
 	}
@@ -1240,7 +1275,7 @@ func (m *Manager) SwitchOrg(ctx context.Context, realmID, sessionID, orgID, ip, 
 			return err
 		}
 		// 切り替え先の Org の寿命を超えていれば再認証を求める（5.4）。
-		lim, err := m.limits(ctx, tx, realmID, picked.OrgID)
+		lim, err := m.limits(ctx, tx, realmID, picked.OrgID, old.AuthMethods)
 		if err != nil {
 			return err
 		}
@@ -1513,8 +1548,8 @@ func (m *Manager) List(ctx context.Context, realmID, userID string) ([]port.Sess
 			return err
 		}
 		for _, s := range all {
-			if s.RevokedAt == nil && now.Before(s.ExpiresAt) &&
-				(m.Config.IdleTimeout <= 0 || now.Before(s.LastSeenAt.Add(m.Config.IdleTimeout))) {
+			idle := m.Config.idleTimeout(s.AuthMethods)
+			if s.RevokedAt == nil && now.Before(s.ExpiresAt) && (idle <= 0 || now.Before(s.LastSeenAt.Add(idle))) {
 				out = append(out, s)
 			}
 		}

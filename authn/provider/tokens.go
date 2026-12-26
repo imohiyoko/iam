@@ -80,6 +80,9 @@ type Tokens struct {
 	Offline bool
 	// OfflineIdleTTL と OfflineMaxTTL は Offline の認可のリフレッシュトークンの無操作の期限と、認可の寿命（0 なら既定）。
 	OfflineIdleTTL, OfflineMaxTTL time.Duration
+	// OfflineByAAL は、認可に使った認証の強さ（acr.AAL で認可の amr から求める）ごとの Offline の認可の上限（ADR 0134）。
+	// OfflineIdleTTL・OfflineMaxTTL より短いときだけ効く。無い段・0 の項目は上限を置かない。
+	OfflineByAAL map[int]OfflineCap
 	// Issuer は iss（server.public_url）。
 	Issuer                               string
 	AccessTokenTTL, IDTokenTTL, GrantTTL time.Duration
@@ -151,7 +154,7 @@ func (t *Tokens) Exchange(ctx context.Context, tx port.Tx, cl port.Client, c Cod
 			return Issued{}, err
 		}
 		g.Scopes, g.Offline, g.AuthCredentialIDs = c.Scopes, true, creds
-		g.ExpiresAt = now.Add(ttlOr(t.OfflineMaxTTL, DefaultOfflineMaxTTL))
+		g.ExpiresAt = now.Add(t.offlineMaxTTL(g.AuthMethods))
 	}
 	if c.Resource != "" {
 		// 自前の API に向けた認可（RFC 8707）。アクセストークンの aud はリソースの URI（ADR 0112）。

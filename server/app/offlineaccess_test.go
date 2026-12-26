@@ -24,7 +24,15 @@ import (
 
 func newOfflineEnv(t *testing.T, on bool, extra ...string) *loginEnv {
 	t.Helper()
+	return newOfflineEnvWith(t, on, nil, extra...)
+}
+
+func newOfflineEnvWith(t *testing.T, on bool, mod func(*config.Config), extra ...string) *loginEnv {
+	t.Helper()
 	return newLoginEnvWith(t, func(c *config.Config) {
+		if mod != nil {
+			mod(c)
+		}
 		withIssuer(c)
 		c.Passkey.Origins = []string{passkeyOrigin}
 		names := slices.Clone(extra)
@@ -242,6 +250,40 @@ func TestOfflineAccessLifetime(t *testing.T) {
 	}
 	if status, apps := l.meGet(t, cookie, "/v1/me/offline-access"); status == 200 {
 		t.Fatalf("session should have expired: %v", apps)
+	}
+}
+
+// TestOfflineAccessLifetimeByAAL は、認可に使った認証の強さの上限（security.session.by_aal。ADR 0134）が
+// Offline の認可の無操作の期限と寿命を短くすることを確かめる。メールのコードのログインは AAL1。
+func TestOfflineAccessLifetimeByAAL(t *testing.T) {
+	l := newOfflineEnvWith(t, true, func(c *config.Config) {
+		c.Security.Session.ByAAL = map[string]config.AALLimits{
+			"aal1": {OfflineIdleTTL: config.Duration(10 * 24 * time.Hour), OfflineMaxTTL: config.Duration(40 * 24 * time.Hour)},
+		}
+	})
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	p := l.registerRP(t, owner, map[string]any{"token_endpoint_auth_method": "client_secret", "offline_access": true})
+	code, _ := p.login(t, "alice@example.com", offlineScope)
+	_, tok := p.exchange(t, code, nil)
+	rt := tok["refresh_token"].(string)
+	for day := 9; day < 40; day += 9 {
+		l.advance(9 * 24 * time.Hour)
+		status, next := p.refresh(t, rt)
+		if status != 200 {
+			t.Fatalf("refresh on day %d: %d %v", day, status, next)
+		}
+		rt = next["refresh_token"].(string)
+	}
+	l.advance(9 * 24 * time.Hour) // 45 日目：無操作の期限の内でも、上限の寿命を過ぎた
+	if status, _ := p.refresh(t, rt); status != 400 {
+		t.Fatalf("refresh after capped max lifetime: %d", status)
+	}
+
+	code, _ = p.login(t, "alice@example.com", offlineScope)
+	_, tok = p.exchange(t, code, nil)
+	l.advance(11 * 24 * time.Hour)
+	if status, _ := p.refresh(t, tok["refresh_token"].(string)); status != 400 {
+		t.Fatalf("refresh after capped idle: %d", status)
 	}
 }
 

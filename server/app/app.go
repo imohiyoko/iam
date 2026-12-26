@@ -450,7 +450,7 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 			AbsoluteLifetime: ss.AbsoluteLifetime.Default.D(), IdleTimeout: ss.IdleTimeout.Default.D(), MaxAuthAge: ss.MaxAuthAge.Default.D(),
 			ValidityMaxDelay: ss.ValidityMaxDelay.D(), RotationInterval: ss.RotationInterval.D(), RotationGrace: ss.RotationGrace.D(),
 			RequireSecondFactor: cfg.Security.SecondFactor.Required, SecondFactorTTL: cfg.Security.SecondFactor.TTL.D(),
-			RecoveryTTL: cfg.Security.Recovery.TTL.D(),
+			RecoveryTTL: cfg.Security.Recovery.TTL.D(), ByAAL: sessionCaps(ss),
 		},
 	}
 	via := make([]port.VerifiedVia, 0, len(rs.VerifiedVia))
@@ -576,7 +576,7 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	}
 	a.tokens = &provider.Tokens{Clock: d.Clock, Keys: a.keys, Sessions: a.sessions, Accounts: a.accounts, Orgs: a.orgs, Attributes: a.attributes, Issuer: a.issuer,
 		AccessTokenTTL: cfg.OIDC.AccessTokenTTL.D(), IDTokenTTL: cfg.OIDC.IDTokenTTL.D(), GrantTTL: cfg.OIDC.RefreshTokenTTL.D(),
-		OfflineIdleTTL: cfg.OIDC.OfflineIdleTTL.D(), OfflineMaxTTL: cfg.OIDC.OfflineMaxTTL.D(),
+		OfflineIdleTTL: cfg.OIDC.OfflineIdleTTL.D(), OfflineMaxTTL: cfg.OIDC.OfflineMaxTTL.D(), OfflineByAAL: offlineCaps(cfg.Security.Session),
 		ACR: plan.IsActive(feature.ACR), ResourceIndicators: a.resources != nil, JWTAccess: plan.IsActive(feature.JWTAccessTokens),
 		Offline: plan.IsActive(feature.OfflineAccess)}
 	if a.issuer != "" {
@@ -1025,4 +1025,30 @@ func flowHooks(cfg config.Config, d Deps, realm string, secrets map[string][]byt
 		r.Entries[name] = e
 	}
 	return r, nil
+}
+
+// sessionCaps は security.session.by_aal のセッションの上限（ADR 0134）。
+func sessionCaps(ss config.SessionRules) map[int]session.Cap {
+	by := ss.SessionByAAL()
+	if by == nil {
+		return nil
+	}
+	out := make(map[int]session.Cap, len(by))
+	for n, l := range by {
+		out[n] = session.Cap{AbsoluteLifetime: l.AbsoluteLifetime.D(), IdleTimeout: l.IdleTimeout.D()}
+	}
+	return out
+}
+
+// offlineCaps は security.session.by_aal の offline_access の認可の上限（ADR 0134）。
+func offlineCaps(ss config.SessionRules) map[int]provider.OfflineCap {
+	by := ss.SessionByAAL()
+	if by == nil {
+		return nil
+	}
+	out := make(map[int]provider.OfflineCap, len(by))
+	for n, l := range by {
+		out[n] = provider.OfflineCap{IdleTTL: l.OfflineIdleTTL.D(), MaxTTL: l.OfflineMaxTTL.D()}
+	}
+	return out
 }

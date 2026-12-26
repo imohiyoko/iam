@@ -39,6 +39,20 @@ security:
 	}
 }
 
+func TestSessionByAAL(t *testing.T) {
+	c, err := Parse([]byte("dev: true\nsecurity: {session: {by_aal: {aal1: {absolute_lifetime: 1d, idle_timeout: 1h}, aal2: {offline_max_ttl: 30d}}}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := c.Security.Session.SessionByAAL()
+	if len(by) != 2 || by[1].AbsoluteLifetime.D() != 24*time.Hour || by[1].IdleTimeout.D() != time.Hour || by[2].OfflineMaxTTL.D() != 30*24*time.Hour {
+		t.Fatalf("by_aal = %+v", by)
+	}
+	if c, err = Parse([]byte("dev: true\n")); err != nil || c.Security.Session.SessionByAAL() != nil {
+		t.Fatalf("unset by_aal = %v, %v", c.Security.Session.SessionByAAL(), err)
+	}
+}
+
 func TestParseEmptyUsesDefaults(t *testing.T) {
 	c, err := Parse([]byte("dev: true\n"))
 	if err != nil {
@@ -82,6 +96,9 @@ func TestParseRejects(t *testing.T) {
 		"cert header format":      "dev: true\nserver: {client_certificates: {header: X, proxies: [10.0.0.1], header_format: xml}}\n",
 		"mtls without cert":       "dev: true\nserver: {client_certificates: {mtls_addr: ':8443'}}\n",
 		"retired before access":   "dev: true\noidc: {access_token_ttl: 8d}\n",
+		"by_aal unknown key":      "dev: true\nsecurity: {session: {by_aal: {aal4: {idle_timeout: 1h}}}}\n",
+		"by_aal negative":         "dev: true\nsecurity: {session: {by_aal: {aal1: {idle_timeout: -1h}}}}\n",
+		"by_aal offline order":    "dev: true\nsecurity: {session: {by_aal: {aal1: {offline_idle_ttl: 10d, offline_max_ttl: 5d}}}}\n",
 		"mtls same addr":          "dev: true\nserver: {public_addr: ':1', admin_addr: ':2', client_certificates: {mtls_addr: ':1', cert_file: a, key_file: b}}\n",
 	}
 	for name, y := range cases {

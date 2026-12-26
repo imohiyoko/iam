@@ -116,6 +116,12 @@ security:
     validity_max_delay: 30s  # 失効などが検証に反映されるまでの遅れの上限
     rotation_interval: 1h    # Cookie のセッションの ID を入れ替える間隔（0 で入れ替えない）
     rotation_grace: 1m       # 入れ替え前の ID を使える猶予
+    # セッションを結んだ認証の強さ（AAL。amr から求める。ADR 0093）ごとの上限（ADR 0134）。書いた項目だけ、上の値・Org の値・
+    # oidc.offline_* より短くする（長くはしない）。書かなければ今までどおり。認証し直せば、そのときの強さで決め直す。
+    # AAL1 はパスワードだけ・メールのコードだけ・外部 ID、AAL2 は本人確認つきの passkey・パスワードと TOTP など。
+    # by_aal:
+    #   aal1: { absolute_lifetime: 1d, idle_timeout: 2h, offline_idle_ttl: 7d, offline_max_ttl: 30d }
+    #   aal2: { absolute_lifetime: 30d }
   # 本人が乗っ取りに気づいて止める（フィーチャー takeover_response。ADR 0133）。「自分ではない」の報告で締め出した端末は、
   # このアカウントには block_ttl の間入れない。
   # takeover:

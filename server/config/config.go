@@ -661,6 +661,52 @@ type SessionRules struct {
 	RotationInterval Duration `yaml:"rotation_interval"`
 	// RotationGrace は入れ替え前の ID を使える猶予。
 	RotationGrace Duration `yaml:"rotation_grace"`
+	// ByAAL はセッションを結んだ認証の強さ（AAL。amr から求める。ADR 0093）ごとの寿命の上限（ADR 0134）。
+	// キーは aal0〜aal3。書いた項目だけ、realm・Org で決まる値と oidc の offline_* より短くする（長くはしない）。
+	ByAAL map[string]AALLimits `yaml:"by_aal"`
+}
+
+// AALLimits は認証の強さ 1 段の寿命の上限（ADR 0134）。0 の項目は上限を置かない。
+type AALLimits struct {
+	AbsoluteLifetime Duration `yaml:"absolute_lifetime"`
+	IdleTimeout      Duration `yaml:"idle_timeout"`
+	// OfflineIdleTTL と OfflineMaxTTL は offline_access の認可（ADR 0126）の上限。認可に使った認証の強さで決める。
+	OfflineIdleTTL Duration `yaml:"offline_idle_ttl"`
+	OfflineMaxTTL  Duration `yaml:"offline_max_ttl"`
+}
+
+// AALKeys は security.session.by_aal のキー（添字が AAL）。
+var AALKeys = []string{"aal0", "aal1", "aal2", "aal3"}
+
+// SessionByAAL は security.session.by_aal を AAL の数で引ける形にする（設定の検査で確かめ済み）。
+func (s SessionRules) SessionByAAL() map[int]AALLimits {
+	if len(s.ByAAL) == 0 {
+		return nil
+	}
+	out := make(map[int]AALLimits, len(s.ByAAL))
+	for n, k := range AALKeys {
+		if l, ok := s.ByAAL[k]; ok {
+			out[n] = l
+		}
+	}
+	return out
+}
+
+func (s SessionRules) validateByAAL() []string {
+	var problems []string
+	for k, l := range s.ByAAL {
+		if !slices.Contains(AALKeys, k) {
+			problems = append(problems, fmt.Sprintf("security.session.by_aal: unknown key %q (use aal0 to aal3)", k))
+			continue
+		}
+		if l.AbsoluteLifetime < 0 || l.IdleTimeout < 0 || l.OfflineIdleTTL < 0 || l.OfflineMaxTTL < 0 {
+			problems = append(problems, fmt.Sprintf("security.session.by_aal.%s: durations must not be negative", k))
+		}
+		if l.OfflineIdleTTL > 0 && l.OfflineMaxTTL > 0 && l.OfflineMaxTTL < l.OfflineIdleTTL {
+			problems = append(problems, fmt.Sprintf("security.session.by_aal.%s.offline_max_ttl must be at least offline_idle_ttl", k))
+		}
+	}
+	return problems
 }
 
 // DurationRule は時間の項目の、既定値と realm・Org が設定できる範囲。
@@ -1144,6 +1190,7 @@ func (c Config) Validate() error {
 	if c.Security.Session.ValidityMaxDelay.D() <= 0 {
 		problems = append(problems, "security.session.validity_max_delay must be positive")
 	}
+	problems = append(problems, c.Security.Session.validateByAAL()...)
 	if _, ok := id.Generators[c.IDs.Internal]; !ok {
 		problems = append(problems, fmt.Sprintf("ids.internal: unknown generator %q", c.IDs.Internal))
 	}

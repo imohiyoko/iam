@@ -363,3 +363,72 @@ func TestCompleteSecondFactorKeepsAuthenticatedAt(t *testing.T) {
 		t.Fatalf("AuthenticatedAt = %v, want %v", out.Session.AuthenticatedAt, first.Session.AuthenticatedAt)
 	}
 }
+
+func issueWith(t *testing.T, k *testkit.Kit, m *session.Manager, u port.User, amr []string, replaceToken string) session.Issued {
+	t.Helper()
+	var out session.Issued
+	k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		var err error
+		out, err = m.Issue(ctx, tx, session.Issue{RealmID: k.RealmID, UserID: u.ID, AuthMethods: amr,
+			IP: "192.0.2.10", UserAgent: "test-agent", ReplaceToken: replaceToken})
+		return err
+	})
+	return out
+}
+
+// セッションを結んだ認証の強さ（AAL）ごとの寿命の上限（ADR 0134）。
+func TestLifetimeByAAL(t *testing.T) {
+	k, m, u := setup(t)
+	m.Config.ByAAL = map[int]session.Cap{
+		1: {AbsoluteLifetime: 24 * time.Hour, IdleTimeout: time.Hour},
+		3: {AbsoluteLifetime: 365 * 24 * time.Hour}, // realm の値より長い上限は効かない
+	}
+	weak := issueWith(t, k, m, u, []string{"otp"}, "")           // AAL1
+	strong := issueWith(t, k, m, u, []string{"hwk", "user"}, "") // AAL2（上限なし）
+	if want := weak.Session.AuthenticatedAt.Add(24 * time.Hour); !weak.Session.ExpiresAt.Equal(want) {
+		t.Fatalf("AAL1 expires_at = %v, want %v", weak.Session.ExpiresAt, want)
+	}
+	if want := strong.Session.AuthenticatedAt.Add(cfg.AbsoluteLifetime); !strong.Session.ExpiresAt.Equal(want) {
+		t.Fatalf("AAL2 expires_at = %v, want %v", strong.Session.ExpiresAt, want)
+	}
+	k.Clock.Advance(time.Hour)
+	mustInvalid(t, m, k.RealmID, weak.Token)
+	mustValid(t, m, k.RealmID, strong.Token)
+	if got := list(t, k, m, u); len(got) != 1 || got[0].ID != strong.Session.ID {
+		t.Fatalf("list = %v, want only the AAL2 session", got)
+	}
+
+	// ログインし直す（step-up）と、そのときの認証の強さで決め直す。系列は引き継ぐ。
+	weak = issueWith(t, k, m, u, []string{"otp"}, "")
+	up := issueWith(t, k, m, u, []string{"pwd", "otp", "mfa"}, weak.Token) // AAL2
+	if up.Session.SID != weak.Session.SID {
+		t.Fatalf("sid = %q, want %q", up.Session.SID, weak.Session.SID)
+	}
+	k.Clock.Advance(2 * time.Hour)
+	mustValid(t, m, k.RealmID, up.Token)
+
+	// 上限を後から足せば、ValidityMaxDelay の内に既存のセッションにも効く。
+	m.Config.ByAAL[2] = session.Cap{IdleTimeout: time.Hour}
+	k.Clock.Advance(cfg.ValidityMaxDelay)
+	mustInvalid(t, m, k.RealmID, strong.Token)
+}
+
+// 上限を置かなければ今までどおり（ADR 0134）。
+func TestLifetimeByAALUnset(t *testing.T) {
+	k, m, u := setup(t)
+	is := issueWith(t, k, m, u, []string{"otp"}, "")
+	if want := is.Session.AuthenticatedAt.Add(cfg.AbsoluteLifetime); !is.Session.ExpiresAt.Equal(want) {
+		t.Fatalf("expires_at = %v, want %v", is.Session.ExpiresAt, want)
+	}
+	k.Clock.Advance(cfg.IdleTimeout - time.Minute)
+	mustValid(t, m, k.RealmID, is.Token)
+}
+
+func list(t *testing.T, k *testkit.Kit, m *session.Manager, u port.User) []port.Session {
+	t.Helper()
+	out, err := m.List(context.Background(), k.RealmID, u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
