@@ -142,6 +142,13 @@ outbox:
   batch: 100
 
 # 証明済みのドメインの確かめ直し（フィーチャー org_managed_users。ADR 0087）。
+# 課金のプラン・利用権・シート（フィーチャー entitlements、既定オフ。ADR 0131）。storage を省略すると、上の storage と同じ DB に
+# entitlements_ の表を作る。IAM の DB と分けて運ぶなら、別の DB を指す（driver は storage と同じ種類から選ぶ）。
+# entitlements:
+#   storage:
+#     driver: postgres
+#     dsn: postgres://iam:secret@ent-db.example.com:5432/entitlements?sslmode=verify-full
+
 org_domains:
   recheck: 1d  # 1つのドメインの TXT を確かめ直す間隔（0 で確かめ直さない）
   grace: 7d    # TXT が見つからなくなってから証明を外すまでの猶予

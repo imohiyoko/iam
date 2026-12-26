@@ -94,6 +94,8 @@ const (
 	StandardClaims = "standard_claims"
 	// SessionBinding はログインの後のセッションの端末・接続元の変化を見て、乗っ取りの兆候を見つける（ADR 0128）。
 	SessionBinding = "session_binding"
+	// Entitlements は課金のプラン・利用権・シートの割り当てと、その判定（IAM の外の領域。ADR 0131）。
+	Entitlements = "entitlements"
 )
 
 // Feature はバイナリに含まれるフィーチャーの宣言。
