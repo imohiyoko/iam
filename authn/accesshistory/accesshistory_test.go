@@ -282,10 +282,11 @@ type flaky struct {
 
 func (f *flaky) Tx(ctx context.Context, fn func(context.Context, port.Tx) error) error {
 	return f.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		before, _ := tx.AccessHistory().Count(ctx)
 		if err := fn(ctx, tx); err != nil {
 			return err
 		}
-		if n, _ := tx.AccessHistory().Count(ctx); n > 0 && f.fail > 0 {
+		if n, _ := tx.AccessHistory().Count(ctx); n > before && f.fail > 0 {
 			f.fail--
 			return errors.New("storage down")
 		}
@@ -376,6 +377,17 @@ func TestProjectHandoffKeepsTheFailureCount(t *testing.T) {
 	st := &flaky{Storage: f.k.Storage, fail: 1 << 30}
 	a := &accesshistory.Service{Storage: st, Cache: cache, Crypter: f.k.Crypter, Clock: f.k.Clock}
 	b := &accesshistory.Service{Storage: st, Cache: cache, Crypter: f.k.Crypter, Clock: f.k.Clock}
+	// 前のイベントで 1 度失敗してから進んでも、次のイベントの回数は 1 から数えて記録する。
+	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_0", Details: map[string]any{"sid": "ses_0"}})
+	st.fail = 1
+	if _, err := a.Flush(f.ctx); err == nil {
+		t.Fatal("first attempt succeeded")
+	}
+	if n, err := a.Flush(f.ctx); err != nil || n != 1 {
+		t.Fatalf("retry = %d, %v", n, err)
+	}
+	st.fail = 1 << 30
+	f.k.Clock.Advance(time.Minute)
 	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_A", Details: map[string]any{"sid": "ses_A"}})
 	// 枠ごとに持ち主が入れ替わっても、失敗の回数は通しで数え、上限で飛ばす。
 	for i := range accesshistory.MaxOtherAttempts {
@@ -383,13 +395,11 @@ func TestProjectHandoffKeepsTheFailureCount(t *testing.T) {
 		if i%2 == 1 {
 			s = b
 		}
-		if _, err := s.Flush(f.ctx); err == nil && i < accesshistory.MaxOtherAttempts-1 {
-			t.Fatalf("attempt %d succeeded", i+1)
+		_, err := s.Flush(f.ctx)
+		if last := i == accesshistory.MaxOtherAttempts-1; (err == nil) != last {
+			t.Fatalf("attempt %d: %v", i+1, err)
 		}
 		f.k.Clock.Advance(time.Minute)
-	}
-	if got := accesshistory.Next(b); got < 2 {
-		t.Errorf("not skipped: next = %d", got)
 	}
 }
 

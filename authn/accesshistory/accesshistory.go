@@ -353,7 +353,8 @@ func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
 		if ok {
 			n++
 		}
-		s.next = r.Seq + 1
+		// 先に進んだら失敗の回数を戻す（記録する位置で、次のイベントの回数を前のイベントの回数と比べないため）。
+		s.next, s.failSeq, s.failures = r.Seq+1, 0, 0
 	}
 	return n, len(rs) >= s.batch(), nil
 }
