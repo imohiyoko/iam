@@ -1247,7 +1247,10 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 - `takeover_response`（ADR 0133）：本人が乗っ取りに気づいて止める。セッションに端末（`device_id`）と系列の始まり
   （`lineage_started_at`）を持たせ、`GET /v1/me/sessions` に系列・端末・User-Agent を出す。本人が自分より先に始まった系列を
   失効させるには、直近の認証（`me:sessions`）と、対象の系列が始まった時点で持っていた認証手段でのログインを求める
-  （`403 older_credential_required`）。自分より後に始まった系列はそのまま切れる。報告・端末の締め出し・見直しは後続
+  （`403 older_credential_required`）。自分より後に始まった系列はそのまま切れる。`POST /v1/me/sessions/{id}:report` は同じ確認の
+  後に系列を切り、その端末をこのアカウントに限って締め出す（`security.takeover.block_ttl`、既定 90 日。ログインは本人確認の後に
+  `403 device_blocked`）。本人はほかの端末から外すか、締め出された端末から前からのメールへのリンクで解く。運営者も外せる。
+  見直しは後続
 
 ### 11.18 本人の Personal Access Token
 

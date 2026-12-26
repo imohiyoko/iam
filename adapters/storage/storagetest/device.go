@@ -204,3 +204,75 @@ func testNetworkProfiles(t *testing.T, h Harness) {
 		return nil
 	})
 }
+
+// 本人が締め出した端末（authn_device_blocks。ADR 0133）の契約。
+
+func newDeviceBlock(realmID, userID, lookup string) port.DeviceBlock {
+	return port.DeviceBlock{ID: id.New(id.DeviceBlock), PublicID: id.NewExternal(id.DeviceBlock), RealmID: realmID, UserID: userID,
+		Lookup: []byte(lookup), DeviceID: "dev_x", ReportedSID: "ses_x", TargetStartedAt: T0.Add(-time.Hour), CreatedAt: T0,
+		ExpiresAt: T0.Add(90 * 24 * time.Hour)}
+}
+
+func testDeviceBlocks(t *testing.T, h Harness) {
+	s, _ := open(t, h)
+	r, u, other := id.New(id.Realm), id.New(id.User), id.New(id.User)
+	a, b := newDeviceBlock(r, u, "browser-1"), newDeviceBlock(r, u, "browser-2")
+	b.CreatedAt = T0.Add(time.Second)
+	tx(t, s, func(ctx context.Context, tx port.Tx) error {
+		repo := tx.DeviceBlocks()
+		for _, x := range []port.DeviceBlock{a, b, newDeviceBlock(r, other, "browser-1"), newDeviceBlock(id.New(id.Realm), u, "browser-1")} {
+			if err := repo.Create(ctx, x); err != nil {
+				return err
+			}
+		}
+		// 締め出しはユーザーと端末の組み合わせで一意。同じ端末をほかのユーザー・ほかの realm で締め出せる。
+		if err := conflict("same lookup for user", repo.Create(ctx, newDeviceBlock(r, u, "browser-1"))); err != nil {
+			return err
+		}
+		dup := newDeviceBlock(r, other, "x")
+		dup.PublicID = a.PublicID
+		if err := conflict("same public id", repo.Create(ctx, dup)); err != nil {
+			return err
+		}
+		list, err := repo.ListByUser(ctx, r, u)
+		if err != nil || len(list) != 2 || !reflect.DeepEqual(list[0], a) || list[1].ID != b.ID {
+			return fmt.Errorf("list = %+v, %v; want [%+v, b]", list, err, a)
+		}
+		got, err := repo.Find(ctx, r, u, []byte("browser-1"))
+		if err != nil || got.ID != a.ID {
+			return fmt.Errorf("find = %+v, %v", got, err)
+		}
+		if err := notFound("find other lookup", second(repo.Find(ctx, r, u, []byte("browser-3")))); err != nil {
+			return err
+		}
+		if got, err := repo.GetByPublicID(ctx, r, b.PublicID); err != nil || got.ID != b.ID {
+			return fmt.Errorf("get by public id = %+v, %v", got, err)
+		}
+		if err := notFound("other realm", second(repo.GetByPublicID(ctx, id.New(id.Realm), b.PublicID))); err != nil {
+			return err
+		}
+		if err := repo.Delete(ctx, r, a.ID); err != nil {
+			return err
+		}
+		if err := notFound("delete twice", repo.Delete(ctx, r, a.ID)); err != nil {
+			return err
+		}
+		if n, err := repo.DeleteByUser(ctx, r, u); err != nil || n != 1 {
+			return fmt.Errorf("delete by user = %d, %v", n, err)
+		}
+		if n, err := count(repo.ListByUser(ctx, r, other)); err != nil || n != 1 {
+			return fmt.Errorf("other user = %d, %v", n, err)
+		}
+		n, err := repo.Count(ctx)
+		if err != nil || n != 2 {
+			return fmt.Errorf("count = %d, %v", n, err)
+		}
+		if n, err := repo.Purge(ctx, 1); err != nil || n != 1 {
+			return fmt.Errorf("purge = %d, %v", n, err)
+		}
+		if n, err := repo.Count(ctx); err != nil || n != 1 {
+			return fmt.Errorf("count after purge = %d, %v", n, err)
+		}
+		return nil
+	})
+}

@@ -138,3 +138,97 @@ func (r networkProfiles) Purge(_ context.Context, limit int) (int, error) {
 	}
 	return len(keys), nil
 }
+
+// deviceBlocks は本人が締め出した端末（ADR 0133）。
+type deviceBlocks struct{ t *tx }
+
+func cloneBlock(b port.DeviceBlock) port.DeviceBlock {
+	b.Lookup = bytes.Clone(b.Lookup)
+	return b
+}
+
+func (r deviceBlocks) Create(_ context.Context, b port.DeviceBlock) error {
+	if _, ok := r.t.s.deviceBlocks[b.ID]; ok {
+		return errs.New(errs.KindConflict, "device block %s exists", b.ID)
+	}
+	for _, x := range r.t.s.deviceBlocks {
+		if x.RealmID != b.RealmID {
+			continue
+		}
+		if x.PublicID == b.PublicID {
+			return errs.New(errs.KindConflict, "device block public id exists in realm")
+		}
+		if x.UserID == b.UserID && bytes.Equal(x.Lookup, b.Lookup) {
+			return errs.New(errs.KindConflict, "device block exists for user")
+		}
+	}
+	setKey(r.t, r.t.s.deviceBlocks, b.ID, cloneBlock(b))
+	return nil
+}
+
+func (r deviceBlocks) ListByUser(_ context.Context, realmID, userID string) ([]port.DeviceBlock, error) {
+	var out []port.DeviceBlock
+	for _, x := range r.t.s.deviceBlocks {
+		if x.RealmID == realmID && x.UserID == userID {
+			out = append(out, cloneBlock(x))
+		}
+	}
+	sortByCreated(out, func(x port.DeviceBlock) (time.Time, string) { return x.CreatedAt, x.ID })
+	return out, nil
+}
+
+func (r deviceBlocks) Find(_ context.Context, realmID, userID string, lookup []byte) (port.DeviceBlock, error) {
+	for _, x := range r.t.s.deviceBlocks {
+		if x.RealmID == realmID && x.UserID == userID && bytes.Equal(x.Lookup, lookup) {
+			return cloneBlock(x), nil
+		}
+	}
+	return port.DeviceBlock{}, errs.New(errs.KindNotFound, "device block")
+}
+
+func (r deviceBlocks) GetByPublicID(_ context.Context, realmID, publicID string) (port.DeviceBlock, error) {
+	for _, x := range r.t.s.deviceBlocks {
+		if x.RealmID == realmID && x.PublicID == publicID {
+			return cloneBlock(x), nil
+		}
+	}
+	return port.DeviceBlock{}, errs.New(errs.KindNotFound, "device block")
+}
+
+func (r deviceBlocks) Delete(_ context.Context, realmID, id string) error {
+	if _, err := get(r.t.s.deviceBlocks, realmID, id, func(b port.DeviceBlock) string { return b.RealmID }, "device block"); err != nil {
+		return err
+	}
+	deleteKey(r.t, r.t.s.deviceBlocks, id)
+	return nil
+}
+
+func (r deviceBlocks) DeleteByUser(_ context.Context, realmID, userID string) (int, error) {
+	var keys []string
+	for k, x := range r.t.s.deviceBlocks {
+		if x.RealmID == realmID && x.UserID == userID {
+			keys = append(keys, k)
+		}
+	}
+	for _, k := range keys {
+		deleteKey(r.t, r.t.s.deviceBlocks, k)
+	}
+	return len(keys), nil
+}
+
+func (r deviceBlocks) Count(context.Context) (int, error) { return len(r.t.s.deviceBlocks), nil }
+
+func (r deviceBlocks) Purge(_ context.Context, limit int) (int, error) {
+	keys := make([]string, 0, len(r.t.s.deviceBlocks))
+	for k := range r.t.s.deviceBlocks {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	if len(keys) > limit {
+		keys = keys[:max(limit, 0)]
+	}
+	for _, k := range keys {
+		deleteKey(r.t, r.t.s.deviceBlocks, k)
+	}
+	return len(keys), nil
+}

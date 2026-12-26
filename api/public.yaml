@@ -743,6 +743,51 @@ paths:
                   released: { type: integer }
         "400": { $ref: "#/components/responses/BadRequest" }
 
+  /v1/device-blocks:request-release:
+    post:
+      operationId: requestDeviceBlockRelease
+      parameters:
+        - $ref: "#/components/parameters/BotToken"
+      summary: 締め出された端末から、締め出しの解除を頼む（フィーチャー takeover_response。ADR 0133）
+      description: |
+        ログインなしで、締め出された端末（端末の Cookie）から頼む。このアカウントでこの端末を締め出していれば、締め出しの
+        もとになった報告の系列が始まった時点で確認済みだったメールへ、解除のリンク（通知 `device_block_release`）を送る。
+        応答はアカウント・締め出しの有無で変えない（4.9）。フィーチャーが動いていなければ 404。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, maxLength: 254 }
+      responses:
+        "202": { description: 受け付けた（送ったかどうかは返さない） }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "403": { $ref: "#/components/responses/BotCheckRequired" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
+  /v1/device-blocks:release:
+    post:
+      operationId: completeDeviceBlockRelease
+      summary: 解除のリンクのトークンで、端末の締め出しを解く（フィーチャー takeover_response。ADR 0133）
+      description: 通知 `device_block_release` のトークンを渡す。トークンは1回限り。セッションは出さない（解いた後にログインし直す）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, maxLength: 128 }
+      responses:
+        "204": { description: 解いた }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /v1/recovery/email:verify:
     post:
       operationId: verifyEmailRecovery
@@ -968,6 +1013,87 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
         "204": { description: 失効した（既に失効していても 204） }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/me/sessions/{id}:report:
+    post:
+      operationId: reportMySession
+      summary: 本人のセッションを「自分ではない」と報告する（フィーチャー takeover_response。ADR 0133）
+      description: |
+        そのセッションのログインの系列を失効させ（理由 `reported_by_user`）、`block_device` なら（既定）その端末をこの
+        アカウントに限って締め出す（`security.takeover.block_ttl`、既定 90 日）。今のセッションと同じ端末は締め出さない。
+        本人の確認済みのメールに通知 `takeover_reported` を送る。確認は `:revoke` と同じ（自分より先に始まった系列は、
+        直近の認証と、その系列が始まった時点で持っていた認証手段でのログインが要る）。今のセッションの系列は報告できない（400）。
+        フィーチャーが動いていなければ 404。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                block_device: { type: boolean, default: true, description: その端末をこのアカウントで締め出すか }
+      responses:
+        "200":
+          description: 報告した
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked]
+                properties:
+                  revoked: { type: integer, description: 失効させたセッションの数 }
+                  block:
+                    $ref: "#/components/schemas/DeviceBlock"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/me/device-blocks:
+    get:
+      operationId: listMyDeviceBlocks
+      summary: 本人が締め出した端末の一覧（期限の切れていないもの。フィーチャー takeover_response。ADR 0133）
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 締め出した順
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [blocks]
+                properties:
+                  blocks:
+                    type: array
+                    items: { $ref: "#/components/schemas/DeviceBlock" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/me/device-blocks/{id}:remove:
+    post:
+      operationId: removeMyDeviceBlock
+      summary: 端末の締め出しを解く（フィーチャー takeover_response。ADR 0133）
+      description: |
+        直近の認証が要る（`me:sessions`。無ければ 401 `reauthentication_required`）。締め出しのもとになった報告の系列より
+        後に始まったセッションからは、その系列が始まった時点で持っていた認証手段でのログインが要る（無ければ 403
+        `older_credential_required`）。乗っ取った人が、自分の端末の締め出しを解けないようにする。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: 解いた }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Denied" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -3601,6 +3727,14 @@ components:
         country: { type: string, description: 最後のログインの国（ISO 3166-1 alpha-2。フィーチャー login_risk と GeoIP があるときだけ） }
         confirmed: { type: boolean, description: 強い認証（AAL2 以上）のログインに使われたか }
         current: { type: boolean, description: 今のリクエストの端末か }
+    DeviceBlock:
+      type: object
+      required: [id, created_at, expires_at]
+      properties:
+        id: { type: string, description: 締め出しの ID（dbk_…） }
+        device_id: { type: string, description: 締め出した端末の ID（`/v1/me/devices` の id。端末の記録は後で消えていることがある） }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
     Session:
       type: object
       required: [id, authenticated_at, last_seen_at, expires_at, auth_methods, current]

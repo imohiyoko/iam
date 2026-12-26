@@ -215,6 +215,43 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /v1/admin/users/{id}/device-blocks:
+    get:
+      operationId: listUserDeviceBlocks
+      summary: ユーザーが締め出した端末の一覧（期限の切れていないもの。フィーチャー takeover_response。ADR 0133）
+      description: 権限 `users:read`。フィーチャーが動いていなければ 404。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 締め出した順
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [blocks]
+                properties:
+                  blocks:
+                    type: array
+                    items: { $ref: "#/components/schemas/DeviceBlock" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/users/{id}/device-blocks/{block_id}:remove:
+    post:
+      operationId: removeUserDeviceBlock
+      summary: ユーザーの端末の締め出しを解く（フィーチャー takeover_response。ADR 0133）
+      description: 権限 `credentials:revoke`（本人が誤って自分の端末を締め出したときの戻し方の 1 つ）。監査ログ `device.unblocked`（by は operator）。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: block_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: 解いた }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /v1/admin/users/{id}:unlock:
     post:
       operationId: unlockUser
@@ -4728,6 +4765,14 @@ components:
         locked: { type: boolean, description: どちらかがロックか待ち時間の間か }
         login_id: { $ref: "#/components/schemas/LockoutState" }
         second_factor: { $ref: "#/components/schemas/LockoutState" }
+    DeviceBlock:
+      type: object
+      required: [id, created_at, expires_at]
+      properties:
+        id: { type: string, description: 締め出しの ID（dbk_…） }
+        device_id: { type: string, description: 締め出した端末の ID（`/v1/me/devices` の id。端末の記録は後で消えていることがある） }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
     UserNetworks:
       type: object
       required: [observations, established, networks]

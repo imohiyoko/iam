@@ -101,6 +101,7 @@ const (
 	RefreshToken   Prefix = "rtk"
 	Credential     Prefix = "crd" // 汎用の認証情報（authn_credentials。ADR 0090）
 	KnownDevice    Prefix = "dev" // 本人がログインした端末（authn_known_devices。ADR 0105）
+	DeviceBlock    Prefix = "dbk" // 本人が締め出した端末（authn_device_blocks。ADR 0133）
 	PAT            Prefix = "pat" // 本人の Personal Access Token（authn_personal_access_tokens。ADR 0109）
 	RecoveryCode   Prefix = "rcv"
 	Notification   Prefix = "ntf"

@@ -53,6 +53,8 @@ type Tx interface {
 	KnownDevices() KnownDeviceRepo
 	// NetworkProfiles はユーザーが普段使う接続元の一覧（フィーチャー session_binding。ADR 0128）。
 	NetworkProfiles() NetworkProfileRepo
+	// DeviceBlocks は本人が締め出した端末（フィーチャー takeover_response。ADR 0133）。
+	DeviceBlocks() DeviceBlockRepo
 	RecoveryCodes() RecoveryCodeRepo
 	Suspensions() SuspensionRepo
 	ScheduledEvents() ScheduledEventRepo

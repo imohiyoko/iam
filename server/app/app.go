@@ -53,6 +53,7 @@ import (
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/authn/sessionbinding"
 	"github.com/imohiyoko/iam/authn/ssf"
+	"github.com/imohiyoko/iam/authn/takeover"
 	"github.com/imohiyoko/iam/authn/vci"
 	"github.com/imohiyoko/iam/authn/warning"
 	"github.com/imohiyoko/iam/authn/workloadidentity"
@@ -174,8 +175,10 @@ type App struct {
 	devices *device.Service
 	// binding はログインの後のセッションの端末・接続元の監視（フィーチャー session_binding。ADR 0128）。nil なら見ない。
 	binding *sessionbinding.Guard
-	bot     *botcheck.Guard
-	links   *loginlink.Service
+	// takeover は「自分ではない」の報告と端末の締め出し（フィーチャー takeover_response。ADR 0133）。nil なら動いていない。
+	takeover *takeover.Service
+	bot      *botcheck.Guard
+	links    *loginlink.Service
 	// recovery はリカバリーコードと復旧の完了（4.12）。
 	recovery    *recovery.Service
 	lockRelease *lockrelease.Service

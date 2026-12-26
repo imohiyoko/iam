@@ -2,11 +2,13 @@ package app
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/authn/takeover"
+	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/feature"
 	"github.com/imohiyoko/iam/shared/id"
@@ -189,5 +191,188 @@ func TestTakeoverPasswordSetAfterTarget(t *testing.T) {
 	}
 	if code, out := l.bearerDo(t, "POST", pwSession, "/v1/me/sessions/"+sessionID(t, mine)+":revoke", nil); code != 403 || out["error"] != takeover.CodeOlderCredentialRequired {
 		t.Fatalf("revoke with newer password: %d %v", code, out)
+	}
+}
+
+// reportFlow は端末 A で本人が入り、後から端末 B で乗っ取った人が（メールのコードで）入った状態を作る。
+func (l *loginEnv) reportFlow(t *testing.T, email string) (devA, devB *string, mine, theirs string) {
+	t.Helper()
+	a, b := "", ""
+	devA, devB = &a, &b
+	l.device = devA
+	l.login(t, email) // 新規登録
+	l.fake().Advance(time.Hour)
+	_, mine = l.login(t, email)
+	l.fake().Advance(time.Hour)
+	l.device = devB
+	_, theirs = l.login(t, email)
+	l.device = devA
+	return devA, devB, mine, theirs
+}
+
+// 「自分ではない」の報告：その系列を切り、その端末からこのアカウントへのログインを締め出す。本人は一覧から外せる。
+func TestTakeoverReportBlocksDevice(t *testing.T) {
+	l := newTakeoverEnv(t)
+	const email = "pat@example.com"
+	_, devB, mine, theirs := l.reportFlow(t, email)
+
+	// 自分のセッションは報告できない。
+	if code, out := l.bearerDo(t, "POST", mine, "/v1/me/sessions/"+sessionID(t, mine)+":report", nil); code != 400 || out["error"] != "own_session" {
+		t.Fatalf("report own: %d %v", code, out)
+	}
+	// 後から足した認証手段で入った人は本人を報告できない（先にいた方を守る）。メールのコードで入った人は本人と見分けられない
+	// （限界。締め出されても本人は前からのメールで解ける。ADR 0133）。
+	added, cred := l.intruder(t, l.internalID(t, email))
+	if code, out := l.bearerDo(t, "POST", added, "/v1/me/sessions/"+sessionID(t, mine)+":report", nil); code != 403 || out["error"] != takeover.CodeOlderCredentialRequired {
+		t.Fatalf("intruder report: %d %v", code, out)
+	}
+	// 足された passkey は外す（残っていればメールのログインに 2 要素目を求められ、締め出しの確かめは 2 要素目の後になる）。
+	err := l.a.deps.Storage.Tx(context.Background(), func(ctx context.Context, tx port.Tx) error {
+		return tx.Credentials().Revoke(ctx, l.a.realm.ID, cred, l.a.deps.Clock.Now(), "test")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := l.flushNotes(t)
+	code, out := l.bearerDo(t, "POST", mine, "/v1/me/sessions/"+sessionID(t, theirs)+":report", nil)
+	if code != 200 || out["revoked"] != float64(1) || out["block"] == nil {
+		t.Fatalf("report: %d %v", code, out)
+	}
+	if code, _ := l.bearerDo(t, "GET", theirs, "/v1/me", nil); code != 401 {
+		t.Fatalf("reported session still works: %d", code)
+	}
+	if l.flushNotes(t) == notes || l.notes.last(t).Type != takeover.TypeTakeoverReported {
+		t.Fatalf("no notice: %+v", l.notes.last(t))
+	}
+	if e := l.lastAudit(t, takeover.EventDeviceBlock); e.Type == "" {
+		t.Fatal("no audit event")
+	}
+
+	// 締め出した端末からは、メールのコードが通っても入れない。
+	l.device = devB
+	w := l.loginVerify(t, email)
+	if w.Code != 403 || !strings.Contains(w.Body.String(), takeover.CodeDeviceBlocked) {
+		t.Fatalf("blocked device login: %d %s", w.Code, w.Body)
+	}
+	// 端末の Cookie を捨てれば新しい端末として入れる（限界。ADR 0133）。
+	fresh := ""
+	l.device = &fresh
+	if w := l.loginVerify(t, email); w.Code != 200 {
+		t.Fatalf("fresh device: %d %s", w.Code, w.Body)
+	}
+
+	// 一覧と外す。外すには直近の認証が要る。
+	l.device = nil
+	code, out = l.bearerDo(t, "GET", mine, "/v1/me/device-blocks", nil)
+	bs, _ := out["blocks"].([]any)
+	if code != 200 || len(bs) != 1 {
+		t.Fatalf("list: %d %v", code, out)
+	}
+	bid := bs[0].(map[string]any)["id"].(string)
+	l.fake().Advance(30 * time.Minute)
+	if code, out := l.bearerDo(t, "POST", mine, "/v1/me/device-blocks/"+bid+":remove", nil); code != 401 || out["error"] != codeReauthRequired {
+		t.Fatalf("stale remove: %d %v", code, out)
+	}
+	a := ""
+	l.device = &a
+	_, again := l.login(t, email)
+	if code, out := l.bearerDo(t, "POST", again, "/v1/me/device-blocks/"+bid+":remove", nil); code != 204 {
+		t.Fatalf("remove: %d %v", code, out)
+	}
+	l.device = devB
+	if w := l.loginVerify(t, email); w.Code != 200 {
+		t.Fatalf("after remove: %d %s", w.Code, w.Body)
+	}
+}
+
+// 間違えて締め出した端末からは、前からのメールに届くリンクで解ける。
+func TestTakeoverReleaseByEmail(t *testing.T) {
+	l := newTakeoverEnv(t)
+	const email = "pat@example.com"
+	_, devB, mine, theirs := l.reportFlow(t, email)
+	if code, out := l.bearerDo(t, "POST", mine, "/v1/me/sessions/"+sessionID(t, theirs)+":report", nil); code != 200 {
+		t.Fatalf("report: %d %v", code, out)
+	}
+	before := l.flushNotes(t)
+	// 締め出されていない端末や知らないアドレスでは何も送らない（応答は同じ）。
+	if w := l.do(t, l.a.PublicHandler(), "POST", "/v1/device-blocks:request-release", map[string]string{"email": email}); w.Code != 202 {
+		t.Fatalf("request from unblocked: %d %s", w.Code, w.Body)
+	}
+	l.device = devB
+	if w := l.do(t, l.a.PublicHandler(), "POST", "/v1/device-blocks:request-release", map[string]string{"email": "nobody@example.com"}); w.Code != 202 {
+		t.Fatalf("request unknown: %d %s", w.Code, w.Body)
+	}
+	if l.flushNotes(t) != before {
+		t.Fatal("link sent without a block")
+	}
+	if w := l.do(t, l.a.PublicHandler(), "POST", "/v1/device-blocks:request-release", map[string]string{"email": email}); w.Code != 202 {
+		t.Fatalf("request: %d %s", w.Code, w.Body)
+	}
+	l.flushNotes(t)
+	if n := l.notes.last(t); n.Type != takeover.TypeDeviceBlockRelease {
+		t.Fatalf("notification: %+v", n)
+	}
+	to, token := l.claimToken(t)
+	if to != email {
+		t.Fatalf("sent to %q", to)
+	}
+	release := func(tok string) int {
+		return l.do(t, l.a.PublicHandler(), "POST", "/v1/device-blocks:release", map[string]string{"token": tok}).Code
+	}
+	if c := release("nope"); c != 400 {
+		t.Fatalf("bad token: %d", c)
+	}
+	if c := release(token); c != 204 {
+		t.Fatalf("release: %d", c)
+	}
+	if c := release(token); c != 400 {
+		t.Fatalf("token reused: %d", c)
+	}
+	if w := l.loginVerify(t, email); w.Code != 200 {
+		t.Fatalf("after release: %d %s", w.Code, w.Body)
+	}
+}
+
+// 運営者は締め出しを見て外せる。
+func TestTakeoverAdminDeviceBlocks(t *testing.T) {
+	l := newTakeoverEnv(t)
+	const email = "pat@example.com"
+	_, devB, mine, theirs := l.reportFlow(t, email)
+	if code, out := l.bearerDo(t, "POST", mine, "/v1/me/sessions/"+sessionID(t, theirs)+":report", nil); code != 200 {
+		t.Fatalf("report: %d %v", code, out)
+	}
+	uid := l.userID(t, email)
+	l.device = nil
+	_, op := l.operator(t, "sec@example.com", role.RealmSecurity)
+	code, out := l.adminDo(t, "GET", op, "/v1/admin/users/"+uid+"/device-blocks", nil)
+	bs, _ := out["blocks"].([]any)
+	if code != 200 || len(bs) != 1 {
+		t.Fatalf("admin list: %d %v", code, out)
+	}
+	bid := bs[0].(map[string]any)["id"].(string)
+	if code, out := l.adminDo(t, "POST", op, "/v1/admin/users/"+uid+"/device-blocks/nope:remove", nil); code != 404 {
+		t.Fatalf("remove unknown: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "POST", op, "/v1/admin/users/"+uid+"/device-blocks/"+bid+":remove", nil); code != 204 {
+		t.Fatalf("admin remove: %d %v", code, out)
+	}
+	l.device = devB
+	if w := l.loginVerify(t, email); w.Code != 200 {
+		t.Fatalf("after admin remove: %d %s", w.Code, w.Body)
+	}
+}
+
+// 報告で端末を締め出さないこともできる。
+func TestTakeoverReportWithoutBlock(t *testing.T) {
+	l := newTakeoverEnv(t)
+	const email = "pat@example.com"
+	_, devB, mine, theirs := l.reportFlow(t, email)
+	code, out := l.bearerDo(t, "POST", mine, "/v1/me/sessions/"+sessionID(t, theirs)+":report", map[string]any{"block_device": false})
+	if code != 200 || out["block"] != nil {
+		t.Fatalf("report: %d %v", code, out)
+	}
+	l.device = devB
+	if w := l.loginVerify(t, email); w.Code != 200 {
+		t.Fatalf("not blocked: %d %s", w.Code, w.Body)
 	}
 }

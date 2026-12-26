@@ -469,6 +469,8 @@ type Security struct {
 	BotProtection BotProtection `yaml:"bot_protection"`
 	// SessionBinding はログインの後のセッションの端末・接続元の監視（フィーチャー session_binding。ADR 0128）。
 	SessionBinding SessionBinding `yaml:"session_binding"`
+	// Takeover は本人が乗っ取りに気づいて止める仕組み（フィーチャー takeover_response。ADR 0133）。
+	Takeover Takeover `yaml:"takeover"`
 }
 
 // SessionBinding はセッションの端末・接続元の監視の設定。
@@ -542,6 +544,12 @@ type Lockout struct {
 	DelayAfter int      `yaml:"delay_after"`
 	BaseDelay  Duration `yaml:"base_delay"`
 	MaxDelay   Duration `yaml:"max_delay"`
+}
+
+// Takeover は「自分ではない」の報告と端末の締め出しの設定（ADR 0133）。
+type Takeover struct {
+	// BlockTTL は端末の締め出しの期間（期限が来れば外れる）。
+	BlockTTL Duration `yaml:"block_ttl"`
 }
 
 // Devices は端末の記憶の設定。
@@ -813,7 +821,8 @@ func Default() Config {
 				RateLimit: RateLimit{Window: Duration(10 * time.Minute), PerIP: 100, PerAccount: 5, PerAccountTotal: 20}},
 			Lockout: Lockout{Threshold: 10, Window: Duration(15 * time.Minute), LockDuration: Duration(15 * time.Minute),
 				MaxLockDuration: Duration(day), DelayAfter: 3, BaseDelay: Duration(time.Second), MaxDelay: Duration(30 * time.Second)},
-			Devices: Devices{CookieTTL: Duration(400 * day), MaxPerUser: 50, Notify: true},
+			Devices:  Devices{CookieTTL: Duration(400 * day), MaxPerUser: 50, Notify: true},
+			Takeover: Takeover{BlockTTL: Duration(90 * day)},
 			LoginRisk: LoginRisk{NewDeviceScore: 60, UnconfirmedDeviceScore: 30, NewCountryScore: 70, NewASNScore: 30,
 				ImpossibleTravelScore: 90, MaxSpeedKmh: 1000},
 			BotProtection: BotProtection{Mode: "suspicious", AfterFailures: 5, Window: Duration(10 * time.Minute)},
@@ -1178,6 +1187,9 @@ func (c Config) validateLoginProtection() []string {
 	}
 	if d := c.Security.Devices; d.CookieTTL.D() <= 0 || d.CookieTTL.D() > 400*day || d.MaxPerUser < 1 || d.MaxPerUser > 1000 {
 		problems = append(problems, "security.devices: cookie_ttl must be within (0, 400d] and max_per_user within [1, 1000]")
+	}
+	if t := c.Security.Takeover.BlockTTL.D(); t <= 0 || t > 400*day {
+		problems = append(problems, "security.takeover.block_ttl must be within (0, 400d]")
 	}
 	r := c.Security.LoginRisk
 	for name, v := range map[string]int{"new_device_score": r.NewDeviceScore, "unconfirmed_device_score": r.UnconfirmedDeviceScore,

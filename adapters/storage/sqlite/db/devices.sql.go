@@ -9,6 +9,17 @@ import (
 	"context"
 )
 
+const countDeviceBlocks = `-- name: CountDeviceBlocks :one
+SELECT count(*) FROM authn_device_blocks
+`
+
+func (q *Queries) CountDeviceBlocks(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countDeviceBlocks)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countKnownDevices = `-- name: CountKnownDevices :one
 SELECT count(*) FROM authn_known_devices
 `
@@ -29,6 +40,40 @@ func (q *Queries) CountNetworkProfiles(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const createDeviceBlock = `-- name: CreateDeviceBlock :exec
+INSERT INTO authn_device_blocks (id, public_id, realm_id, user_id, lookup, device_id, reported_sid, target_started_at, created_at, expires_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateDeviceBlockParams struct {
+	ID              string
+	PublicID        string
+	RealmID         string
+	UserID          string
+	Lookup          []byte
+	DeviceID        string
+	ReportedSid     string
+	TargetStartedAt string
+	CreatedAt       string
+	ExpiresAt       string
+}
+
+func (q *Queries) CreateDeviceBlock(ctx context.Context, arg CreateDeviceBlockParams) error {
+	_, err := q.db.ExecContext(ctx, createDeviceBlock,
+		arg.ID,
+		arg.PublicID,
+		arg.RealmID,
+		arg.UserID,
+		arg.Lookup,
+		arg.DeviceID,
+		arg.ReportedSid,
+		arg.TargetStartedAt,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+	)
+	return err
 }
 
 const createKnownDevice = `-- name: CreateKnownDevice :exec
@@ -59,6 +104,40 @@ func (q *Queries) CreateKnownDevice(ctx context.Context, arg CreateKnownDevicePa
 		arg.LastSeenAt,
 	)
 	return err
+}
+
+const deleteDeviceBlock = `-- name: DeleteDeviceBlock :execrows
+DELETE FROM authn_device_blocks WHERE realm_id = ? AND id = ?
+`
+
+type DeleteDeviceBlockParams struct {
+	RealmID string
+	ID      string
+}
+
+func (q *Queries) DeleteDeviceBlock(ctx context.Context, arg DeleteDeviceBlockParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteDeviceBlock, arg.RealmID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteDeviceBlocksByUser = `-- name: DeleteDeviceBlocksByUser :execrows
+DELETE FROM authn_device_blocks WHERE realm_id = ? AND user_id = ?
+`
+
+type DeleteDeviceBlocksByUserParams struct {
+	RealmID string
+	UserID  string
+}
+
+func (q *Queries) DeleteDeviceBlocksByUser(ctx context.Context, arg DeleteDeviceBlocksByUserParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteDeviceBlocksByUser, arg.RealmID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteKnownDevice = `-- name: DeleteKnownDevice :execrows
@@ -109,6 +188,61 @@ func (q *Queries) DeleteNetworkProfile(ctx context.Context, arg DeleteNetworkPro
 	return err
 }
 
+const findDeviceBlock = `-- name: FindDeviceBlock :one
+SELECT id, public_id, realm_id, user_id, lookup, device_id, reported_sid, target_started_at, created_at, expires_at FROM authn_device_blocks WHERE realm_id = ? AND user_id = ? AND lookup = ?
+`
+
+type FindDeviceBlockParams struct {
+	RealmID string
+	UserID  string
+	Lookup  []byte
+}
+
+func (q *Queries) FindDeviceBlock(ctx context.Context, arg FindDeviceBlockParams) (AuthnDeviceBlock, error) {
+	row := q.db.QueryRowContext(ctx, findDeviceBlock, arg.RealmID, arg.UserID, arg.Lookup)
+	var i AuthnDeviceBlock
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.RealmID,
+		&i.UserID,
+		&i.Lookup,
+		&i.DeviceID,
+		&i.ReportedSid,
+		&i.TargetStartedAt,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const getDeviceBlockByPublicID = `-- name: GetDeviceBlockByPublicID :one
+SELECT id, public_id, realm_id, user_id, lookup, device_id, reported_sid, target_started_at, created_at, expires_at FROM authn_device_blocks WHERE realm_id = ? AND public_id = ?
+`
+
+type GetDeviceBlockByPublicIDParams struct {
+	RealmID  string
+	PublicID string
+}
+
+func (q *Queries) GetDeviceBlockByPublicID(ctx context.Context, arg GetDeviceBlockByPublicIDParams) (AuthnDeviceBlock, error) {
+	row := q.db.QueryRowContext(ctx, getDeviceBlockByPublicID, arg.RealmID, arg.PublicID)
+	var i AuthnDeviceBlock
+	err := row.Scan(
+		&i.ID,
+		&i.PublicID,
+		&i.RealmID,
+		&i.UserID,
+		&i.Lookup,
+		&i.DeviceID,
+		&i.ReportedSid,
+		&i.TargetStartedAt,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const getNetworkProfile = `-- name: GetNetworkProfile :one
 SELECT realm_id, user_id, data, updated_at FROM authn_network_profiles WHERE realm_id = ? AND user_id = ?
 `
@@ -128,6 +262,49 @@ func (q *Queries) GetNetworkProfile(ctx context.Context, arg GetNetworkProfilePa
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const listDeviceBlocksByUser = `-- name: ListDeviceBlocksByUser :many
+SELECT id, public_id, realm_id, user_id, lookup, device_id, reported_sid, target_started_at, created_at, expires_at FROM authn_device_blocks WHERE realm_id = ? AND user_id = ? ORDER BY created_at, id
+`
+
+type ListDeviceBlocksByUserParams struct {
+	RealmID string
+	UserID  string
+}
+
+func (q *Queries) ListDeviceBlocksByUser(ctx context.Context, arg ListDeviceBlocksByUserParams) ([]AuthnDeviceBlock, error) {
+	rows, err := q.db.QueryContext(ctx, listDeviceBlocksByUser, arg.RealmID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuthnDeviceBlock
+	for rows.Next() {
+		var i AuthnDeviceBlock
+		if err := rows.Scan(
+			&i.ID,
+			&i.PublicID,
+			&i.RealmID,
+			&i.UserID,
+			&i.Lookup,
+			&i.DeviceID,
+			&i.ReportedSid,
+			&i.TargetStartedAt,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listKnownDevicesByUser = `-- name: ListKnownDevicesByUser :many
@@ -169,6 +346,18 @@ func (q *Queries) ListKnownDevicesByUser(ctx context.Context, arg ListKnownDevic
 		return nil, err
 	}
 	return items, nil
+}
+
+const purgeDeviceBlocks = `-- name: PurgeDeviceBlocks :execrows
+DELETE FROM authn_device_blocks WHERE id IN (SELECT b.id FROM authn_device_blocks b ORDER BY b.id LIMIT ?1)
+`
+
+func (q *Queries) PurgeDeviceBlocks(ctx context.Context, lim int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, purgeDeviceBlocks, lim)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const purgeKnownDevices = `-- name: PurgeKnownDevices :execrows
