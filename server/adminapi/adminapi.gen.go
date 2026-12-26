@@ -1984,18 +1984,24 @@ type EffectiveRoleBinding struct {
 
 // Entitlement defines model for Entitlement.
 type Entitlement struct {
-	CreatedAt     time.Time         `json:"created_at"`
-	EndsAt        *time.Time        `json:"ends_at,omitempty"`
-	Id            string            `json:"id"`
-	OrgId         string            `json:"org_id"`
-	PayerOrgId    string            `json:"payer_org_id"`
-	PlanId        string            `json:"plan_id"`
-	Seats         int               `json:"seats"`
-	Source        EntitlementSource `json:"source"`
-	SourceRef     *string           `json:"source_ref,omitempty"`
-	StartsAt      time.Time         `json:"starts_at"`
-	Status        EntitlementStatus `json:"status"`
-	SuspendReason *string           `json:"suspend_reason,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// DataRetainedUntil 終えた利用権のデータを連携先が残す期限（終わりの時刻に連携先の保持の日数を足した時刻）。終えていなければ無い
+	DataRetainedUntil *time.Time        `json:"data_retained_until,omitempty"`
+	EndsAt            *time.Time        `json:"ends_at,omitempty"`
+	Id                string            `json:"id"`
+	OrgId             string            `json:"org_id"`
+	PayerOrgId        string            `json:"payer_org_id"`
+	PlanId            string            `json:"plan_id"`
+	Seats             int               `json:"seats"`
+	Source            EntitlementSource `json:"source"`
+	SourceRef         *string           `json:"source_ref,omitempty"`
+	StartsAt          time.Time         `json:"starts_at"`
+	Status            EntitlementStatus `json:"status"`
+	SuspendReason     *string           `json:"suspend_reason,omitempty"`
+
+	// SuspendedAt 今の一時停止の始まり（未払いの日数はここから数える）
+	SuspendedAt *time.Time `json:"suspended_at,omitempty"`
 }
 
 // EntitlementSource defines model for Entitlement.Source.
@@ -2019,6 +2025,9 @@ type EntitlementCheckResult struct {
 	EntitlementIds []string                      `json:"entitlement_ids"`
 	Limits         map[string]int64              `json:"limits"`
 	Reason         *EntitlementCheckResultReason `json:"reason,omitempty"`
+
+	// StaleIfError entitlements が応えないときに、この結果の写しを使い続けてよい秒数（連携先ごとの設定。既定 24 時間）
+	StaleIfError int `json:"stale_if_error"`
 }
 
 // EntitlementCheckResultReason defines model for EntitlementCheckResult.Reason.

@@ -5974,6 +5974,11 @@ components:
         ends_at: { type: string, format: date-time }
         status: { type: string, enum: [active, suspended, ended] }
         suspend_reason: { type: string }
+        suspended_at: { type: string, format: date-time, description: 今の一時停止の始まり（未払いの日数はここから数える） }
+        data_retained_until:
+          type: string
+          format: date-time
+          description: 終えた利用権のデータを連携先が残す期限（終わりの時刻に連携先の保持の日数を足した時刻）。終えていなければ無い
         created_at: { type: string, format: date-time }
     Entitlements:
       type: object
@@ -6023,7 +6028,7 @@ components:
         feature: { type: string, maxLength: 162 }
     EntitlementCheckResult:
       type: object
-      required: [allowed, entitlement_ids, limits]
+      required: [allowed, entitlement_ids, limits, stale_if_error]
       properties:
         allowed: { type: boolean }
         reason: { type: string, enum: [not_in_plan, payment_required, no_seat] }
@@ -6034,6 +6039,9 @@ components:
         limits:
           type: object
           additionalProperties: { type: integer, format: int64 }
+        stale_if_error:
+          type: integer
+          description: entitlements が応えないときに、この結果の写しを使い続けてよい秒数（連携先ごとの設定。既定 24 時間）
     BenefitRuleInput:
       type: object
       required: [plan_id]

@@ -19,12 +19,12 @@ SELECT * FROM entitlements_entitlements WHERE realm_id = ? AND id = ?;
 
 -- name: CreateEntitlement :exec
 INSERT INTO entitlements_entitlements (realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at,
-    status, suspend_reason, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+    status, suspend_reason, suspended_at, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateEntitlement :execrows
 UPDATE entitlements_entitlements SET org_id = ?, plan_id = ?, seats = ?, source = ?, source_ref = ?, payer_org_id = ?,
-    starts_at = ?, ends_at = ?, status = ?, suspend_reason = ?, created_at = ?
+    starts_at = ?, ends_at = ?, status = ?, suspend_reason = ?, suspended_at = ?, created_at = ?
 WHERE realm_id = ? AND id = ?;
 
 -- name: ListEntitlementsByOrg :many
@@ -70,4 +70,10 @@ SELECT * FROM entitlements_benefit_rules WHERE realm_id = ? AND org_id = ? ORDER
 -- name: ListActiveBenefitRules :many
 SELECT * FROM entitlements_benefit_rules
 WHERE ended_at IS NULL AND (realm_id > sqlc.arg(after_realm) OR (realm_id = sqlc.arg(after_realm) AND id > sqlc.arg(after_id)))
+ORDER BY realm_id, id LIMIT sqlc.arg(lim);
+
+-- name: ListDueEntitlements :many
+SELECT * FROM entitlements_entitlements
+WHERE status <> 'ended' AND (status = 'suspended' OR (ends_at IS NOT NULL AND ends_at <= sqlc.arg(now)))
+    AND (realm_id > sqlc.arg(after_realm) OR (realm_id = sqlc.arg(after_realm) AND id > sqlc.arg(after_id)))
 ORDER BY realm_id, id LIMIT sqlc.arg(lim);

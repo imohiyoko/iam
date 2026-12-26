@@ -97,7 +97,9 @@ type Entitlement struct {
 	EndsAt        *time.Time // nil は無期限
 	Status        Status
 	SuspendReason string
-	CreatedAt     time.Time
+	// SuspendedAt は今の一時停止の始まり（未払いの日数を数える）。一時停止中でなければ nil。
+	SuspendedAt *time.Time
+	CreatedAt   time.Time
 }
 
 // InEffect は時刻 t に e が期間の中で、終了していないかを返す（一時停止中も true）。

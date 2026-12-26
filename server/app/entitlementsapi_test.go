@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -111,7 +112,7 @@ func TestEntitlementsAdminAPI(t *testing.T) {
 
 	// 一時停止しても割り当ては残り、解けば元どおり。
 	if code, out := l.adminDo(t, "POST", owner, base+":suspend", map[string]any{"reason": entitlements.SuspendUnpaid}); code != 200 ||
-		out["status"] != "suspended" || out["suspend_reason"] != "unpaid" {
+		out["status"] != "suspended" || out["suspend_reason"] != "unpaid" || out["suspended_at"] == nil {
 		t.Fatalf("suspend: %d %v", code, out)
 	}
 	if code, out := l.adminDo(t, "POST", owner, base+":resume", nil); code != 200 || out["status"] != "active" || out["suspend_reason"] != nil {
@@ -126,8 +127,14 @@ func TestEntitlementsAdminAPI(t *testing.T) {
 	}
 
 	// 終えたら変えられない。
-	if code, out := l.adminDo(t, "POST", owner, base+":end", nil); code != 200 || out["status"] != "ended" || out["ends_at"] == nil {
-		t.Fatalf("end: %d %v", code, out)
+	code, ended := l.adminDo(t, "POST", owner, base+":end", nil)
+	if code != 200 || ended["status"] != "ended" || ended["ends_at"] == nil {
+		t.Fatalf("end: %d %v", code, ended)
+	}
+	// 連携先がデータを残す期限は、終わりから既定の 30 日。
+	endsAt, _ := time.Parse(time.RFC3339Nano, ended["ends_at"].(string))
+	if until, _ := time.Parse(time.RFC3339Nano, fmt.Sprint(ended["data_retained_until"])); !until.Equal(endsAt.Add(30 * 24 * time.Hour)) {
+		t.Fatalf("data_retained_until: %v", ended)
 	}
 	if code, out := l.adminDo(t, "POST", owner, base+":resume", nil); code != 409 || out["error"] != entitlements.CodeEntitlementEnded {
 		t.Fatalf("resume ended: %d %v", code, out)
@@ -223,6 +230,9 @@ func TestEntitlementCheckAPI(t *testing.T) {
 		t.Fatalf("assign: %d %v", code, out)
 	}
 	out := want(aliceID, "app.use", "")
+	if out["stale_if_error"] != float64(24*60*60) {
+		t.Fatalf("stale_if_error: %v", out)
+	}
 	if lim := out["limits"].(map[string]any); lim["app.projects"] != float64(10) {
 		t.Fatalf("limits: %v", out)
 	}
@@ -439,5 +449,53 @@ func TestBenefitRulesAPI(t *testing.T) {
 	// 2 回目の終わりは何もしない（監査ログも増えない）。
 	if code, _ := l.adminDo(t, "POST", owner, "/v1/admin/benefit-rules/"+r["id"].(string)+":end", nil); code != 200 || len(l.auditOf(t, "benefit_rule.ended")) != 1 {
 		t.Fatalf("end twice: %d", code)
+	}
+}
+
+// 未払いの一時停止は、連携先の日数（設定）だけ続いたら終わり、監査ログに理由 unpaid で残る（ADR 0131 の実装 5）。
+func TestUnpaidSuspensionExpires(t *testing.T) {
+	binary := []feature.Feature{{Name: feature.Org, DataVersion: 1}, entitlements.Feature}
+	l := newLoginEnvDeps(t, func(c *config.Config) {
+		c.Features = &[]string{feature.Org, feature.Entitlements}
+		c.Entitlements.Services = map[string]config.EntitlementsTiming{"app": {UnpaidSuspension: config.Duration(3 * 24 * time.Hour),
+			StaleIfError: config.Duration(time.Hour)}}
+	}, binary, func(d *Deps) { d.Entitlements = entmemory.New() })
+	ctx := context.Background()
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	_, alice := l.login(t, "alice@example.com")
+	team := l.sharedOrg(t, alice, "Team")
+	code, p := l.adminDo(t, "POST", owner, "/v1/admin/entitlement-plans", map[string]any{"service": "app", "name": "Team",
+		"features": []string{"app.use"}, "org_kinds": []string{"shared"}, "seat_mode": "all_members"})
+	if code != 201 {
+		t.Fatalf("plan: %d %v", code, p)
+	}
+	code, e := l.adminDo(t, "POST", owner, "/v1/admin/entitlements", map[string]any{"org_id": team, "plan_id": p["id"], "source": "subscription"})
+	if code != 201 {
+		t.Fatalf("grant: %d %v", code, e)
+	}
+	entID := e["id"].(string)
+	if code, out := l.adminDo(t, "POST", owner, "/v1/admin/entitlements:check", map[string]any{"org_id": team, "user_id": "usr_x", "feature": "app.use"}); code != 200 ||
+		out["stale_if_error"] != float64(3600) {
+		t.Fatalf("check: %d %v", code, out)
+	}
+	if code, out := l.adminDo(t, "POST", owner, "/v1/admin/entitlements/"+entID+":suspend", map[string]any{"reason": "unpaid"}); code != 200 {
+		t.Fatalf("suspend: %d %v", code, out)
+	}
+	l.advance(3*24*time.Hour - time.Second)
+	if err := l.a.entFollow.expire(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := l.a.entitlements.Entitlement(ctx, l.a.realm.ID, entID); got.Status != entitlements.StatusSuspended {
+		t.Fatalf("before the deadline: %+v", got)
+	}
+	l.advance(time.Second)
+	if err := l.a.entFollow.expire(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := l.a.entitlements.Entitlement(ctx, l.a.realm.ID, entID); got.Status != entitlements.StatusEnded {
+		t.Fatalf("after the deadline: %+v", got)
+	}
+	if ev := l.lastAudit(t, "entitlement.ended"); ev.Details["reason"] != "unpaid" || ev.Actor.ID != "entitlements" {
+		t.Fatalf("audit: %+v", ev)
 	}
 }
