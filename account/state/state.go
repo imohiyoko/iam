@@ -82,8 +82,9 @@ func CheckWindow(ctx context.Context, tx port.Tx, realmID string, t port.Suspens
 	}
 	seen := map[string]bool{}
 	for _, s := range ss {
-		if slices.Contains(ignore, s.Category) || !s.Scope.Global() || (len(s.SelfRelease) > 0 && slices.Contains(ignore, IgnoreSelfReleasable)) {
-			continue // 範囲を限った停止はログインとセッションを止めない（ADR 0130。CheckClient・LockedNamespaces）
+		if slices.Contains(ignore, s.Category) || !s.BlocksLogin() || (len(s.SelfRelease) > 0 && slices.Contains(ignore, IgnoreSelfReleasable)) {
+			// 範囲を限った停止はログインとセッションを止めない（CheckClient・LockedNamespaces）。印だけの停止は何も止めない（ADR 0130）。
+			continue
 		}
 		active, starts := effective(s, since, now)
 		if starts != nil {
@@ -121,7 +122,7 @@ func SelfReleaseOnly(ctx context.Context, tx port.Tx, u port.User, now time.Time
 	}
 	var r *Remediation
 	for _, s := range ss {
-		if !s.Scope.Global() {
+		if !s.BlocksLogin() {
 			continue
 		}
 		if active, _ := effective(s, now, now); !active {

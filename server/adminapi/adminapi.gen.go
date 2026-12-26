@@ -1093,6 +1093,36 @@ func (e ServiceAccountCredentialInputType) Valid() bool {
 	}
 }
 
+// Defines values for SuspendRequestEffect.
+const (
+	SuspendRequestEffectFlag SuspendRequestEffect = "flag"
+)
+
+// Valid indicates whether the value is a known member of the SuspendRequestEffect enum.
+func (e SuspendRequestEffect) Valid() bool {
+	switch e {
+	case SuspendRequestEffectFlag:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SuspensionEffect.
+const (
+	SuspensionEffectFlag SuspensionEffect = "flag"
+)
+
+// Valid indicates whether the value is a known member of the SuspensionEffect enum.
+func (e SuspensionEffect) Valid() bool {
+	switch e {
+	case SuspensionEffectFlag:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SuspensionTargetType.
 const (
 	SuspensionTargetTypeMembership     SuspensionTargetType = "membership"
@@ -3163,8 +3193,11 @@ type StepUp struct {
 // SuspendRequest defines model for SuspendRequest.
 type SuspendRequest struct {
 	// Category tos_violation / customer_request / security_risk / billing / realm で足したもの
-	Category string     `json:"category"`
-	EndsAt   *time.Time `json:"ends_at,omitempty"`
+	Category string `json:"category"`
+
+	// Effect 効き方（ADR 0130）。省略なら止める。`flag` は印だけで、ログイン・セッション・認可を止めず、本人にも連携先への SSF にも何も出さない。連携先や運営者は一覧で見て、何をするか（投稿を見えにくくするなど）を決める。 `scope`・`self_release` とは一緒に使えない。最後の `realm:owner` にも付けられる。
+	Effect *SuspendRequestEffect `json:"effect,omitempty"`
+	EndsAt *time.Time            `json:"ends_at,omitempty"`
 
 	// ExternalRef 外部のシステム（課金など）の参照。冪等にする
 	ExternalRef *string `json:"external_ref,omitempty"`
@@ -3180,16 +3213,22 @@ type SuspendRequest struct {
 	StartsAt    *time.Time `json:"starts_at,omitempty"`
 }
 
+// SuspendRequestEffect 効き方（ADR 0130）。省略なら止める。`flag` は印だけで、ログイン・セッション・認可を止めず、本人にも連携先への SSF にも何も出さない。連携先や運営者は一覧で見て、何をするか（投稿を見えにくくするなど）を決める。 `scope`・`self_release` とは一緒に使えない。最後の `realm:owner` にも付けられる。
+type SuspendRequestEffect string
+
 // Suspension defines model for Suspension.
 type Suspension struct {
 	// Active 今停止中か
-	Active      bool       `json:"active"`
-	Category    string     `json:"category"`
-	CreatedAt   time.Time  `json:"created_at"`
-	CreatedBy   *string    `json:"created_by,omitempty"`
-	EndsAt      *time.Time `json:"ends_at,omitempty"`
-	ExternalRef *string    `json:"external_ref,omitempty"`
-	Id          string     `json:"id"`
+	Active    bool      `json:"active"`
+	Category  string    `json:"category"`
+	CreatedAt time.Time `json:"created_at"`
+	CreatedBy *string   `json:"created_by,omitempty"`
+
+	// Effect 効き方（ADR 0130）。無ければ止める、`flag` は印だけ
+	Effect      *SuspensionEffect `json:"effect,omitempty"`
+	EndsAt      *time.Time        `json:"ends_at,omitempty"`
+	ExternalRef *string           `json:"external_ref,omitempty"`
+	Id          string            `json:"id"`
 
 	// LiftReason 解除の理由（ADR 0130）。理由を残す前に解除した停止には無い。本人が解除したら `self_release:<きっかけ>`
 	LiftReason *string    `json:"lift_reason,omitempty"`
@@ -3211,6 +3250,9 @@ type Suspension struct {
 	// UserId ユーザーと Membership の停止で、本人の公開 ID
 	UserId *string `json:"user_id,omitempty"`
 }
+
+// SuspensionEffect 効き方（ADR 0130）。無ければ止める、`flag` は印だけ
+type SuspensionEffect string
 
 // SuspensionTargetType defines model for Suspension.TargetType.
 type SuspensionTargetType string

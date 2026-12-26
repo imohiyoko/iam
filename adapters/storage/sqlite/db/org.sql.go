@@ -1298,7 +1298,8 @@ WHERE o.realm_id = ?1 AND o.public_id > ?2
     AND (?7 = '' OR (?7 = 'yes') = (o.deleted_at IS NOT NULL))
     AND (?8 = '' OR (?8 = 'yes') = EXISTS (SELECT 1 FROM authn_suspensions s
         WHERE s.realm_id = o.realm_id AND s.target_type = 'org' AND s.target_id = o.id AND s.starts_at <= ?9
-            AND (s.ends_at IS NULL OR s.ends_at > ?9) AND (s.lifted_at IS NULL OR s.lifted_at > ?9)))
+            AND (s.ends_at IS NULL OR s.ends_at > ?9) AND (s.lifted_at IS NULL OR s.lifted_at > ?9)
+            AND s.scope = '' AND s.effect = ''))
 ORDER BY o.public_id LIMIT ?10
 `
 

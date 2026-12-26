@@ -264,7 +264,17 @@ type Suspension struct {
 	// SelfRelease は本人が解除できるきっかけ（ADR 0130）。空なら本人は解除できない（運営者だけ）。きっかけが起きると、
 	// 停止より前に確認済みだったメールへ解除のリンクを送り、本人がそれを踏むと解除する。
 	SelfRelease []string
+	// Effect は効き方（ADR 0130）。空なら止める（今までの停止）。SuspensionEffectFlag なら印だけで、ログインも認可も止めず、
+	// 本人には何も出さない。連携先が一覧で見て、何をするかを決める。
+	Effect string
 }
+
+// SuspensionEffectFlag は印だけの停止の Effect（ADR 0130）。
+const SuspensionEffectFlag = "flag"
+
+// BlocksLogin は停止がログインとセッションを止めるか（全体の範囲で、印だけでない）。範囲を限った停止は範囲の中だけを止め、
+// 印だけの停止は何も止めない（ADR 0130）。
+func (s Suspension) BlocksLogin() bool { return s.Scope.Global() && s.Effect != SuspensionEffectFlag }
 
 // SuspensionScope は停止の適用範囲（ADR 0130）。Clients と Namespaces の両方が空なら全体。どちらかがあれば、その連携先への
 // 認可・トークンと、その名前空間の操作の判定だけを止め、ログインとセッションは止めない。

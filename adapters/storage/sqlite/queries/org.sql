@@ -49,7 +49,8 @@ WHERE o.realm_id = sqlc.arg(realm_id) AND o.public_id > sqlc.arg(after)
     AND (sqlc.arg(deleted) = '' OR (sqlc.arg(deleted) = 'yes') = (o.deleted_at IS NOT NULL))
     AND (sqlc.arg(suspended) = '' OR (sqlc.arg(suspended) = 'yes') = EXISTS (SELECT 1 FROM authn_suspensions s
         WHERE s.realm_id = o.realm_id AND s.target_type = 'org' AND s.target_id = o.id AND s.starts_at <= sqlc.arg(now)
-            AND (s.ends_at IS NULL OR s.ends_at > sqlc.arg(now)) AND (s.lifted_at IS NULL OR s.lifted_at > sqlc.arg(now))))
+            AND (s.ends_at IS NULL OR s.ends_at > sqlc.arg(now)) AND (s.lifted_at IS NULL OR s.lifted_at > sqlc.arg(now))
+            AND s.scope = '' AND s.effect = ''))
 ORDER BY o.public_id LIMIT sqlc.arg(lim);
 
 -- name: CountActiveMemberships :one

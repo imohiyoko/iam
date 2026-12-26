@@ -94,7 +94,7 @@ func Releasable(ctx context.Context, tx port.Tx, realmID, userID, trigger string
 	}
 	var out []port.Suspension
 	for _, sp := range ss {
-		if active(sp, now) && slices.Contains(sp.SelfRelease, trigger) {
+		if active(sp, now) && sp.Effect == "" && slices.Contains(sp.SelfRelease, trigger) {
 			out = append(out, sp)
 		}
 	}
