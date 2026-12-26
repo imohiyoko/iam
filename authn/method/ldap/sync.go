@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/go-ldap/ldap/v3"
 
 	"github.com/imohiyoko/iam/authn/account"
@@ -304,7 +306,7 @@ func (s *Service) suspend(ctx context.Context, tx port.Tx, c port.Connection, u 
 		reason = "ldap: the account is disabled in the directory"
 	}
 	ref := suspendRef(c) + strconv.FormatInt(s.Clock.Now().UnixNano(), 36)
-	_, _, err = s.Accounts.SuspendUser(ctx, tx, c.RealmID, u, account.Suspend{Category: account.CategoryCustomerRequest, Reason: reason,
+	_, _, err = s.Accounts.SuspendUser(ctx, tx, c.RealmID, u, account.Suspend{Category: accountstate.CategoryCustomerRequest, Reason: reason,
 		ExternalRef: ref}, systemActor, requestID)
 	if errors.Is(err, account.ErrLastRealmOwner) {
 		s.logger().WarnContext(ctx, "ldap sync: the last realm owner is not suspended", "user_id", u.PublicID)

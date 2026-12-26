@@ -15,7 +15,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/imohiyoko/iam/authn/account"
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -375,8 +376,8 @@ func (s *Service) Authenticate(ctx context.Context, tx port.Tx, realmID, token s
 		return Authenticated{}, invalidOr(err)
 	}
 	// 作成から今までに停止があれば、解いた後も使えない（セッションと同じ。4.7）。
-	if _, err := account.Check(ctx, tx, u, t.CreatedAt, now); err != nil {
-		if _, ok := errors.AsType[*account.UnavailableError](err); ok || errors.Is(err, account.ErrInactive) {
+	if _, err := accountstate.Check(ctx, tx, u, t.CreatedAt, now); err != nil {
+		if _, ok := errors.AsType[*accountstate.UnavailableError](err); ok || errors.Is(err, accountstate.ErrInactive) {
 			return Authenticated{}, ErrInvalid
 		}
 		return Authenticated{}, errs.Wrap(errs.KindUnavailable, err, "personal access token: account")

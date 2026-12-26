@@ -3,6 +3,7 @@
 //   - コア（authn、authz、shared）は adapters/、server/、cmd/ を import しない
 //   - authn と authz は互いを import しない（受け渡しは ID だけ）
 //   - shared は authn、authz を import しない
+//   - account/state（アカウントが使えるかの判定）は shared だけに依存し、authz・shared は account を import しない（ADR 0129）
 package archtest
 
 import (
@@ -26,8 +27,9 @@ var rules = []struct {
 	forbidden []string
 }{
 	{"authn", []string{"adapters", "server", "cmd", "authz", "internal/testkit"}},
-	{"authz", []string{"adapters", "server", "cmd", "authn", "internal/testkit"}},
-	{"shared", []string{"adapters", "server", "cmd", "authn", "authz", "internal/testkit"}},
+	{"authz", []string{"adapters", "server", "cmd", "authn", "account", "internal/testkit"}},
+	{"shared", []string{"adapters", "server", "cmd", "authn", "authz", "account", "internal/testkit"}},
+	{"account/state", []string{"adapters", "server", "cmd", "authn", "authz", "internal/testkit"}},
 }
 
 // testAllowed は _test.go が例外として import してよいもの。

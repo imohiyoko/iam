@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authz/role"
@@ -96,7 +98,7 @@ func (s publicServer) SuspendOrgMember(ctx context.Context, req publicapi.Suspen
 	case req.Body == nil:
 		return publicapi.SuspendOrgMember400JSONResponse{BadRequestJSONResponse: publicapi.BadRequestJSONResponse{Error: "invalid_request"}}, nil
 	}
-	in := account.Suspend{Category: account.CategoryCustomerRequest, Reason: req.Body.Reason, StartsAt: req.Body.StartsAt, EndsAt: req.Body.EndsAt}
+	in := account.Suspend{Category: accountstate.CategoryCustomerRequest, Reason: req.Body.Reason, StartsAt: req.Body.StartsAt, EndsAt: req.Body.EndsAt}
 	var out publicapi.OrgSuspension
 	var userID string
 	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
@@ -153,7 +155,7 @@ func (s publicServer) ListOrgMemberSuspensions(ctx context.Context, req publicap
 		now := s.a.deps.Clock.Now()
 		for _, sp := range ss {
 			// 運営者による停止は見せない（理由を含め、Org の管理者の扱う範囲ではない）。
-			if sp.Category == account.CategoryCustomerRequest {
+			if sp.Category == accountstate.CategoryCustomerRequest {
 				out.Suspensions = append(out.Suspensions, orgSuspension(sp, m, now))
 			}
 		}
@@ -188,7 +190,7 @@ func (s publicServer) LiftOrgSuspension(ctx context.Context, req publicapi.LiftO
 			return err
 		}
 		sp, err := tx.Suspensions().GetByPublicID(ctx, s.a.realm.ID, req.SuspensionId)
-		if err == nil && (sp.TargetType != port.SuspensionTargetMembership || sp.Category != account.CategoryCustomerRequest) {
+		if err == nil && (sp.TargetType != port.SuspensionTargetMembership || sp.Category != accountstate.CategoryCustomerRequest) {
 			err = errs.New(errs.KindNotFound, "suspension")
 		}
 		if err != nil {

@@ -17,7 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/imohiyoko/iam/authn/account"
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/feature"
 	"github.com/imohiyoko/iam/shared/id"
@@ -255,7 +256,7 @@ func (au Authenticator) tokenAccount(ctx context.Context, tx port.Tx, realmID st
 // usable はサービスアカウントが now に使えるか（削除・有効期間・停止・Org・フィーチャー）を確かめる。
 func (au Authenticator) usable(ctx context.Context, tx port.Tx, a port.ServiceAccount, now time.Time) error {
 	if err := Available(ctx, tx, a, now); err != nil {
-		var ue *account.UnavailableError
+		var ue *accountstate.UnavailableError
 		if errors.As(err, &ue) {
 			return ErrInvalid
 		}
@@ -277,12 +278,12 @@ func (au Authenticator) usable(ctx context.Context, tx port.Tx, a port.ServiceAc
 var ErrDeleted = errs.WithCode(errs.KindNotFound, "not_found", "service account deleted")
 
 // Available はサービスアカウントが now に使えるかを返す（4.7、4.8）。削除済みは ErrDeleted、有効期間の外か停止中、
-// 所属する Org が削除・停止・有効期間の外なら *account.UnavailableError。
+// 所属する Org が削除・停止・有効期間の外なら *accountstate.UnavailableError。
 func Available(ctx context.Context, tx port.Tx, a port.ServiceAccount, now time.Time) error {
 	if a.DeletedAt != nil {
 		return ErrDeleted
 	}
-	if _, err := account.CheckWindow(ctx, tx, a.RealmID, port.SuspensionTargetServiceAccount, a.ID, a.ValidFrom, a.ValidUntil, now, now); err != nil {
+	if _, err := accountstate.CheckWindow(ctx, tx, a.RealmID, port.SuspensionTargetServiceAccount, a.ID, a.ValidFrom, a.ValidUntil, now, now); err != nil {
 		return err
 	}
 	if a.OrgID == "" {
@@ -293,9 +294,9 @@ func Available(ctx context.Context, tx port.Tx, a port.ServiceAccount, now time.
 		return err
 	}
 	if o.DeletedAt != nil {
-		return &account.UnavailableError{Codes: []string{"org_deleted"}}
+		return &accountstate.UnavailableError{Codes: []string{"org_deleted"}}
 	}
-	_, err = account.CheckWindow(ctx, tx, o.RealmID, port.SuspensionTargetOrg, o.ID, o.ValidFrom, o.ValidUntil, now, now)
+	_, err = accountstate.CheckWindow(ctx, tx, o.RealmID, port.SuspensionTargetOrg, o.ID, o.ValidFrom, o.ValidUntil, now, now)
 	return err
 }
 

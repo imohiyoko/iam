@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	password "github.com/imohiyoko/iam/authn/method/password"
 	"github.com/imohiyoko/iam/authn/notify"
@@ -125,14 +127,14 @@ func TestRedeemWhileSuspended(t *testing.T) {
 	codes := e.generate(t)
 	acc := &account.Service{Clock: e.k.Clock}
 	e.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
-		_, _, err := acc.SuspendUser(ctx, tx, e.k.RealmID, e.user, account.Suspend{Category: account.CategorySecurityRisk, Reason: "x"}, audit.Actor{}, "")
+		_, _, err := acc.SuspendUser(ctx, tx, e.k.RealmID, e.user, account.Suspend{Category: accountstate.CategorySecurityRisk, Reason: "x"}, audit.Actor{}, "")
 		return err
 	})
 	if _, err := e.redeem(e.email, codes[0]); err != nil {
 		t.Fatalf("security_risk = %v", err)
 	}
 	e.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
-		_, _, err := acc.SuspendUser(ctx, tx, e.k.RealmID, e.user, account.Suspend{Category: account.CategoryTOSViolation, Reason: "x"}, audit.Actor{}, "")
+		_, _, err := acc.SuspendUser(ctx, tx, e.k.RealmID, e.user, account.Suspend{Category: accountstate.CategoryTOSViolation, Reason: "x"}, audit.Actor{}, "")
 		return err
 	})
 	_, err := e.redeem(e.email, codes[1])

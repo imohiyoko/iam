@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/internal/testkit"
 	"github.com/imohiyoko/iam/shared/audit"
@@ -23,8 +25,8 @@ func check(t *testing.T, k *testkit.Kit, u port.User, since time.Time) (*time.Ti
 		if err != nil {
 			return err
 		}
-		next, err = account.Check(ctx, tx, cur, since, k.Clock.Now())
-		if d, ok := errors.AsType[*account.UnavailableError](err); ok {
+		next, err = accountstate.Check(ctx, tx, cur, since, k.Clock.Now())
+		if d, ok := errors.AsType[*accountstate.UnavailableError](err); ok {
 			codes = d.Reasons()
 			return nil
 		}
@@ -54,7 +56,7 @@ func TestSuspensionBoundaries(t *testing.T) {
 	u := k.SeedUser(t)
 	t0 := k.Clock.Now()
 	start, end := t0.Add(time.Hour), t0.Add(2*time.Hour)
-	sp, _ := suspend(t, k, s, u, account.Suspend{Category: account.CategoryBilling, Reason: "unpaid", StartsAt: &start, EndsAt: &end})
+	sp, _ := suspend(t, k, s, u, account.Suspend{Category: accountstate.CategoryBilling, Reason: "unpaid", StartsAt: &start, EndsAt: &end})
 
 	next, codes := check(t, k, u, t0)
 	if codes != nil || next == nil || !next.Equal(start) {
@@ -104,9 +106,9 @@ func TestSuspensionStackAndLift(t *testing.T) {
 	k := testkit.New(t)
 	s := &account.Service{Clock: k.Clock, ExtraCategories: []string{"fraud_review"}}
 	u := k.SeedUser(t)
-	a, _ := suspend(t, k, s, u, account.Suspend{Category: account.CategoryTOSViolation, Reason: "r"})
+	a, _ := suspend(t, k, s, u, account.Suspend{Category: accountstate.CategoryTOSViolation, Reason: "r"})
 	b, _ := suspend(t, k, s, u, account.Suspend{Category: "fraud_review", Reason: "r", EndsAt: at(k.Clock.Now().Add(time.Hour))})
-	suspend(t, k, s, u, account.Suspend{Category: account.CategoryTOSViolation, Reason: "r"})
+	suspend(t, k, s, u, account.Suspend{Category: accountstate.CategoryTOSViolation, Reason: "r"})
 	if _, codes := check(t, k, u, k.Clock.Now()); !slices.Equal(codes, []string{"suspended.fraud_review", "suspended.tos_violation"}) {
 		t.Fatalf("stacked: %v", codes)
 	}
@@ -114,7 +116,7 @@ func TestSuspensionStackAndLift(t *testing.T) {
 	k.Tx(t, func(ctx context.Context, tx port.Tx) error {
 		ss, err := tx.Suspensions().ListByTarget(ctx, k.RealmID, port.SuspensionTargetUser, u.ID)
 		for _, x := range ss {
-			if x.Category == account.CategoryTOSViolation {
+			if x.Category == accountstate.CategoryTOSViolation {
 				if _, err := s.LiftSuspension(ctx, tx, k.RealmID, x, "resolved", audit.Actor{Type: "user", ID: "usr_admin"}, ""); err != nil {
 					return err
 				}
@@ -139,7 +141,7 @@ func TestSuspensionStackAndLift(t *testing.T) {
 	}
 	// 始まる前に解除した予約は効かない。
 	start := k.Clock.Now().Add(time.Hour)
-	c, _ := suspend(t, k, s, u, account.Suspend{Category: account.CategoryBilling, Reason: "r", StartsAt: &start})
+	c, _ := suspend(t, k, s, u, account.Suspend{Category: accountstate.CategoryBilling, Reason: "r", StartsAt: &start})
 	k.Tx(t, func(ctx context.Context, tx port.Tx) error {
 		_, err := s.LiftSuspension(ctx, tx, k.RealmID, c, "resolved", audit.Actor{}, "")
 		return err
@@ -160,10 +162,10 @@ func TestSuspendValidation(t *testing.T) {
 		want error
 	}{
 		{account.Suspend{Category: "nope", Reason: "r"}, account.ErrUnknownCategory},
-		{account.Suspend{Category: account.CategoryBilling, Reason: "r", EndsAt: at(now)}, account.ErrInvalidPeriod},
-		{account.Suspend{Category: account.CategoryBilling, Reason: "r", StartsAt: at(now.Add(time.Hour)), EndsAt: at(now.Add(time.Minute))}, account.ErrInvalidPeriod},
-		{account.Suspend{Category: account.CategoryBilling, Reason: string(make([]byte, 1001))}, account.ErrReason},
-		{account.Suspend{Category: account.CategoryBilling, Reason: "  "}, account.ErrReason},
+		{account.Suspend{Category: accountstate.CategoryBilling, Reason: "r", EndsAt: at(now)}, account.ErrInvalidPeriod},
+		{account.Suspend{Category: accountstate.CategoryBilling, Reason: "r", StartsAt: at(now.Add(time.Hour)), EndsAt: at(now.Add(time.Minute))}, account.ErrInvalidPeriod},
+		{account.Suspend{Category: accountstate.CategoryBilling, Reason: string(make([]byte, 1001))}, account.ErrReason},
+		{account.Suspend{Category: accountstate.CategoryBilling, Reason: "  "}, account.ErrReason},
 	}
 	for _, c := range cases {
 		err := k.Storage.Tx(context.Background(), func(ctx context.Context, tx port.Tx) error {
@@ -175,8 +177,8 @@ func TestSuspendValidation(t *testing.T) {
 		}
 	}
 	// external_ref で冪等。
-	a, created := suspend(t, k, s, u, account.Suspend{Category: account.CategoryBilling, Reason: "r", ExternalRef: "inv_1"})
-	b, again := suspend(t, k, s, u, account.Suspend{Category: account.CategoryBilling, Reason: "r", ExternalRef: "inv_1"})
+	a, created := suspend(t, k, s, u, account.Suspend{Category: accountstate.CategoryBilling, Reason: "r", ExternalRef: "inv_1"})
+	b, again := suspend(t, k, s, u, account.Suspend{Category: accountstate.CategoryBilling, Reason: "r", ExternalRef: "inv_1"})
 	if !created || again || a.ID != b.ID {
 		t.Fatalf("idempotent: %v %v %s %s", created, again, a.ID, b.ID)
 	}
@@ -192,7 +194,7 @@ func TestValidityBoundaries(t *testing.T) {
 		_, err := s.SetValidity(ctx, tx, k.RealmID, u, &from, &until, audit.Actor{}, "")
 		return err
 	})
-	if _, codes := check(t, k, u, k.Clock.Now()); !slices.Equal(codes, []string{account.CodeOutsideValidity}) {
+	if _, codes := check(t, k, u, k.Clock.Now()); !slices.Equal(codes, []string{accountstate.CodeOutsideValidity}) {
 		t.Fatalf("before from: %v", codes)
 	}
 	k.Clock.Advance(time.Hour)
@@ -201,7 +203,7 @@ func TestValidityBoundaries(t *testing.T) {
 		t.Fatalf("at from: %v %v", next, codes)
 	}
 	k.Clock.Advance(2 * time.Hour)
-	if _, codes := check(t, k, u, k.Clock.Now()); !slices.Equal(codes, []string{account.CodeOutsideValidity}) {
+	if _, codes := check(t, k, u, k.Clock.Now()); !slices.Equal(codes, []string{accountstate.CodeOutsideValidity}) {
 		t.Fatalf("at until: %v", codes)
 	}
 	if n, err := (&eventlog.Scheduler{Storage: k.Storage, Clock: k.Clock}).Fire(context.Background()); err != nil || n != 2 {
@@ -236,8 +238,8 @@ func TestCheckInactive(t *testing.T) {
 	u := k.SeedUser(t)
 	u.Status = port.UserDeleted
 	k.Tx(t, func(ctx context.Context, tx port.Tx) error {
-		_, err := account.Check(ctx, tx, u, k.Clock.Now(), k.Clock.Now())
-		if !errors.Is(err, account.ErrInactive) {
+		_, err := accountstate.Check(ctx, tx, u, k.Clock.Now(), k.Clock.Now())
+		if !errors.Is(err, accountstate.ErrInactive) {
 			t.Errorf("deleted = %v", err)
 		}
 		return nil

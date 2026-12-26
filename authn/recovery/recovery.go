@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/account"
 	password "github.com/imohiyoko/iam/authn/method/password"
 	"github.com/imohiyoko/iam/authn/notify"
@@ -289,7 +291,7 @@ func (s *Service) redeem(ctx context.Context, realmID, email, code string, c Cli
 		if u, err = tx.Users().Get(ctx, realmID, u.ID); err != nil {
 			return err
 		}
-		if _, err := account.Check(ctx, tx, u, now, now, account.RecoveryIgnores...); err != nil {
+		if _, err := accountstate.Check(ctx, tx, u, now, now, accountstate.RecoveryIgnores...); err != nil {
 			return err
 		}
 		out, err = s.Sessions.Issue(ctx, tx, session.Issue{

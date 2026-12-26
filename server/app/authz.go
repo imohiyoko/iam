@@ -5,7 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/imohiyoko/iam/authn/account"
+	accountstate "github.com/imohiyoko/iam/account/state"
+
 	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authn/serviceaccount"
 	"github.com/imohiyoko/iam/authz/check"
@@ -42,7 +43,7 @@ func (authzMembers) OrgRole(ctx context.Context, tx port.Tx, realmID string, p c
 		return "", false, err
 	}
 	if _, err := org.Check(ctx, tx, o, m, now); err != nil {
-		if _, ok := errors.AsType[*account.UnavailableError](err); ok || errors.Is(err, org.ErrNoAvailableOrg) {
+		if _, ok := errors.AsType[*accountstate.UnavailableError](err); ok || errors.Is(err, org.ErrNoAvailableOrg) {
 			return "", false, nil
 		}
 		return "", false, err
@@ -71,7 +72,7 @@ func serviceAccountMember(ctx context.Context, tx port.Tx, realmID, id, orgID st
 		return false, err
 	}
 	if err := serviceaccount.Available(ctx, tx, sa, now); err != nil {
-		if _, ok := errors.AsType[*account.UnavailableError](err); ok || errors.Is(err, serviceaccount.ErrDeleted) {
+		if _, ok := errors.AsType[*accountstate.UnavailableError](err); ok || errors.Is(err, serviceaccount.ErrDeleted) {
 			return false, nil
 		}
 		return false, err
