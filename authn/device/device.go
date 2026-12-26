@@ -134,6 +134,8 @@ type Observation struct {
 	New bool
 	// Risk はリスクの点数（login_risk が動いていなければ nil）。
 	Risk map[string]int
+	// DeviceID は記録した端末の公開 ID（/v1/me/devices の id。アクセス履歴。ADR 0132）。
+	DeviceID string
 }
 
 func (s *Service) maxPerUser() int {
@@ -244,6 +246,7 @@ func (s *Service) Observe(ctx context.Context, tx port.Tx, in Input) (Observatio
 		if err != nil {
 			return Observation{}, err
 		}
+		out.DeviceID = d.PublicID
 		return out, tx.KnownDevices().Seen(ctx, in.RealmID, d.ID, ct, now)
 	}
 	data.Confirmed = strong
@@ -266,6 +269,7 @@ func (s *Service) Observe(ctx context.Context, tx port.Tx, in Input) (Observatio
 	if err := tx.KnownDevices().Create(ctx, d); err != nil {
 		return Observation{}, err
 	}
+	out.DeviceID = d.PublicID
 	actor := audit.Actor{Type: "user", ID: in.UserPublicID}
 	if _, err := eventlog.Record(ctx, tx, s.Clock, audit.Event{Type: EventAdded, Result: audit.ResultSuccess, RealmID: in.RealmID, Actor: actor,
 		IP: in.IP, UserAgent: in.UserAgent, RequestID: in.RequestID, Details: map[string]any{"device_id": d.PublicID, "new": out.New}}); err != nil {

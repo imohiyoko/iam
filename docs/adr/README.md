@@ -142,3 +142,4 @@
 | [0118](0118-shared-signals-framework.md) | Shared Signals Framework は監査ログを outbox にした送信側と、許した動作だけを行う受信側の 2 つのフィーチャーにする | 承認 |
 | [0129](0129-account-management-module.md) | アカウント管理を認証・認可と並ぶモジュール account にし、同じバイナリの役割 account として分けて動かせるようにする | 承認 |
 | [0131](0131-entitlements-module.md) | 課金のプランと利用権は IAM の外のモジュール entitlements に持たせ、利用権とシートの割り当ての 2 つの記録と 1 つの判定で表す | 承認 |
+| [0133](0133-takeover-response.md) | 乗っ取りには本人が気づいて止める：先にいた系列を守り、相手の系列を切り、端末を締め出し、相手が足したものを戻す | 承認 |

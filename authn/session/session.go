@@ -143,6 +143,8 @@ type DeviceResult struct {
 	New bool
 	// Risk はログインのリスクの点数（フィーチャー login_risk。動いていなければ nil）。
 	Risk map[string]int
+	// DeviceID は端末の公開 ID（/v1/me/devices の id）。分からなければ空。監査ログ session.created に残す（アクセス履歴。ADR 0132）。
+	DeviceID string
 }
 
 // LineageHook はログインの系列（sid）が終わったことを受け取る（authn/provider）。失効と同じトランザクションで呼ぶ。
@@ -407,6 +409,7 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 		ID: id.NewExternal(id.Session), RealmID: in.RealmID, PrincipalType: port.PrincipalUser, PrincipalID: in.UserID,
 		AuthMethods: in.AuthMethods, AuthCredentialIDs: in.Credentials, Warnings: warningsJSON, Risk: riskJSON, IP: ip, UserAgent: ua,
 		AuthenticatedAt: authAt, CreatedAt: now, LastSeenAt: now, Restriction: restriction,
+		DeviceID: device.DeviceID, LineageStartedAt: now,
 	}
 	token, hash, err := newToken(s.ID)
 	if err != nil {
@@ -471,6 +474,8 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 		case err == nil:
 			s.SID = old.SID
 			s.CreatedAt = successorTime(current.CreatedAt, now)
+			// 系列を引き継ぐので、始まりの時刻も引き継ぐ（どちらが先にいたかの判定。ADR 0133）。
+			s.LineageStartedAt = LineageStart(current)
 		case errors.Is(err, errRejected) || errors.Is(err, errs.NotFound) || errors.Is(err, ErrInvalid):
 		default:
 			return Issued{}, err
@@ -479,7 +484,11 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 	if err := tx.Sessions().Create(ctx, s); err != nil {
 		return Issued{}, err
 	}
-	details := map[string]any{"amr": in.AuthMethods}
+	// sid は系列の ID（再ログインで系列を引き継げば s.ID と違う）。device_id は端末の公開 ID（ADR 0132）。
+	details := map[string]any{"amr": in.AuthMethods, "sid": s.SID}
+	if device.DeviceID != "" {
+		details["device_id"] = device.DeviceID
+	}
 	if in.Backchannel {
 		details["backchannel"] = true
 	}
@@ -543,6 +552,14 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 	}
 	return Issued{Session: s, Token: token, Warnings: warnings, Replaced: replaced, SecondFactorMethods: methods, OrgChoices: choices,
 		OrgPublicID: orgPublicID, ReleaseTriggers: releaseTriggers, current: retired}, err
+}
+
+// LineageStart は系列の始まりの時刻（ADR 0133）。分からない（記録する前の行）なら最後に本人確認した時刻で代える。
+func LineageStart(s port.Session) time.Time {
+	if !s.LineageStartedAt.IsZero() {
+		return s.LineageStartedAt
+	}
+	return s.AuthenticatedAt
 }
 
 // carry は前の段の警告のうち、新しい評価に無いコードのものを足す。

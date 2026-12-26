@@ -1244,6 +1244,10 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   CIDR〔/24・/64〕・ASN・国と、そこで使うブラウザの種類の回数。本人のデータ鍵で暗号化）を系列が新しいネットワークから使われるたびに
   育て、育った後は一覧に無いものを `unfamiliar_network`（CIDR も ASN も無い）・`unfamiliar_browser` にする。運営者は
   `GET /v1/admin/users/{id}/networks`（`users:read` と `audit:read_client_data`）
+- `takeover_response`（ADR 0133）：本人が乗っ取りに気づいて止める。セッションに端末（`device_id`）と系列の始まり
+  （`lineage_started_at`）を持たせ、`GET /v1/me/sessions` に系列・端末・User-Agent を出す。本人が自分より先に始まった系列を
+  失効させるには、直近の認証（`me:sessions`）と、対象の系列が始まった時点で持っていた認証手段でのログインを求める
+  （`403 older_credential_required`）。自分より後に始まった系列はそのまま切れる。報告・端末の締め出し・見直しは後続
 
 ### 11.18 本人の Personal Access Token
 

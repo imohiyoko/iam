@@ -956,6 +956,11 @@ paths:
     post:
       operationId: revokeMySession
       summary: 本人のセッションを失効させる
+      description: |
+        フィーチャー takeover_response が動いていれば、このセッションより先に始まったログインの系列を失効させるには、
+        直近の認証（なければ 401 `reauthentication_required`）と、対象の系列が始まる前から持っていた認証手段での
+        ログインが要る（なければ 403 `older_credential_required`）。乗っ取った人が、後から足した認証手段で本人の
+        セッションを先に切れないようにする（ADR 0133）。自分より後に始まった系列と、同じ系列はいつでも失効させられる。
       security:
         - cookieAuth: []
         - bearerAuth: []
@@ -964,6 +969,7 @@ paths:
       responses:
         "204": { description: 失効した（既に失効していても 204） }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
         "404": { $ref: "#/components/responses/NotFound" }
 
   /v1/me/devices:
@@ -3607,6 +3613,13 @@ components:
           type: array
           items: { type: string }
         current: { type: boolean, description: このリクエストのセッションか }
+        sid: { type: string, description: ログインの系列の ID（ID を入れ替えても変わらない。アクセス履歴の sid と同じ） }
+        lineage_started_at:
+          type: string
+          format: date-time
+          description: 系列の最初のログインの時刻。ID の入れ替えや同じブラウザでの再ログインでは変わらない（ADR 0133）
+        device_id: { type: string, description: ログインした端末の ID（`/v1/me/devices` の id。フィーチャー device_recognition が動いていて分かるときだけ） }
+        user_agent: { type: string, description: ログインしたときの User-Agent }
     Me:
       type: object
       required: [id, created_at, session]

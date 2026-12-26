@@ -492,6 +492,7 @@ func testSessions(t *testing.T, h Harness) {
 	r, u := id.New(id.Realm), id.New(id.User)
 	a := newSession(r, u, T0)
 	a.Restriction, a.Risk = port.RestrictionSecondFactor, []byte(`{"ip":10}`)
+	a.DeviceID, a.LineageStartedAt = "dev_x", T0.Add(-time.Hour) // ADR 0133
 	b := newSession(r, u, T0.Add(time.Minute))
 	tx(t, s, func(ctx context.Context, tx port.Tx) error {
 		repo := tx.Sessions()
@@ -510,6 +511,10 @@ func testSessions(t *testing.T, h Harness) {
 		list, err := repo.ListByPrincipal(ctx, r, port.PrincipalUser, u)
 		if err != nil || len(list) != 2 || list[0].ID != b.ID {
 			return fmt.Errorf("sessions.ListByPrincipal must be newest first: %+v, %v", list, err)
+		}
+		// 端末と系列の始まりが無ければ空と零のまま（NULL）。
+		if list[0].DeviceID != "" || !list[0].LineageStartedAt.IsZero() {
+			return fmt.Errorf("unset device/lineage start: %+v", list[0])
 		}
 
 		// Touch は時刻を戻さない。
