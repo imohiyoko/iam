@@ -28,4 +28,9 @@ type Tx interface {
 	UpdateSeat(ctx context.Context, a SeatAssignment) error
 	// ListSeatsByEntitlement は利用権のシートの割り当てを、終わったものも含めて開始の順に返す。
 	ListSeatsByEntitlement(ctx context.Context, realmID, entitlementID string) ([]SeatAssignment, error)
+
+	// GetCursor は名前 name の読み進めた位置（IAM の監査ログの seq）を返す。無ければ errs.NotFound。
+	GetCursor(ctx context.Context, name string) (int64, error)
+	// PutCursor は名前 name の位置を置き換える（無ければ作る）。
+	PutCursor(ctx context.Context, name string, seq int64) error
 }

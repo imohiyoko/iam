@@ -9,6 +9,7 @@ import (
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/server/config"
+	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/feature"
 	"github.com/imohiyoko/iam/shared/port"
 )
@@ -268,5 +269,79 @@ func TestEntitlementCheckDisabled(t *testing.T) {
 	code, out := l.adminDo(t, "POST", owner, "/v1/admin/entitlements:check", map[string]any{"org_id": "org_x", "user_id": "usr_x", "feature": "app.use"})
 	if code != 404 || out["error"] != codeEntitlementsDisabled {
 		t.Fatalf("while off: %d %v", code, out)
+	}
+}
+
+// IAM の出来事で、所属の終わった人のシートを空け、消した Org の利用権を終える（ADR 0131 の実装 4）。
+func TestEntitlementsFollowIAMEvents(t *testing.T) {
+	l := entitlementsEnv(t)
+	ctx := context.Background()
+	f := l.a.entFollow
+	// 初めて動くときは今の最後から読む（それより前は直すものが無い）。
+	if n, err := f.Flush(ctx); err != nil || n != 0 {
+		t.Fatalf("first flush: %d %v", n, err)
+	}
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	_, alice := l.login(t, "alice@example.com")
+	team := l.sharedOrg(t, alice, "Team")
+	bob := l.joinOrg(t, alice, team, "bob@example.com")
+	bobID := l.userID(t, "bob@example.com")
+	// Org の作成で種類が写る。
+	if _, err := f.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.a.entitlements.SyncOrg(ctx, entitlements.Org{ID: team, RealmID: l.a.realm.ID, Kind: entitlements.OrgPersonal}); err == nil {
+		t.Fatal("org kind was not synced from org.created")
+	}
+
+	code, p := l.adminDo(t, "POST", owner, "/v1/admin/entitlement-plans", map[string]any{"service": "app", "name": "Team",
+		"features": []string{"app.use"}, "org_kinds": []string{"shared"}, "seat_mode": "assigned"})
+	if code != 201 {
+		t.Fatalf("plan: %d %v", code, p)
+	}
+	code, e := l.adminDo(t, "POST", owner, "/v1/admin/entitlements", map[string]any{"org_id": team, "plan_id": p["id"], "seats": 2, "source": "subscription"})
+	if code != 201 {
+		t.Fatalf("grant: %d %v", code, e)
+	}
+	entID := e["id"].(string)
+	if code, out := l.adminDo(t, "POST", owner, "/v1/admin/entitlements/"+entID+"/seat-assignments", map[string]any{"user_id": bobID}); code != 201 {
+		t.Fatalf("assign: %d %v", code, out)
+	}
+	if code, body := l.mePost(t, bob, "/v1/me/orgs/"+team+":leave", nil); code != 204 {
+		t.Fatalf("leave: %d %v", code, body)
+	}
+	if _, err := f.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	seats, err := l.a.entitlements.Seats(ctx, l.a.realm.ID, entID)
+	if err != nil || len(seats) != 1 || seats[0].EndReason != entitlements.SeatReleasedMembership || seats[0].EndsAt == nil {
+		t.Fatalf("seat after leaving: %v %v", seats, err)
+	}
+	// 何度届いても同じ（位置を戻して読み直す）。
+	if err := l.a.entitlements.SetCursor(ctx, entEventsCursor, 0); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		n, err := f.Flush(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n < f.Batch {
+			break
+		}
+	}
+	if s2, _ := l.a.entitlements.Seats(ctx, l.a.realm.ID, entID); len(s2) != 1 || !s2[0].EndsAt.Equal(*seats[0].EndsAt) {
+		t.Fatalf("replay changed the seat: %v", s2)
+	}
+
+	// Org を消したら利用権を終える。
+	if err := f.apply(ctx, audit.Event{Type: "org.deleted", Result: audit.ResultSuccess, RealmID: l.a.realm.ID, OrgID: team}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := l.a.entitlements.Entitlement(ctx, l.a.realm.ID, entID); err != nil || got.Status != entitlements.StatusEnded {
+		t.Fatalf("after org deleted: %v %v", got, err)
+	}
+	if err := f.apply(ctx, audit.Event{Type: "org.deleted", Result: audit.ResultSuccess, RealmID: l.a.realm.ID, OrgID: team}); err != nil {
+		t.Fatalf("replay org.deleted: %v", err)
 	}
 }

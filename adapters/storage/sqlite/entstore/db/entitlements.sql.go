@@ -79,6 +79,17 @@ func (q *Queries) CreateSeat(ctx context.Context, arg CreateSeatParams) error {
 	return err
 }
 
+const getCursor = `-- name: GetCursor :one
+SELECT seq FROM entitlements_cursors WHERE name = ?
+`
+
+func (q *Queries) GetCursor(ctx context.Context, name string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getCursor, name)
+	var seq int64
+	err := row.Scan(&seq)
+	return seq, err
+}
+
 const getEntitlement = `-- name: GetEntitlement :one
 SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at FROM entitlements_entitlements WHERE realm_id = ? AND id = ?
 `
@@ -258,6 +269,21 @@ func (q *Queries) ListSeatsByEntitlement(ctx context.Context, arg ListSeatsByEnt
 		return nil, err
 	}
 	return items, nil
+}
+
+const putCursor = `-- name: PutCursor :exec
+INSERT INTO entitlements_cursors (name, seq) VALUES (?, ?)
+ON CONFLICT (name) DO UPDATE SET seq = excluded.seq
+`
+
+type PutCursorParams struct {
+	Name string
+	Seq  int64
+}
+
+func (q *Queries) PutCursor(ctx context.Context, arg PutCursorParams) error {
+	_, err := q.db.ExecContext(ctx, putCursor, arg.Name, arg.Seq)
+	return err
 }
 
 const putOrg = `-- name: PutOrg :exec

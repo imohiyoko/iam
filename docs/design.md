@@ -1296,6 +1296,10 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 - 判定の API `POST /v1/admin/entitlements:check`（`org_id`・`user_id`・`feature`）は `allowed`、理由（`not_in_plan`・
   `payment_required`・`no_seat`）、使える利用権と数の上限を返す。呼び出し元は機能の接頭辞のカタログの `authz:check` か
   realm 全体の `authz:check` を持つこと（ADR 0121 と同じ）。所属は呼び出し元が IAM で確かめている前提で、プランとシートだけを見る
+- IAM の出来事は監査ログ（全 realm で 1 本）を読み進めて受け取り、位置は entitlements の Storage（`entitlements_cursors`）に置く。
+  初めて動くときは今の最後から読む。`org.created` で Org の種類を写し、`membership.ended` でその人のその Org のシートを空け
+  （終了の理由 `membership_ended`）、`org.deleted` でその Org の利用権を終える。出来事は少なくとも 1 回届き、操作はどれも何度呼んでも同じ。
+  有効期間（`valid_until`）が過ぎた所属と、アカウントの統合で終えた所属は出来事が無いので、まだシートを空けない
 - 監査ログは entitlements の変更をコミットした後で IAM の Storage に書く（`entitlement_plan.created`・`entitlement.granted`・
   `entitlement.suspended`・`entitlement.resumed`・`entitlement.ended`・`entitlement.seats_changed`・`entitlement_seat.assigned`・
   `entitlement_seat.released`）。書けなければ 500 を返すが、変更は残る
