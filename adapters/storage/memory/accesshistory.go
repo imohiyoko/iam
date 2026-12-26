@@ -55,9 +55,9 @@ func (r accessHistory) List(_ context.Context, q port.AccessHistoryQuery) ([]por
 	return out, nil
 }
 
-func (r accessHistory) LastBySID(_ context.Context, realmID, userID, sid, kind string) (port.AccessHistoryEntry, error) {
+func (r accessHistory) LastBySID(_ context.Context, realmID, userID, sid, kind string, beforeSeq int64) (port.AccessHistoryEntry, error) {
 	out := r.sorted(func(e port.AccessHistoryEntry) bool {
-		return e.RealmID == realmID && e.UserID == userID && e.SID == sid && e.Kind == kind
+		return e.RealmID == realmID && e.UserID == userID && e.SID == sid && e.Kind == kind && e.Seq < beforeSeq
 	})
 	if len(out) == 0 {
 		return port.AccessHistoryEntry{}, errs.New(errs.KindNotFound, "access history")

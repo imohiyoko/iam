@@ -3,6 +3,8 @@ package accesshistory_test
 import (
 	"context"
 	"errors"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -60,13 +62,13 @@ func (f *fixture) record(t *testing.T, e audit.Event) {
 	f.k.Clock.Advance(time.Second)
 }
 
-func (f *fixture) list(t *testing.T, userID string, q accesshistory.Query) ([]accesshistory.Entry, int64) {
+func (f *fixture) list(t *testing.T, userID string, q accesshistory.Query) ([]accesshistory.Entry, string) {
 	t.Helper()
 	if q.Limit == 0 {
 		q.Limit = 100
 	}
 	var out []accesshistory.Entry
-	var next int64
+	var next string
 	f.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		out, next, err = f.s.List(ctx, tx, f.k.RealmID, userID, q)
@@ -102,8 +104,8 @@ func TestProjectFromAuditLog(t *testing.T) {
 		t.Fatalf("flush = %d, %v", n, err)
 	}
 	es, next := f.list(t, u.ID, accesshistory.Query{})
-	if len(es) != 4 || next != 0 {
-		t.Fatalf("entries = %d (next %d): %+v", len(es), next, es)
+	if len(es) != 4 || next != "" {
+		t.Fatalf("entries = %d (next %q): %+v", len(es), next, es)
 	}
 	odd, proxy, svc, login := es[0], es[1], es[2], es[3]
 	if login.Kind != accesshistory.KindLogin || login.SID != "ses_A" || login.DeviceID != "dev_1" || login.SessionID != "ses_A" ||
@@ -138,12 +140,19 @@ func TestProjectFromAuditLog(t *testing.T) {
 		t.Errorf("unusual only = %+v", es)
 	}
 	page, next := f.list(t, u.ID, accesshistory.Query{Limit: 3})
-	if len(page) != 3 || next != page[2].Seq {
-		t.Fatalf("page 1 = %d, next %d", len(page), next)
+	if len(page) != 3 || next == "" || strings.Contains(next, strconv.FormatInt(page[2].Seq, 10)) {
+		t.Fatalf("page 1 = %d, next %q", len(page), next)
 	}
-	if rest, more := f.list(t, u.ID, accesshistory.Query{Limit: 3, BeforeSeq: next}); len(rest) != 1 || more != 0 || rest[0].ID != login.ID {
-		t.Errorf("page 2 = %+v, next %d", rest, more)
+	if rest, more := f.list(t, u.ID, accesshistory.Query{Limit: 3, After: next}); len(rest) != 1 || more != "" || rest[0].ID != login.ID {
+		t.Errorf("page 2 = %+v, next %q", rest, more)
 	}
+	// ほかの人のカーソルは読めない。
+	f.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		if _, _, err := f.s.List(ctx, tx, f.k.RealmID, op.ID, accesshistory.Query{After: next}); !errors.Is(err, accesshistory.ErrInvalidCursor) {
+			t.Errorf("other's cursor: %v", err)
+		}
+		return nil
+	})
 }
 
 // 読み直しても同じイベントから 2 度作らない（再起動・複数のインスタンス）。続きは最後の行の次から読む。
@@ -243,10 +252,10 @@ func TestProjectSkipsPoisonEvent(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: "ach_broken", RealmID: f.k.RealmID, UserID: u.ID, Seq: 1 << 40,
+		return tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: "ach_broken", RealmID: f.k.RealmID, UserID: u.ID, Seq: -1,
 			Kind: accesshistory.KindLogin, SID: "ses_X", Data: ct, OccurredAt: f.k.Clock.Now()})
 	})
-	// 読み始めを監査ログの先頭にする（壊れた行の seq は大きいので、別の Service で先頭から読む）。
+	// 読み始めを監査ログの先頭にする（壊れた行は監査ログのどのイベントより前に置く）。
 	s := &accesshistory.Service{Storage: f.k.Storage, Crypter: f.k.Crypter, Clock: f.k.Clock, Config: accesshistory.Config{Batch: 10}}
 	f.record(t, audit.Event{Type: "oidc.authorized", Actor: user(u.PublicID), SessionID: "ses_X", Details: map[string]any{"client_id": "cli_a"}})
 	f.record(t, audit.Event{Type: "session.created", Actor: user(u.PublicID), SessionID: "ses_Y", Details: map[string]any{"sid": "ses_Y"}})

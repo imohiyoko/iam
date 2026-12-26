@@ -104,6 +104,9 @@ func TestAccessHistoryHTTP(t *testing.T) {
 		es[0].(map[string]any)["network"] != "198.51.100.0/24" {
 		t.Fatalf("other's login = %v", mine)
 	}
+	if code, _ := l.meDo(t, "GET", other, "/v1/me/access-history?after="+next, nil); code != 400 {
+		t.Errorf("other's cursor: %d", code)
+	}
 	_, out = l.meDo(t, "GET", other, "/v1/me/access-history", nil)
 	for _, x := range out["entries"].([]any) {
 		if x.(map[string]any)["sid"] == sid {

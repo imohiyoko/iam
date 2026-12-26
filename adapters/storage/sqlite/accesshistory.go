@@ -44,8 +44,9 @@ func (r accessHistory) List(ctx context.Context, q port.AccessHistoryQuery) ([]p
 	return rows(rs, err, toAccessHistory)
 }
 
-func (r accessHistory) LastBySID(ctx context.Context, realmID, userID, sid, kind string) (port.AccessHistoryEntry, error) {
-	row, err := r.q.LastAccessHistoryBySID(ctx, db.LastAccessHistoryBySIDParams{RealmID: realmID, UserID: userID, Sid: sid, Kind: kind})
+func (r accessHistory) LastBySID(ctx context.Context, realmID, userID, sid, kind string, beforeSeq int64) (port.AccessHistoryEntry, error) {
+	row, err := r.q.LastAccessHistoryBySID(ctx, db.LastAccessHistoryBySIDParams{RealmID: realmID, UserID: userID, Sid: sid, Kind: kind,
+		BeforeSeq: beforeSeq})
 	return one(row, err, toAccessHistory)
 }
 

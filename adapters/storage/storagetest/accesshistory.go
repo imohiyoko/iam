@@ -94,13 +94,20 @@ func testAccessHistory(t *testing.T, h Harness) {
 				return fmt.Errorf("%s = %v, want %v", c.name, accessSeqs(got), c.want)
 			}
 		}
-		if e, err := repo.LastBySID(ctx, r, u, "ses_1", "login"); err != nil || e.Seq != base+5 {
+		if e, err := repo.LastBySID(ctx, r, u, "ses_1", "login", base+100); err != nil || e.Seq != base+5 {
 			return fmt.Errorf("last by sid = %+v, %v", e, err)
 		}
-		if err := notFound("other user's sid", second(repo.LastBySID(ctx, r, other, "ses_1", "login"))); err != nil {
+		// 後のログインは写さない（Seq より前の行だけ）。
+		if e, err := repo.LastBySID(ctx, r, u, "ses_1", "login", base+5); err != nil || e.Seq != base+1 {
+			return fmt.Errorf("last by sid before = %+v, %v", e, err)
+		}
+		if err := notFound("before the first", second(repo.LastBySID(ctx, r, u, "ses_1", "login", base+1))); err != nil {
 			return err
 		}
-		if err := notFound("missing kind", second(repo.LastBySID(ctx, r, u, "ses_1", "logout"))); err != nil {
+		if err := notFound("other user's sid", second(repo.LastBySID(ctx, r, other, "ses_1", "login", base+100))); err != nil {
+			return err
+		}
+		if err := notFound("missing kind", second(repo.LastBySID(ctx, r, u, "ses_1", "logout", base+100))); err != nil {
 			return err
 		}
 		return nil

@@ -80,14 +80,16 @@ func (q *Queries) DeleteAccessHistoryByUser(ctx context.Context, arg DeleteAcces
 const lastAccessHistoryBySID = `-- name: LastAccessHistoryBySID :one
 SELECT id, realm_id, user_id, seq, kind, sid, client_id, proxy, unusual, data, occurred_at FROM authn_access_history h
 WHERE h.realm_id = $1 AND h.user_id = $2 AND h.sid = $3 AND h.kind = $4
+    AND h.seq < $5
 ORDER BY h.seq DESC LIMIT 1
 `
 
 type LastAccessHistoryBySIDParams struct {
-	RealmID string
-	UserID  string
-	Sid     string
-	Kind    string
+	RealmID   string
+	UserID    string
+	Sid       string
+	Kind      string
+	BeforeSeq int64
 }
 
 func (q *Queries) LastAccessHistoryBySID(ctx context.Context, arg LastAccessHistoryBySIDParams) (AuthnAccessHistory, error) {
@@ -96,6 +98,7 @@ func (q *Queries) LastAccessHistoryBySID(ctx context.Context, arg LastAccessHist
 		arg.UserID,
 		arg.Sid,
 		arg.Kind,
+		arg.BeforeSeq,
 	)
 	var i AuthnAccessHistory
 	err := row.Scan(

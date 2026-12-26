@@ -9,7 +9,6 @@ import (
 	"github.com/imohiyoko/iam/server/config"
 	"github.com/imohiyoko/iam/server/publicapi"
 	"github.com/imohiyoko/iam/shared/errs"
-	"github.com/imohiyoko/iam/shared/eventlog"
 	"github.com/imohiyoko/iam/shared/feature"
 	"github.com/imohiyoko/iam/shared/port"
 )
@@ -54,11 +53,7 @@ func accessHistoryQuery(p publicapi.ListMyAccessHistoryParams) (accesshistory.Qu
 		}
 		q.Limit = *p.Limit
 	}
-	before, err := eventlog.ParseCursor(deref(p.After))
-	if err != nil {
-		return q, "invalid_cursor"
-	}
-	q.BeforeSeq = before
+	q.After = deref(p.After)
 	q.Since, q.Until = deref(p.Since), deref(p.Until)
 	if !q.Since.IsZero() && !q.Until.IsZero() && !q.Since.Before(q.Until) {
 		return q, "invalid_request"
@@ -92,7 +87,7 @@ func (s publicServer) ListMyAccessHistory(ctx context.Context, req publicapi.Lis
 		return publicapi.ListMyAccessHistory400JSONResponse{BadRequestJSONResponse: publicapi.BadRequestJSONResponse{Error: code}}, nil
 	}
 	var entries []accesshistory.Entry
-	var next int64
+	var next string
 	names := map[string]string{}
 	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
@@ -118,6 +113,9 @@ func (s publicServer) ListMyAccessHistory(ctx context.Context, req publicapi.Lis
 		}
 		return nil
 	})
+	if errors.Is(err, accesshistory.ErrInvalidCursor) {
+		return publicapi.ListMyAccessHistory400JSONResponse{BadRequestJSONResponse: publicapi.BadRequestJSONResponse{Error: "invalid_cursor"}}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -125,8 +123,8 @@ func (s publicServer) ListMyAccessHistory(ctx context.Context, req publicapi.Lis
 	for _, e := range entries {
 		out.Entries = append(out.Entries, accessHistoryView(e, names[e.ClientID]))
 	}
-	if next > 0 {
-		out.NextCursor = new(eventlog.Cursor(next))
+	if next != "" {
+		out.NextCursor = new(next)
 	}
 	return out, nil
 }

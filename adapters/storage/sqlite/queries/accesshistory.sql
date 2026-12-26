@@ -16,6 +16,7 @@ ORDER BY h.seq DESC LIMIT sqlc.arg(lim);
 -- name: LastAccessHistoryBySID :one
 SELECT * FROM authn_access_history h
 WHERE h.realm_id = sqlc.arg(realm_id) AND h.user_id = sqlc.arg(user_id) AND h.sid = sqlc.arg(sid) AND h.kind = sqlc.arg(kind)
+    AND h.seq < sqlc.arg(before_seq)
 ORDER BY h.seq DESC LIMIT 1;
 
 -- name: MaxAccessHistorySeq :one

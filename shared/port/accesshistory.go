@@ -50,8 +50,9 @@ type AccessHistoryRepo interface {
 	Add(ctx context.Context, e AccessHistoryEntry) error
 	// List は条件に合うユーザーの履歴を Seq の降順（新しい順）に最大 q.Limit 件返す。
 	List(ctx context.Context, q AccessHistoryQuery) ([]AccessHistoryEntry, error)
-	// LastBySID はユーザーのログインの系列 sid の、種類 kind のいちばん新しい行を返す。無ければ errs.NotFound。
-	LastBySID(ctx context.Context, realmID, userID, sid, kind string) (AccessHistoryEntry, error)
+	// LastBySID はユーザーのログインの系列 sid の、種類 kind で Seq が beforeSeq より小さい行のうち、いちばん新しいものを返す。
+	// 無ければ errs.NotFound。
+	LastBySID(ctx context.Context, realmID, userID, sid, kind string, beforeSeq int64) (AccessHistoryEntry, error)
 	// MaxSeq は全 realm の行の Seq の最大（無ければ 0）。読み始めの位置に使う。
 	MaxSeq(ctx context.Context) (int64, error)
 	// PurgeBefore は OccurredAt が before より前の行を全 realm から最大 limit 件消し、消した件数を返す（保持期間）。

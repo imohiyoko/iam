@@ -14,12 +14,14 @@ package accesshistory
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/netip"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/imohiyoko/iam/shared/audit"
@@ -114,6 +116,8 @@ const (
 	purgeBatch = 1000
 	// maxAttempts は 1 件のイベントを飛ばすまでに試す回数（回ごとに interval をあける）。
 	maxAttempts = 3
+	// maxCursor はカーソルの長さの上限。
+	maxCursor = 256
 	// defaultPage は照会の件数を省いたときの数。
 	defaultPage = 50
 )
@@ -271,6 +275,11 @@ func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
 	return n, len(rs) >= s.batch(), nil
 }
 
+func isUnmarshal(err error) bool {
+	_, ok := errors.AsType[*json.UnmarshalTypeError](err)
+	return ok
+}
+
 // eventError はイベント（とその本人）に固有の失敗（鍵・暗号・壊れた行）。続けば飛ばす。ほかの失敗（Storage の障害など）は
 // 飛ばさずに読み直す。
 type eventError struct{ err error }
@@ -372,7 +381,7 @@ func (s *Service) project(ctx context.Context, r audit.Record, cutoff time.Time)
 			return err
 		}
 		if c.inherit {
-			if err := s.inherit(ctx, tx, e.RealmID, u.ID, &c); err != nil {
+			if err := s.inherit(ctx, tx, e.RealmID, u.ID, r.Seq, &c); err != nil {
 				return err
 			}
 		}
@@ -408,8 +417,12 @@ func (s *Service) project(ctx context.Context, r audit.Record, cutoff time.Time)
 			skip = true
 			return nil
 		}
-		if err != nil {
+		if errors.Is(err, pii.ErrDecrypt) {
+			// 本人のデータ鍵を取り出せない（壊れている）。KeyStore・Storage の障害は飛ばさずに読み直す。
 			return &eventError{err}
+		}
+		if err != nil {
+			return err
 		}
 		return tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: id.NewExternal(id.AccessEntry), RealmID: e.RealmID, UserID: u.ID,
 			Seq: r.Seq, Kind: c.kind, SID: c.sid, ClientID: c.clientID, Proxy: c.proxy, Unusual: c.unusual, Data: ct, OccurredAt: e.Time})
@@ -417,10 +430,11 @@ func (s *Service) project(ctx context.Context, r audit.Record, cutoff time.Time)
 	return err == nil && !skip, err
 }
 
-// inherit は同じ系列のログインの行から、接続元（地域・回線・ブラウザ）と端末を写す。行が無ければ（フィーチャーを有効にする前の
+// inherit は同じ系列の、このイベントより前のログインの行から、接続元（地域・回線・ブラウザ）と端末を写す。行が無ければ（フィーチャーを有効にする前の
 // ログインなど）何もしない。
-func (s *Service) inherit(ctx context.Context, tx port.Tx, realmID, userID string, c *candidate) error {
-	row, err := tx.AccessHistory().LastBySID(ctx, realmID, userID, c.sid, KindLogin)
+func (s *Service) inherit(ctx context.Context, tx port.Tx, realmID, userID string, seq int64, c *candidate) error {
+	// このイベントより前のログインだけを見る（同じ系列の後の再ログインの接続元を写さない）。
+	row, err := tx.AccessHistory().LastBySID(ctx, realmID, userID, c.sid, KindLogin, seq)
 	if errors.Is(err, errs.NotFound) {
 		return nil
 	}
@@ -431,8 +445,11 @@ func (s *Service) inherit(ctx context.Context, tx port.Tx, realmID, userID strin
 	if errors.Is(err, pii.ErrShredded) || errors.Is(err, pii.ErrDecrypt) {
 		return nil
 	}
-	if err != nil {
+	if _, bad := errors.AsType[*json.SyntaxError](err); bad || isUnmarshal(err) {
 		return &eventError{err}
+	}
+	if err != nil {
+		return err
 	}
 	c.data.SessionID, c.data.DeviceID, c.data.Network, c.data.Browser = d.SessionID, d.DeviceID, d.Network, d.Browser
 	c.data.Country, c.data.Region, c.data.ASN, c.data.ASNOrg, c.data.Inherited = d.Country, d.Region, d.ASN, d.ASNOrg, true
@@ -509,7 +526,8 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 
 // Query は本人の履歴の照会。
 type Query struct {
-	BeforeSeq   int64
+	// After は前の照会が返したカーソル（空なら新しいものから）。
+	After       string
 	Since       time.Time
 	Until       time.Time
 	Kind        string
@@ -519,20 +537,63 @@ type Query struct {
 	Limit       int
 }
 
-// List は本人の履歴を新しい順に返す。復号できない行（鍵が無いなど）は飛ばす。続きがあれば next に次の BeforeSeq を返す。
-func (s *Service) List(ctx context.Context, tx port.Tx, realmID, userID string, q Query) (out []Entry, next int64, err error) {
+// ErrInvalidCursor はカーソルが読めないこと（ほかの人のカーソル、壊れた値）。
+var ErrInvalidCursor = errors.New("accesshistory: invalid cursor")
+
+func cursorAAD(userID string) string { return "authn.access_history.cursor." + userID }
+
+// カーソルは位置（監査ログの seq）を本人のデータ鍵で暗号化したもの。seq は全 realm の通し番号なので、そのまま見せると
+// 全体の監査ログの量が分かってしまう。
+func (s *Service) encodeCursor(ctx context.Context, tx port.Tx, userID string, seq int64) (string, error) {
+	ct, err := s.Crypter.Encrypt(ctx, tx.DataKeys(), userID, []byte(strconv.FormatInt(seq, 10)), cursorAAD(userID))
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(ct), nil
+}
+
+func (s *Service) decodeCursor(ctx context.Context, tx port.Tx, userID, c string) (int64, error) {
+	ct, err := base64.RawURLEncoding.DecodeString(c)
+	if err != nil || len(c) > maxCursor {
+		return 0, ErrInvalidCursor
+	}
+	pt, err := s.Crypter.Decrypt(ctx, tx.DataKeys(), userID, ct, cursorAAD(userID))
+	if errors.Is(err, pii.ErrDecrypt) || errors.Is(err, pii.ErrShredded) {
+		return 0, ErrInvalidCursor
+	}
+	if err != nil {
+		return 0, err
+	}
+	n, err := strconv.ParseInt(string(pt), 10, 64)
+	if err != nil || n <= 0 {
+		return 0, ErrInvalidCursor
+	}
+	return n, nil
+}
+
+// List は本人の履歴を新しい順に返す。復号できない行（鍵が無いなど）は飛ばす。続きがあれば next にカーソルを返す。
+// カーソルが読めなければ ErrInvalidCursor。
+func (s *Service) List(ctx context.Context, tx port.Tx, realmID, userID string, q Query) (out []Entry, next string, err error) {
 	limit := q.Limit
 	if limit <= 0 {
 		limit = defaultPage
 	}
-	rows, err := tx.AccessHistory().List(ctx, port.AccessHistoryQuery{RealmID: realmID, UserID: userID, BeforeSeq: q.BeforeSeq,
+	var before int64
+	if q.After != "" {
+		if before, err = s.decodeCursor(ctx, tx, userID, q.After); err != nil {
+			return nil, "", err
+		}
+	}
+	rows, err := tx.AccessHistory().List(ctx, port.AccessHistoryQuery{RealmID: realmID, UserID: userID, BeforeSeq: before,
 		Since: q.Since, Until: q.Until, Kind: q.Kind, ClientID: q.ClientID, ProxyOnly: q.ProxyOnly, UnusualOnly: q.UnusualOnly, Limit: limit + 1})
 	if err != nil {
-		return nil, 0, err
+		return nil, "", err
 	}
 	if len(rows) > limit {
 		rows = rows[:limit]
-		next = rows[limit-1].Seq
+		if next, err = s.encodeCursor(ctx, tx, userID, rows[limit-1].Seq); err != nil {
+			return nil, "", err
+		}
 	}
 	out = make([]Entry, 0, len(rows))
 	for _, r := range rows {
