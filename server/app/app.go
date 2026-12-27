@@ -155,6 +155,9 @@ type App struct {
 	samlIdP *samlidp.Service
 	// par は Pushed Authorization Requests（RFC 9126。ADR 0112）が動いているか（フィーチャー par）。
 	par bool
+	// publicClientCredentials は、サービスアカウントの client credentials を公開の /oauth2/token でも受けるか（フィーチャー
+	// public_client_credentials。ADR 0146）。
+	publicClientCredentials bool
 	// fapi2 は FAPI 2.0 Security Profile（ADR 0117）が動いているか（フィーチャー fapi2）。偽なら realm の設定の
 	// fapi2_security_profile は見ない（連携先の設定は無効化で外れるまで強いる。fail-closed）。
 	fapi2 bool
@@ -554,6 +557,7 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	a.flow = &provider.Flow{Cache: d.Ephemeral, Crypter: a.pii, Clock: d.Clock, CodeTTL: cfg.OIDC.CodeTTL.D(), PushedTTL: cfg.OIDC.PARRequestURITTL.D()}
 	// PAR と自前の API 向けのトークン（ADR 0112）。
 	a.par, a.resources = plan.IsActive(feature.PAR), nil
+	a.publicClientCredentials = plan.IsActive(feature.PublicClientCredentials)
 	if plan.IsActive(feature.ResourceIndicators) {
 		a.resources = &provider.Resources{Clock: d.Clock}
 		a.serviceAccounts.Resource = provider.ResourceForServiceAccount

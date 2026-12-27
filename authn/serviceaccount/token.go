@@ -76,6 +76,10 @@ type TokenRequest struct {
 	Scope     string
 	// Federated は GrantTokenExchange で交換する外部の主体（ADR 0116）。ClientSecret・Assertion とは併せない。
 	Federated *Federated
+	// RequireResource は resource を必須にする（公開の側の入口。管理 API 向けのトークンを出さない。ADR 0146）。
+	RequireResource bool
+	// Audiences は client assertion の aud として、issuer（Service.Audience）のほかに受ける値（token エンドポイントの URL など）。
+	Audiences []string
 }
 
 // Issued は発行したアクセストークン。Token は1回だけ返す。
@@ -98,6 +102,9 @@ func (s *Service) Token(ctx context.Context, tx port.Tx, realmID string, req Tok
 	if req.GrantType != GrantClientCredentials || req.Federated != nil {
 		return Issued{}, ErrUnsupportedGrant
 	}
+	if req.RequireResource && len(req.Resources) == 0 {
+		return Issued{}, ErrInvalidTarget
+	}
 	if (req.ClientSecret == "") == (req.Assertion == "") || (req.Assertion != "" && req.AssertionType != AssertionTypeJWTBearer) {
 		return Issued{}, ErrInvalidRequest
 	}
@@ -110,7 +117,7 @@ func (s *Service) Token(ctx context.Context, tx port.Tx, realmID string, req Tok
 			err = ErrInvalid
 		}
 	} else {
-		c, err = s.checkAssertion(ctx, tx, realmID, req.ClientID, req.Assertion, now)
+		c, err = s.checkAssertion(ctx, tx, realmID, req.ClientID, req.Assertion, req.Audiences, now)
 	}
 	if err != nil {
 		return Issued{}, clientErr(err)
@@ -232,9 +239,9 @@ func clientErr(err error) error {
 	return err
 }
 
-// checkAssertion は client assertion を確かめ、署名を検証できた認証情報を返す。iss と sub は client_id、aud は Audience、
+// checkAssertion は client assertion を確かめ、署名を検証できた認証情報を返す。iss と sub は client_id、aud は Audience か audiences、
 // exp は今から MaxAssertionLifetime 以内、jti は未使用であること。
-func (s *Service) checkAssertion(ctx context.Context, tx port.Tx, realmID, clientID, assertion string, now time.Time) (port.ServiceAccountCredential, error) {
+func (s *Service) checkAssertion(ctx context.Context, tx port.Tx, realmID, clientID, assertion string, audiences []string, now time.Time) (port.ServiceAccountCredential, error) {
 	if s.Audience == "" {
 		return port.ServiceAccountCredential{}, ErrInvalid
 	}
@@ -270,7 +277,7 @@ func (s *Service) checkAssertion(ctx context.Context, tx port.Tx, realmID, clien
 		if err := tok.Claims(k.verifier, &claims); err != nil {
 			continue
 		}
-		if err := claims.ValidateWithLeeway(jwt.Expected{Issuer: clientID, Subject: clientID, AnyAudience: jwt.Audience{s.Audience}, Time: now},
+		if err := claims.ValidateWithLeeway(jwt.Expected{Issuer: clientID, Subject: clientID, AnyAudience: append(jwt.Audience{s.Audience}, audiences...), Time: now},
 			assertionLeeway); err != nil || claims.Expiry == nil || claims.ID == "" || claims.Expiry.Time().Sub(now) > MaxAssertionLifetime {
 			return port.ServiceAccountCredential{}, ErrInvalid
 		}
