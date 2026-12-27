@@ -118,7 +118,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | ReBAC（Zanzibar 型） | P | ⛔ | design.md 1 章 |
 | ポリシー言語（CEL、Cedar、Rego） | P | ❌ | |
 | 時限付きの付与 | C | ✅ | ロールの付与と Group の所属の `valid_from`・`valid_until`（ADR 0138） |
-| アクセスの棚卸し | C | ❌ | |
+| アクセスの棚卸し | C | ✅ | Org の範囲の付与と Group の所属（ADR 0139）。realm の範囲と定期の自動開始は無い |
 
 ## 7. Org・マルチテナント
 

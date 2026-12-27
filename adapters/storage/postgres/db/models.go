@@ -548,6 +548,45 @@ type AuthnWsfedRelyingParty struct {
 	SigningAlg    string
 }
 
+type AuthzAccessReview struct {
+	ID            string
+	PublicID      string
+	RealmID       string
+	OrgID         string
+	Name          string
+	Unreviewed    string
+	Status        string
+	CreatedByType string
+	CreatedBy     string
+	CreatedAt     string
+	DueAt         string
+	ClosedAt      sql.NullString
+}
+
+type AuthzAccessReviewItem struct {
+	RealmID       string
+	ReviewID      string
+	Seq           int64
+	Kind          string
+	BindingID     string
+	Role          string
+	RoleName      string
+	ResourceType  string
+	ResourceID    string
+	GroupID       string
+	GroupName     string
+	PrincipalType string
+	PrincipalID   string
+	ValidFrom     sql.NullString
+	ValidUntil    sql.NullString
+	GrantedAt     string
+	State         string
+	DecidedByType string
+	DecidedBy     string
+	DecidedAt     sql.NullString
+	Comment       string
+}
+
 type AuthzActionNamespace struct {
 	RealmID   string
 	Name      string

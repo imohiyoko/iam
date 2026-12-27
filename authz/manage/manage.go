@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -362,12 +363,8 @@ func (s *Service) Unbind(ctx context.Context, tx port.Tx, sc Scope, a Actor, b p
 	if b.OrgID != sc.OrgID {
 		return errs.New(errs.KindNotFound, "role binding")
 	}
-	var perms []string
-	if bi, ok := role.Lookup(b.Role); ok {
-		perms = bi.Permissions
-	} else if r, err := tx.Roles().Get(ctx, sc.RealmID, b.Role); err == nil {
-		perms = r.Permissions
-	} else if !errors.Is(err, errs.NotFound) {
+	perms, err := bindingPermissions(ctx, tx, b)
+	if err != nil {
 		return err
 	}
 	if err := s.authorize(ctx, tx, sc, a, role.PermRolesManage, role.PermOrgRoles, perms); err != nil {
@@ -382,6 +379,11 @@ func (s *Service) Unbind(ctx context.Context, tx port.Tx, sc Scope, a Actor, b p
 			return ErrLastOwner
 		}
 	}
+	return s.unbind(ctx, tx, sc, a, b, principalPublicID, nil)
+}
+
+// unbind は付与を消して role.revoked を残す（権限は呼び出し側が確かめる）。extra は監査ログの詳細に足す。
+func (s *Service) unbind(ctx context.Context, tx port.Tx, sc Scope, a Actor, b port.RoleBinding, principalPublicID string, extra map[string]any) error {
 	if err := tx.RoleBindings().Delete(ctx, sc.RealmID, b.ID); err != nil {
 		return err
 	}
@@ -392,8 +394,9 @@ func (s *Service) Unbind(ctx context.Context, tx port.Tx, sc Scope, a Actor, b p
 	if err != nil {
 		return err
 	}
-	return s.record(ctx, tx, sc, a, "role.revoked", map[string]any{"binding_id": b.PublicID, "role": name,
-		"principal_type": string(b.PrincipalType), "principal_id": principalPublicID})
+	details := map[string]any{"binding_id": b.PublicID, "role": name, "principal_type": string(b.PrincipalType), "principal_id": principalPublicID}
+	maps.Copy(details, extra)
+	return s.record(ctx, tx, sc, a, "role.revoked", details)
 }
 
 // ---------------------------------------------------------------------------
@@ -584,14 +587,20 @@ func (s *Service) RemoveMember(ctx context.Context, tx port.Tx, sc Scope, a Acto
 	if err := s.authorize(ctx, tx, sc, a, role.PermGroupsManage, role.PermOrgGroups, nil); err != nil {
 		return err
 	}
+	return s.removeMember(ctx, tx, sc, a, g, t, nil)
+}
+
+// removeMember は所属を外して group.member_removed を残す（権限は呼び出し側が確かめる）。extra は監査ログの詳細に足す。
+func (s *Service) removeMember(ctx context.Context, tx port.Tx, sc Scope, a Actor, g port.Group, t Target, extra map[string]any) error {
 	if err := tx.Groups().RemoveMember(ctx, sc.RealmID, g.ID, t.Principal.Type, t.Principal.ID); err != nil {
 		return err
 	}
 	if err := s.rebuildMember(ctx, tx, sc.RealmID, t); err != nil {
 		return err
 	}
-	return s.record(ctx, tx, sc, a, "group.member_removed", map[string]any{"group_id": g.PublicID, "member_type": string(t.Principal.Type),
-		"member_id": t.PublicID})
+	details := map[string]any{"group_id": g.PublicID, "member_type": string(t.Principal.Type), "member_id": t.PublicID}
+	maps.Copy(details, extra)
+	return s.record(ctx, tx, sc, a, "group.member_removed", details)
 }
 
 // rebuildMember は所属を変えた主体が Group なら、それと子孫の閉包を計算し直す。

@@ -3266,6 +3266,183 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /v1/me/orgs/{id}/access-reviews:
+    get:
+      operationId: listMyOrgAccessReviews
+      summary: アクセスの棚卸しの一覧（ADR 0139）
+      description: |
+        権限 `org:roles` と `org:groups` の両方（以下の棚卸しの操作も同じ）。新しい順に最大 100 件。
+        フィーチャー `access_review` が動いていなければ 404。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessReviews" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: startMyOrgAccessReview
+      summary: アクセスの棚卸しを始める
+      description: |
+        この Org の範囲の、いまのロールの付与と Group の所属（期限の過ぎたものを除く）を写して、見直す項目にする。始めた後の付与・所属は入らない。
+        開いている棚卸しは Org に1つ（`409 review_open`）。`due_at` は 366 日以内（`400 invalid_due_at`）。
+        `unreviewed` は期限までに見直されなかった項目の扱い。`remove` なら、この Org の付与のロールが含む IAM 自身の権限を、すべて期限まで自分が
+        持っていなければならない。`access_review.started` を監査ログに残す。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccessReviewInput" }
+      responses:
+        "201":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessReview" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/orgs/{id}/access-reviews/{review_id}:
+    get:
+      operationId: getMyOrgAccessReview
+      summary: アクセスの棚卸しの1件と、結果ごとの項目の数
+      description: 権限 `org:roles` と `org:groups`。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: review_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessReview" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/me/orgs/{id}/access-reviews/{review_id}/items:
+    get:
+      operationId: listMyOrgAccessReviewItems
+      summary: アクセスの棚卸しの項目
+      description: |
+        権限 `org:roles` と `org:groups`。番号の順に `limit` 件ずつ返す。続きは `next_cursor` を `after` に渡す。`state` で絞れる。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: review_id, in: path, required: true, schema: { type: string } }
+        - { name: state, in: query, schema: { $ref: "#/components/schemas/AccessReviewItemState" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+        - { name: after, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessReviewItems" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/me/orgs/{id}/access-reviews/{review_id}/items:decide:
+    post:
+      operationId: decideMyOrgAccessReviewItems
+      summary: 項目を見直し、残すか外すかを記録する
+      description: |
+        権限 `org:roles` と `org:groups`。`remove` は対象の付与・所属をその場で消す（付与なら、ロールの IAM 自身の権限をすべて自分が持っていなければ
+        ならない）。1つでも見直せなければ、全体を断って何も変えない。対象がもう無かった項目は `gone` になる。`kept` の項目は、開いている間は見直し直せる。
+        外した・無くなっていた項目は `409 item_decided`、閉じたか期限の過ぎた棚卸しは `409 review_closed`。
+        項目ごとに `access_review.item_reviewed` を監査ログに残す（自分の付与・所属なら `self_review`。コメントは出さない）。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: review_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AccessReviewDecision" }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessReviewItems" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/orgs/{id}/access-reviews/{review_id}:complete:
+    post:
+      operationId: completeMyOrgAccessReview
+      summary: すべて見直した棚卸しを、期限の前に終える
+      description: |
+        権限 `org:roles` と `org:groups`。見直していない項目があれば `409 items_pending`。`access_review.closed` を監査ログに残す。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: review_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessReview" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/orgs/{id}/access-reviews/{review_id}:cancel:
+    post:
+      operationId: cancelMyOrgAccessReview
+      summary: 棚卸しを途中でやめる
+      description: |
+        権限 `org:roles` と `org:groups`。見直した結果（外したものを含む）はそのまま残り、見直していないものには触れない。
+        `access_review.closed` を監査ログに残す。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: review_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AccessReview" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /v1/me/orgs/{id}/my-groups:
     get:
       operationId: listMyGroupsInOrg
@@ -4512,6 +4689,84 @@ components:
         created_at: { type: string, format: date-time }
         valid_from: { type: string, format: date-time, description: 有効期間の始まり。無ければ作成時から }
         valid_until: { type: string, format: date-time, description: 有効期間の終わり（この時刻から効かない）。無ければ無期限 }
+    AccessReviewInput:
+      type: object
+      required: [name, due_at, unreviewed]
+      properties:
+        name: { type: string, maxLength: 64 }
+        due_at: { type: string, format: date-time, description: 見直しの期限。366 日以内 }
+        unreviewed: { type: string, enum: [keep, remove], description: 期限までに見直されなかった項目の扱い（残す・外す） }
+    AccessReview:
+      type: object
+      required: [id, name, status, unreviewed, created_at, due_at]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [open, completed, expired, cancelled], description: expired は見直していない項目を残して期限が来た }
+        unreviewed: { type: string, enum: [keep, remove] }
+        created_by: { type: string, description: 始めたユーザーの公開 ID }
+        created_at: { type: string, format: date-time }
+        due_at: { type: string, format: date-time }
+        closed_at: { type: string, format: date-time }
+        items:
+          type: object
+          additionalProperties: { type: integer }
+          description: 結果（AccessReviewItemState）ごとの項目の数。0 の結果は入らない。一覧には載らない
+    AccessReviews:
+      type: object
+      required: [reviews]
+      properties:
+        reviews:
+          type: array
+          items: { $ref: "#/components/schemas/AccessReview" }
+    AccessReviewItemState:
+      type: string
+      enum: [pending, kept, removed, gone, unreviewed_kept, unreviewed_removed]
+      description: |
+        `gone` は見直す前に別の操作か期限で無くなっていた。`unreviewed_kept`・`unreviewed_removed` は見直されないまま期限が来て残した・外した
+    AccessReviewItem:
+      type: object
+      required: [number, kind, state, principal_type, principal_id, granted_at]
+      description: 棚卸しを始めたときの付与か所属の写し
+      properties:
+        number: { type: integer, description: 棚卸しの中の番号 }
+        kind: { type: string, enum: [role_binding, group_member] }
+        state: { $ref: "#/components/schemas/AccessReviewItemState" }
+        principal_type: { type: string, description: user / service_account / group }
+        principal_id: { type: string, description: 主体の公開 ID }
+        binding_id: { type: string }
+        role: { type: string, description: 組み込みのロールの名前か、独自のロールの ID }
+        role_name: { type: string }
+        resource_type: { type: string }
+        resource_id: { type: string }
+        group_id: { type: string }
+        group_name: { type: string }
+        granted_at: { type: string, format: date-time }
+        valid_from: { type: string, format: date-time }
+        valid_until: { type: string, format: date-time }
+        decided_by: { type: string, description: 見直したユーザーの公開 ID。期限で決まったものには無い }
+        decided_at: { type: string, format: date-time }
+        comment: { type: string }
+    AccessReviewItems:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AccessReviewItem" }
+        next_cursor: { type: integer, description: 続きがあるときだけ }
+    AccessReviewDecision:
+      type: object
+      required: [items, decision]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { type: integer }
+          description: 項目の番号
+        decision: { type: string, enum: [keep, remove] }
+        comment: { type: string, maxLength: 500 }
     RoleBindings:
       type: object
       required: [bindings]

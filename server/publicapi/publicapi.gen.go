@@ -40,6 +40,132 @@ func (e AccessHistoryEntryKind) Valid() bool {
 	}
 }
 
+// Defines values for AccessReviewStatus.
+const (
+	AccessReviewStatusCancelled AccessReviewStatus = "cancelled"
+	AccessReviewStatusCompleted AccessReviewStatus = "completed"
+	AccessReviewStatusExpired   AccessReviewStatus = "expired"
+	AccessReviewStatusOpen      AccessReviewStatus = "open"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewStatus enum.
+func (e AccessReviewStatus) Valid() bool {
+	switch e {
+	case AccessReviewStatusCancelled:
+		return true
+	case AccessReviewStatusCompleted:
+		return true
+	case AccessReviewStatusExpired:
+		return true
+	case AccessReviewStatusOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewUnreviewed.
+const (
+	AccessReviewUnreviewedKeep   AccessReviewUnreviewed = "keep"
+	AccessReviewUnreviewedRemove AccessReviewUnreviewed = "remove"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewUnreviewed enum.
+func (e AccessReviewUnreviewed) Valid() bool {
+	switch e {
+	case AccessReviewUnreviewedKeep:
+		return true
+	case AccessReviewUnreviewedRemove:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewDecisionDecision.
+const (
+	AccessReviewDecisionDecisionKeep   AccessReviewDecisionDecision = "keep"
+	AccessReviewDecisionDecisionRemove AccessReviewDecisionDecision = "remove"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewDecisionDecision enum.
+func (e AccessReviewDecisionDecision) Valid() bool {
+	switch e {
+	case AccessReviewDecisionDecisionKeep:
+		return true
+	case AccessReviewDecisionDecisionRemove:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewInputUnreviewed.
+const (
+	AccessReviewInputUnreviewedKeep   AccessReviewInputUnreviewed = "keep"
+	AccessReviewInputUnreviewedRemove AccessReviewInputUnreviewed = "remove"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewInputUnreviewed enum.
+func (e AccessReviewInputUnreviewed) Valid() bool {
+	switch e {
+	case AccessReviewInputUnreviewedKeep:
+		return true
+	case AccessReviewInputUnreviewedRemove:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewItemKind.
+const (
+	AccessReviewItemKindGroupMember AccessReviewItemKind = "group_member"
+	AccessReviewItemKindRoleBinding AccessReviewItemKind = "role_binding"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewItemKind enum.
+func (e AccessReviewItemKind) Valid() bool {
+	switch e {
+	case AccessReviewItemKindGroupMember:
+		return true
+	case AccessReviewItemKindRoleBinding:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessReviewItemState.
+const (
+	AccessReviewItemStateGone              AccessReviewItemState = "gone"
+	AccessReviewItemStateKept              AccessReviewItemState = "kept"
+	AccessReviewItemStatePending           AccessReviewItemState = "pending"
+	AccessReviewItemStateRemoved           AccessReviewItemState = "removed"
+	AccessReviewItemStateUnreviewedKept    AccessReviewItemState = "unreviewed_kept"
+	AccessReviewItemStateUnreviewedRemoved AccessReviewItemState = "unreviewed_removed"
+)
+
+// Valid indicates whether the value is a known member of the AccessReviewItemState enum.
+func (e AccessReviewItemState) Valid() bool {
+	switch e {
+	case AccessReviewItemStateGone:
+		return true
+	case AccessReviewItemStateKept:
+		return true
+	case AccessReviewItemStatePending:
+		return true
+	case AccessReviewItemStateRemoved:
+		return true
+	case AccessReviewItemStateUnreviewedKept:
+		return true
+	case AccessReviewItemStateUnreviewedRemoved:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Ok          HealthStatus = "ok"
@@ -711,6 +837,109 @@ type AccessHistoryEntry struct {
 
 // AccessHistoryEntryKind defines model for AccessHistoryEntry.Kind.
 type AccessHistoryEntryKind string
+
+// AccessReview defines model for AccessReview.
+type AccessReview struct {
+	ClosedAt  *time.Time `json:"closed_at,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+
+	// CreatedBy 始めたユーザーの公開 ID
+	CreatedBy *string   `json:"created_by,omitempty"`
+	DueAt     time.Time `json:"due_at"`
+	Id        string    `json:"id"`
+
+	// Items 結果（AccessReviewItemState）ごとの項目の数。0 の結果は入らない。一覧には載らない
+	Items *map[string]int `json:"items,omitempty"`
+	Name  string          `json:"name"`
+
+	// Status expired は見直していない項目を残して期限が来た
+	Status     AccessReviewStatus     `json:"status"`
+	Unreviewed AccessReviewUnreviewed `json:"unreviewed"`
+}
+
+// AccessReviewStatus expired は見直していない項目を残して期限が来た
+type AccessReviewStatus string
+
+// AccessReviewUnreviewed defines model for AccessReview.Unreviewed.
+type AccessReviewUnreviewed string
+
+// AccessReviewDecision defines model for AccessReviewDecision.
+type AccessReviewDecision struct {
+	Comment  *string                      `json:"comment,omitempty"`
+	Decision AccessReviewDecisionDecision `json:"decision"`
+
+	// Items 項目の番号
+	Items []int `json:"items"`
+}
+
+// AccessReviewDecisionDecision defines model for AccessReviewDecision.Decision.
+type AccessReviewDecisionDecision string
+
+// AccessReviewInput defines model for AccessReviewInput.
+type AccessReviewInput struct {
+	// DueAt 見直しの期限。366 日以内
+	DueAt time.Time `json:"due_at"`
+	Name  string    `json:"name"`
+
+	// Unreviewed 期限までに見直されなかった項目の扱い（残す・外す）
+	Unreviewed AccessReviewInputUnreviewed `json:"unreviewed"`
+}
+
+// AccessReviewInputUnreviewed 期限までに見直されなかった項目の扱い（残す・外す）
+type AccessReviewInputUnreviewed string
+
+// AccessReviewItem 棚卸しを始めたときの付与か所属の写し
+type AccessReviewItem struct {
+	BindingId *string    `json:"binding_id,omitempty"`
+	Comment   *string    `json:"comment,omitempty"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+
+	// DecidedBy 見直したユーザーの公開 ID。期限で決まったものには無い
+	DecidedBy *string              `json:"decided_by,omitempty"`
+	GrantedAt time.Time            `json:"granted_at"`
+	GroupId   *string              `json:"group_id,omitempty"`
+	GroupName *string              `json:"group_name,omitempty"`
+	Kind      AccessReviewItemKind `json:"kind"`
+
+	// Number 棚卸しの中の番号
+	Number int `json:"number"`
+
+	// PrincipalId 主体の公開 ID
+	PrincipalId string `json:"principal_id"`
+
+	// PrincipalType user / service_account / group
+	PrincipalType string  `json:"principal_type"`
+	ResourceId    *string `json:"resource_id,omitempty"`
+	ResourceType  *string `json:"resource_type,omitempty"`
+
+	// Role 組み込みのロールの名前か、独自のロールの ID
+	Role     *string `json:"role,omitempty"`
+	RoleName *string `json:"role_name,omitempty"`
+
+	// State `gone` は見直す前に別の操作か期限で無くなっていた。`unreviewed_kept`・`unreviewed_removed` は見直されないまま期限が来て残した・外した
+	State      AccessReviewItemState `json:"state"`
+	ValidFrom  *time.Time            `json:"valid_from,omitempty"`
+	ValidUntil *time.Time            `json:"valid_until,omitempty"`
+}
+
+// AccessReviewItemKind defines model for AccessReviewItem.Kind.
+type AccessReviewItemKind string
+
+// AccessReviewItemState `gone` は見直す前に別の操作か期限で無くなっていた。`unreviewed_kept`・`unreviewed_removed` は見直されないまま期限が来て残した・外した
+type AccessReviewItemState string
+
+// AccessReviewItems defines model for AccessReviewItems.
+type AccessReviewItems struct {
+	Items []AccessReviewItem `json:"items"`
+
+	// NextCursor 続きがあるときだけ
+	NextCursor *int `json:"next_cursor,omitempty"`
+}
+
+// AccessReviews defines model for AccessReviews.
+type AccessReviews struct {
+	Reviews []AccessReview `json:"reviews"`
+}
 
 // BackchannelRequest 本人宛ての CIBA の要求（ADR 0114）。`auth_req_id` は含めない
 type BackchannelRequest struct {
@@ -2029,6 +2258,13 @@ type CreateMyOrgJSONBody struct {
 	Name string `json:"name"`
 }
 
+// ListMyOrgAccessReviewItemsParams defines parameters for ListMyOrgAccessReviewItems.
+type ListMyOrgAccessReviewItemsParams struct {
+	State *AccessReviewItemState `form:"state,omitempty" json:"state,omitempty"`
+	Limit *int                   `form:"limit,omitempty" json:"limit,omitempty"`
+	After *int                   `form:"after,omitempty" json:"after,omitempty"`
+}
+
 // ListOrgAuditEventsParams defines parameters for ListOrgAuditEvents.
 type ListOrgAuditEventsParams struct {
 	Limit      *int                            `form:"limit,omitempty" json:"limit,omitempty"`
@@ -2321,6 +2557,12 @@ type MergeIntoMeJSONRequestBody MergeIntoMeJSONBody
 
 // CreateMyOrgJSONRequestBody defines body for CreateMyOrg for application/json ContentType.
 type CreateMyOrgJSONRequestBody CreateMyOrgJSONBody
+
+// StartMyOrgAccessReviewJSONRequestBody defines body for StartMyOrgAccessReview for application/json ContentType.
+type StartMyOrgAccessReviewJSONRequestBody = AccessReviewInput
+
+// DecideMyOrgAccessReviewItemsJSONRequestBody defines body for DecideMyOrgAccessReviewItems for application/json ContentType.
+type DecideMyOrgAccessReviewItemsJSONRequestBody = AccessReviewDecision
 
 // AddOrgConnectionJSONRequestBody defines body for AddOrgConnection for application/json ContentType.
 type AddOrgConnectionJSONRequestBody AddOrgConnectionJSONBody
@@ -2618,6 +2860,27 @@ type ServerInterface interface {
 	// CreateMyOrg 共有 Org を作り、本人を owner にする（4.11）
 	// (POST /v1/me/orgs)
 	CreateMyOrg(w http.ResponseWriter, r *http.Request)
+	// ListMyOrgAccessReviews アクセスの棚卸しの一覧（ADR 0139）
+	// (GET /v1/me/orgs/{id}/access-reviews)
+	ListMyOrgAccessReviews(w http.ResponseWriter, r *http.Request, id string)
+	// StartMyOrgAccessReview アクセスの棚卸しを始める
+	// (POST /v1/me/orgs/{id}/access-reviews)
+	StartMyOrgAccessReview(w http.ResponseWriter, r *http.Request, id string)
+	// GetMyOrgAccessReview アクセスの棚卸しの1件と、結果ごとの項目の数
+	// (GET /v1/me/orgs/{id}/access-reviews/{review_id})
+	GetMyOrgAccessReview(w http.ResponseWriter, r *http.Request, id string, reviewId string)
+	// ListMyOrgAccessReviewItems アクセスの棚卸しの項目
+	// (GET /v1/me/orgs/{id}/access-reviews/{review_id}/items)
+	ListMyOrgAccessReviewItems(w http.ResponseWriter, r *http.Request, id string, reviewId string, params ListMyOrgAccessReviewItemsParams)
+	// DecideMyOrgAccessReviewItems 項目を見直し、残すか外すかを記録する
+	// (POST /v1/me/orgs/{id}/access-reviews/{review_id}/items:decide)
+	DecideMyOrgAccessReviewItems(w http.ResponseWriter, r *http.Request, id string, reviewId string)
+	// CancelMyOrgAccessReview 棚卸しを途中でやめる
+	// (POST /v1/me/orgs/{id}/access-reviews/{review_id}:cancel)
+	CancelMyOrgAccessReview(w http.ResponseWriter, r *http.Request, id string, reviewId string)
+	// CompleteMyOrgAccessReview すべて見直した棚卸しを、期限の前に終える
+	// (POST /v1/me/orgs/{id}/access-reviews/{review_id}:complete)
+	CompleteMyOrgAccessReview(w http.ResponseWriter, r *http.Request, id string, reviewId string)
 	// ListOrgAuditEvents Org の監査ログ（Org の owner・admin。ADR 0100）
 	// (GET /v1/me/orgs/{id}/audit-events)
 	ListOrgAuditEvents(w http.ResponseWriter, r *http.Request, id string, params ListOrgAuditEventsParams)
@@ -4289,6 +4552,275 @@ func (siw *ServerInterfaceWrapper) CreateMyOrg(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateMyOrg(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyOrgAccessReviews operation middleware
+func (siw *ServerInterfaceWrapper) ListMyOrgAccessReviews(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyOrgAccessReviews(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartMyOrgAccessReview operation middleware
+func (siw *ServerInterfaceWrapper) StartMyOrgAccessReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartMyOrgAccessReview(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyOrgAccessReview operation middleware
+func (siw *ServerInterfaceWrapper) GetMyOrgAccessReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "review_id" -------------
+	var reviewId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "review_id", r.PathValue("review_id"), &reviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "review_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyOrgAccessReview(w, r, id, reviewId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyOrgAccessReviewItems operation middleware
+func (siw *ServerInterfaceWrapper) ListMyOrgAccessReviewItems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "review_id" -------------
+	var reviewId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "review_id", r.PathValue("review_id"), &reviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "review_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyOrgAccessReviewItemsParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyOrgAccessReviewItems(w, r, id, reviewId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideMyOrgAccessReviewItems operation middleware
+func (siw *ServerInterfaceWrapper) DecideMyOrgAccessReviewItems(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "review_id" -------------
+	var reviewId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "review_id", r.PathValue("review_id"), &reviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "review_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideMyOrgAccessReviewItems(w, r, id, reviewId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelMyOrgAccessReview operation middleware
+func (siw *ServerInterfaceWrapper) CancelMyOrgAccessReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "review_id" -------------
+	var reviewId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "review_id", r.PathValue("review_id"), &reviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "review_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelMyOrgAccessReview(w, r, id, reviewId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CompleteMyOrgAccessReview operation middleware
+func (siw *ServerInterfaceWrapper) CompleteMyOrgAccessReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "review_id" -------------
+	var reviewId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "review_id", r.PathValue("review_id"), &reviewId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "review_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompleteMyOrgAccessReview(w, r, id, reviewId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6677,6 +7209,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/role-bindings", wrapper.ListMyOrgRoleBindings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/role-bindings", wrapper.CreateMyOrgRoleBinding)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/role-bindings/{binding_id}:delete", wrapper.DeleteMyOrgRoleBinding)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/access-reviews", wrapper.ListMyOrgAccessReviews)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/access-reviews", wrapper.StartMyOrgAccessReview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/access-reviews/{review_id}", wrapper.GetMyOrgAccessReview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/access-reviews/{review_id}/items", wrapper.ListMyOrgAccessReviewItems)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/access-reviews/{review_id}/items:decide", wrapper.DecideMyOrgAccessReviewItems)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/access-reviews/{review_id}:complete", wrapper.CompleteMyOrgAccessReview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/access-reviews/{review_id}:cancel", wrapper.CancelMyOrgAccessReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/my-groups", wrapper.ListMyGroupsInOrg)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/groups", wrapper.ListMyOrgGroups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/groups", wrapper.CreateMyOrgGroup)
@@ -10908,6 +11447,560 @@ func (response CreateMyOrg404JSONResponse) VisitCreateMyOrgResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgAccessReviewsRequestObject struct {
+	Id string `json:"id"`
+}
+
+type ListMyOrgAccessReviewsResponseObject interface {
+	VisitListMyOrgAccessReviewsResponse(w http.ResponseWriter) error
+}
+
+type ListMyOrgAccessReviews200JSONResponse AccessReviews
+
+func (response ListMyOrgAccessReviews200JSONResponse) VisitListMyOrgAccessReviewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgAccessReviews401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMyOrgAccessReviews401JSONResponse) VisitListMyOrgAccessReviewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgAccessReviews403JSONResponse struct{ DeniedJSONResponse }
+
+func (response ListMyOrgAccessReviews403JSONResponse) VisitListMyOrgAccessReviewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgAccessReviews404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMyOrgAccessReviews404JSONResponse) VisitListMyOrgAccessReviewsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartMyOrgAccessReviewRequestObject struct {
+	Id   string `json:"id"`
+	Body *StartMyOrgAccessReviewJSONRequestBody
+}
+
+type StartMyOrgAccessReviewResponseObject interface {
+	VisitStartMyOrgAccessReviewResponse(w http.ResponseWriter) error
+}
+
+type StartMyOrgAccessReview201JSONResponse AccessReview
+
+func (response StartMyOrgAccessReview201JSONResponse) VisitStartMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartMyOrgAccessReview400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response StartMyOrgAccessReview400JSONResponse) VisitStartMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartMyOrgAccessReview401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response StartMyOrgAccessReview401JSONResponse) VisitStartMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartMyOrgAccessReview403JSONResponse struct{ DeniedJSONResponse }
+
+func (response StartMyOrgAccessReview403JSONResponse) VisitStartMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartMyOrgAccessReview404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response StartMyOrgAccessReview404JSONResponse) VisitStartMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartMyOrgAccessReview409JSONResponse struct{ ConflictJSONResponse }
+
+func (response StartMyOrgAccessReview409JSONResponse) VisitStartMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyOrgAccessReviewRequestObject struct {
+	Id       string `json:"id"`
+	ReviewId string `json:"review_id"`
+}
+
+type GetMyOrgAccessReviewResponseObject interface {
+	VisitGetMyOrgAccessReviewResponse(w http.ResponseWriter) error
+}
+
+type GetMyOrgAccessReview200JSONResponse AccessReview
+
+func (response GetMyOrgAccessReview200JSONResponse) VisitGetMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyOrgAccessReview401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetMyOrgAccessReview401JSONResponse) VisitGetMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyOrgAccessReview403JSONResponse struct{ DeniedJSONResponse }
+
+func (response GetMyOrgAccessReview403JSONResponse) VisitGetMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyOrgAccessReview404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMyOrgAccessReview404JSONResponse) VisitGetMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgAccessReviewItemsRequestObject struct {
+	Id       string `json:"id"`
+	ReviewId string `json:"review_id"`
+	Params   ListMyOrgAccessReviewItemsParams
+}
+
+type ListMyOrgAccessReviewItemsResponseObject interface {
+	VisitListMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error
+}
+
+type ListMyOrgAccessReviewItems200JSONResponse AccessReviewItems
+
+func (response ListMyOrgAccessReviewItems200JSONResponse) VisitListMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgAccessReviewItems400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListMyOrgAccessReviewItems400JSONResponse) VisitListMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgAccessReviewItems401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMyOrgAccessReviewItems401JSONResponse) VisitListMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgAccessReviewItems403JSONResponse struct{ DeniedJSONResponse }
+
+func (response ListMyOrgAccessReviewItems403JSONResponse) VisitListMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgAccessReviewItems404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMyOrgAccessReviewItems404JSONResponse) VisitListMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideMyOrgAccessReviewItemsRequestObject struct {
+	Id       string `json:"id"`
+	ReviewId string `json:"review_id"`
+	Body     *DecideMyOrgAccessReviewItemsJSONRequestBody
+}
+
+type DecideMyOrgAccessReviewItemsResponseObject interface {
+	VisitDecideMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error
+}
+
+type DecideMyOrgAccessReviewItems200JSONResponse AccessReviewItems
+
+func (response DecideMyOrgAccessReviewItems200JSONResponse) VisitDecideMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideMyOrgAccessReviewItems400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response DecideMyOrgAccessReviewItems400JSONResponse) VisitDecideMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideMyOrgAccessReviewItems401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DecideMyOrgAccessReviewItems401JSONResponse) VisitDecideMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideMyOrgAccessReviewItems403JSONResponse struct{ DeniedJSONResponse }
+
+func (response DecideMyOrgAccessReviewItems403JSONResponse) VisitDecideMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideMyOrgAccessReviewItems404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DecideMyOrgAccessReviewItems404JSONResponse) VisitDecideMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideMyOrgAccessReviewItems409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DecideMyOrgAccessReviewItems409JSONResponse) VisitDecideMyOrgAccessReviewItemsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelMyOrgAccessReviewRequestObject struct {
+	Id       string `json:"id"`
+	ReviewId string `json:"review_id"`
+}
+
+type CancelMyOrgAccessReviewResponseObject interface {
+	VisitCancelMyOrgAccessReviewResponse(w http.ResponseWriter) error
+}
+
+type CancelMyOrgAccessReview200JSONResponse AccessReview
+
+func (response CancelMyOrgAccessReview200JSONResponse) VisitCancelMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelMyOrgAccessReview401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CancelMyOrgAccessReview401JSONResponse) VisitCancelMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelMyOrgAccessReview403JSONResponse struct{ DeniedJSONResponse }
+
+func (response CancelMyOrgAccessReview403JSONResponse) VisitCancelMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelMyOrgAccessReview404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CancelMyOrgAccessReview404JSONResponse) VisitCancelMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelMyOrgAccessReview409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CancelMyOrgAccessReview409JSONResponse) VisitCancelMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteMyOrgAccessReviewRequestObject struct {
+	Id       string `json:"id"`
+	ReviewId string `json:"review_id"`
+}
+
+type CompleteMyOrgAccessReviewResponseObject interface {
+	VisitCompleteMyOrgAccessReviewResponse(w http.ResponseWriter) error
+}
+
+type CompleteMyOrgAccessReview200JSONResponse AccessReview
+
+func (response CompleteMyOrgAccessReview200JSONResponse) VisitCompleteMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteMyOrgAccessReview401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CompleteMyOrgAccessReview401JSONResponse) VisitCompleteMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteMyOrgAccessReview403JSONResponse struct{ DeniedJSONResponse }
+
+func (response CompleteMyOrgAccessReview403JSONResponse) VisitCompleteMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteMyOrgAccessReview404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CompleteMyOrgAccessReview404JSONResponse) VisitCompleteMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteMyOrgAccessReview409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CompleteMyOrgAccessReview409JSONResponse) VisitCompleteMyOrgAccessReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -16531,6 +17624,27 @@ type StrictServerInterface interface {
 	// CreateMyOrg 共有 Org を作り、本人を owner にする（4.11）
 	// (POST /v1/me/orgs)
 	CreateMyOrg(ctx context.Context, request CreateMyOrgRequestObject) (CreateMyOrgResponseObject, error)
+	// ListMyOrgAccessReviews アクセスの棚卸しの一覧（ADR 0139）
+	// (GET /v1/me/orgs/{id}/access-reviews)
+	ListMyOrgAccessReviews(ctx context.Context, request ListMyOrgAccessReviewsRequestObject) (ListMyOrgAccessReviewsResponseObject, error)
+	// StartMyOrgAccessReview アクセスの棚卸しを始める
+	// (POST /v1/me/orgs/{id}/access-reviews)
+	StartMyOrgAccessReview(ctx context.Context, request StartMyOrgAccessReviewRequestObject) (StartMyOrgAccessReviewResponseObject, error)
+	// GetMyOrgAccessReview アクセスの棚卸しの1件と、結果ごとの項目の数
+	// (GET /v1/me/orgs/{id}/access-reviews/{review_id})
+	GetMyOrgAccessReview(ctx context.Context, request GetMyOrgAccessReviewRequestObject) (GetMyOrgAccessReviewResponseObject, error)
+	// ListMyOrgAccessReviewItems アクセスの棚卸しの項目
+	// (GET /v1/me/orgs/{id}/access-reviews/{review_id}/items)
+	ListMyOrgAccessReviewItems(ctx context.Context, request ListMyOrgAccessReviewItemsRequestObject) (ListMyOrgAccessReviewItemsResponseObject, error)
+	// DecideMyOrgAccessReviewItems 項目を見直し、残すか外すかを記録する
+	// (POST /v1/me/orgs/{id}/access-reviews/{review_id}/items:decide)
+	DecideMyOrgAccessReviewItems(ctx context.Context, request DecideMyOrgAccessReviewItemsRequestObject) (DecideMyOrgAccessReviewItemsResponseObject, error)
+	// CancelMyOrgAccessReview 棚卸しを途中でやめる
+	// (POST /v1/me/orgs/{id}/access-reviews/{review_id}:cancel)
+	CancelMyOrgAccessReview(ctx context.Context, request CancelMyOrgAccessReviewRequestObject) (CancelMyOrgAccessReviewResponseObject, error)
+	// CompleteMyOrgAccessReview すべて見直した棚卸しを、期限の前に終える
+	// (POST /v1/me/orgs/{id}/access-reviews/{review_id}:complete)
+	CompleteMyOrgAccessReview(ctx context.Context, request CompleteMyOrgAccessReviewRequestObject) (CompleteMyOrgAccessReviewResponseObject, error)
 	// ListOrgAuditEvents Org の監査ログ（Org の owner・admin。ADR 0100）
 	// (GET /v1/me/orgs/{id}/audit-events)
 	ListOrgAuditEvents(ctx context.Context, request ListOrgAuditEventsRequestObject) (ListOrgAuditEventsResponseObject, error)
@@ -18652,6 +19766,208 @@ func (sh *strictHandler) CreateMyOrg(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateMyOrgResponseObject); ok {
 		if err := validResponse.VisitCreateMyOrgResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyOrgAccessReviews operation middleware
+func (sh *strictHandler) ListMyOrgAccessReviews(w http.ResponseWriter, r *http.Request, id string) {
+	var request ListMyOrgAccessReviewsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyOrgAccessReviews(ctx, request.(ListMyOrgAccessReviewsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyOrgAccessReviews")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyOrgAccessReviewsResponseObject); ok {
+		if err := validResponse.VisitListMyOrgAccessReviewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartMyOrgAccessReview operation middleware
+func (sh *strictHandler) StartMyOrgAccessReview(w http.ResponseWriter, r *http.Request, id string) {
+	var request StartMyOrgAccessReviewRequestObject
+
+	request.Id = id
+
+	var body StartMyOrgAccessReviewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.StartMyOrgAccessReview(ctx, request.(StartMyOrgAccessReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartMyOrgAccessReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartMyOrgAccessReviewResponseObject); ok {
+		if err := validResponse.VisitStartMyOrgAccessReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyOrgAccessReview operation middleware
+func (sh *strictHandler) GetMyOrgAccessReview(w http.ResponseWriter, r *http.Request, id string, reviewId string) {
+	var request GetMyOrgAccessReviewRequestObject
+
+	request.Id = id
+	request.ReviewId = reviewId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyOrgAccessReview(ctx, request.(GetMyOrgAccessReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyOrgAccessReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyOrgAccessReviewResponseObject); ok {
+		if err := validResponse.VisitGetMyOrgAccessReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyOrgAccessReviewItems operation middleware
+func (sh *strictHandler) ListMyOrgAccessReviewItems(w http.ResponseWriter, r *http.Request, id string, reviewId string, params ListMyOrgAccessReviewItemsParams) {
+	var request ListMyOrgAccessReviewItemsRequestObject
+
+	request.Id = id
+	request.ReviewId = reviewId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyOrgAccessReviewItems(ctx, request.(ListMyOrgAccessReviewItemsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyOrgAccessReviewItems")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyOrgAccessReviewItemsResponseObject); ok {
+		if err := validResponse.VisitListMyOrgAccessReviewItemsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideMyOrgAccessReviewItems operation middleware
+func (sh *strictHandler) DecideMyOrgAccessReviewItems(w http.ResponseWriter, r *http.Request, id string, reviewId string) {
+	var request DecideMyOrgAccessReviewItemsRequestObject
+
+	request.Id = id
+	request.ReviewId = reviewId
+
+	var body DecideMyOrgAccessReviewItemsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DecideMyOrgAccessReviewItems(ctx, request.(DecideMyOrgAccessReviewItemsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideMyOrgAccessReviewItems")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideMyOrgAccessReviewItemsResponseObject); ok {
+		if err := validResponse.VisitDecideMyOrgAccessReviewItemsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelMyOrgAccessReview operation middleware
+func (sh *strictHandler) CancelMyOrgAccessReview(w http.ResponseWriter, r *http.Request, id string, reviewId string) {
+	var request CancelMyOrgAccessReviewRequestObject
+
+	request.Id = id
+	request.ReviewId = reviewId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CancelMyOrgAccessReview(ctx, request.(CancelMyOrgAccessReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelMyOrgAccessReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelMyOrgAccessReviewResponseObject); ok {
+		if err := validResponse.VisitCancelMyOrgAccessReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CompleteMyOrgAccessReview operation middleware
+func (sh *strictHandler) CompleteMyOrgAccessReview(w http.ResponseWriter, r *http.Request, id string, reviewId string) {
+	var request CompleteMyOrgAccessReviewRequestObject
+
+	request.Id = id
+	request.ReviewId = reviewId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CompleteMyOrgAccessReview(ctx, request.(CompleteMyOrgAccessReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CompleteMyOrgAccessReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CompleteMyOrgAccessReviewResponseObject); ok {
+		if err := validResponse.VisitCompleteMyOrgAccessReviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

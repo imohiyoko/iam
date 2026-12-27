@@ -105,6 +105,8 @@ var featureCatalog = map[string]struct {
 	feature.MTLSClientAuth: {provider.MTLSFeature, module + "/features/mtlsclientauth"},
 	// ADR 0137。
 	feature.SCIM: {scim.Feature, module + "/features/scim"},
+	// ADR 0139。
+	feature.AccessReview: {manage.AccessReviewFeature, module + "/features/accessreview"},
 	// ADR 0114。
 	feature.CIBA: {provider.CIBAFeature, module + "/features/ciba"},
 	// ADR 0115。

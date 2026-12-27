@@ -103,8 +103,10 @@ func (s *Scheduler) Fire(ctx context.Context) (int, error) {
 					return err
 				}
 			}
+			// Org の出来事は、その Org の監査ログ（ADR 0100）にも出す。
+			orgID, _ := details["org_id"].(string)
 			_, err = Record(ctx, tx, s.Clock, audit.Event{
-				Type: e.Type, Result: audit.ResultSuccess, RealmID: e.RealmID, Actor: audit.Actor{Type: "system"}, Details: details,
+				Type: e.Type, Result: audit.ResultSuccess, RealmID: e.RealmID, OrgID: orgID, Actor: audit.Actor{Type: "system"}, Details: details,
 			})
 			fired = err == nil
 			return err

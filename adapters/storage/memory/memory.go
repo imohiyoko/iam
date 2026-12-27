@@ -111,6 +111,9 @@ type state struct {
 	dirGroups map[string]port.DirectoryGroup
 	// scimResources は SCIM が扱うユーザーと Group（ADR 0137）。キーは realm_id + org_id + kind + resource_id。
 	scimResources map[string]port.SCIMResource
+	// accessReviews はアクセスの棚卸し（ADR 0139）。キーは内部 ID。
+	accessReviews     map[string]port.AccessReview
+	accessReviewItems map[reviewItemKey]port.AccessReviewItem
 	// wsfedRPs と wsfedCerts は WS-Federation の RP と署名の証明書（ADR 0110）。キーは realm_id + ID / key_id。
 	wsfedRPs   map[string]port.WSFedRelyingParty
 	wsfedCerts map[string]port.WSFedCertificate
@@ -165,7 +168,8 @@ func New(clk clock.Clock) *Storage {
 		grants: map[string]port.Grant{}, oidcTokens: map[string]port.OIDCToken{}, eventSubs: map[string]port.EventSubscription{},
 		dirGroups:     map[string]port.DirectoryGroup{},
 		scimResources: map[string]port.SCIMResource{},
-		wsfedRPs:      map[string]port.WSFedRelyingParty{}, wsfedCerts: map[string]port.WSFedCertificate{},
+		accessReviews: map[string]port.AccessReview{}, accessReviewItems: map[reviewItemKey]port.AccessReviewItem{},
+		wsfedRPs: map[string]port.WSFedRelyingParty{}, wsfedCerts: map[string]port.WSFedCertificate{},
 		pats: map[string]port.PersonalAccessToken{}, patPolicies: map[string]port.PersonalAccessTokenPolicy{},
 		samlSPs: map[string]port.SAMLServiceProvider{}, samlCerts: map[string]port.SAMLIdPCertificate{},
 		vciConfigs: map[string]port.VCICredentialConfiguration{}, vciCreds: map[string]port.VCIIssuedCredential{},
@@ -226,6 +230,7 @@ func (t *tx) Emails() port.EmailRepo                               { return emai
 func (t *tx) Identities() port.IdentityRepo                        { return identities{t} }
 func (t *tx) DirectoryGroups() port.DirectoryGroupRepo             { return dirGroups{t} }
 func (t *tx) SCIMResources() port.SCIMResourceRepo                 { return scimResources{t} }
+func (t *tx) AccessReviews() port.AccessReviewRepo                 { return accessReviews{t} }
 func (t *tx) Credentials() port.CredentialRepo                     { return authnCredentials{t} }
 func (t *tx) KnownDevices() port.KnownDeviceRepo                   { return knownDevices{t} }
 func (t *tx) NetworkProfiles() port.NetworkProfileRepo             { return networkProfiles{t} }
