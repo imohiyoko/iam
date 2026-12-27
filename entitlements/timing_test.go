@@ -105,4 +105,33 @@ func TestEndsAtExpires(t *testing.T) {
 	if got.Status != entitlements.StatusEnded || !got.EndsAt.Equal(end) {
 		t.Fatalf("ended: %+v", got)
 	}
+	// 終えたのと同じトランザクションで、監査ログに送る知らせが残る（理由 expired）。
+	ns, err := f.svc.Notices(f.ctx, 10)
+	if err != nil || len(ns) != 1 || ns[0].Kind != entitlements.NoticeEntitlementEnded || ns[0].RefID != e.ID || ns[0].Reason != "expired" {
+		t.Fatalf("notices: %+v %v", ns, err)
+	}
+	if err := f.svc.DeleteNotice(f.ctx, realm, ns[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if ns, _ := f.svc.Notices(f.ctx, 10); len(ns) != 0 {
+		t.Fatalf("after delete: %+v", ns)
+	}
+}
+
+// 所属の見直しでシートを空けると、同じトランザクションで知らせが残る。2 回目は何もしない。
+func TestReleaseStaleSeatNotice(t *testing.T) {
+	f := setup(t)
+	e := f.grant(entitlements.Entitlement{OrgID: "org_a", PlanID: f.plan(seatPlan).ID, Seats: 1})
+	a := f.seat(e.ID, "usr_1")
+	got, released, err := f.svc.ReleaseStaleSeat(f.ctx, realm, a.ID)
+	if err != nil || !released || got.EndReason != entitlements.SeatReleasedMembership {
+		t.Fatalf("release: %+v %v %v", got, released, err)
+	}
+	if _, released, err := f.svc.ReleaseStaleSeat(f.ctx, realm, a.ID); err != nil || released {
+		t.Fatalf("second release: %v %v", released, err)
+	}
+	ns, err := f.svc.Notices(f.ctx, 10)
+	if err != nil || len(ns) != 1 || ns[0].Kind != entitlements.NoticeSeatReleased || ns[0].RefID != a.ID || ns[0].Reason != entitlements.SeatReleasedMembership {
+		t.Fatalf("notices: %+v %v", ns, err)
+	}
 }

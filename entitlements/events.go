@@ -125,6 +125,46 @@ func (s *Service) OpenSeats(ctx context.Context, afterRealm, afterID string, lim
 	return out, err
 }
 
+// ReleaseStaleSeat はシートの割り当てを今終え（理由 membership_ended）、同じトランザクションで知らせ（NoticeSeatReleased）を
+// 残す（所属の見直し）。既に終わっていれば何もせず、released は false。
+func (s *Service) ReleaseStaleSeat(ctx context.Context, realmID, seatID string) (a SeatAssignment, released bool, err error) {
+	err = s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		released = false
+		now := s.Clock.Now()
+		var err error
+		if a, err = tx.GetSeat(ctx, realmID, seatID); err != nil {
+			return err
+		}
+		if !a.Active(now) {
+			return nil
+		}
+		a.EndsAt, a.EndReason = &now, SeatReleasedMembership
+		if err := tx.UpdateSeat(ctx, a); err != nil {
+			return err
+		}
+		released = true
+		return tx.CreateNotice(ctx, Notice{ID: id.NewExternal(id.Notice), RealmID: realmID, Kind: NoticeSeatReleased, RefID: a.ID,
+			Reason: a.EndReason, CreatedAt: now})
+	})
+	return a, released, err
+}
+
+// Notices は送信待ちの知らせを、残した順に最大 limit 件返す。
+func (s *Service) Notices(ctx context.Context, limit int) ([]Notice, error) {
+	var out []Notice
+	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		out, err = tx.ListNotices(ctx, limit)
+		return err
+	})
+	return out, err
+}
+
+// DeleteNotice は送れた知らせを消す。
+func (s *Service) DeleteNotice(ctx context.Context, realmID, id string) error {
+	return s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error { return tx.DeleteNotice(ctx, realmID, id) })
+}
+
 // EndOrgEntitlements は Org orgID の終わっていない利用権をすべて今終え、終えた数を返す（Org の削除）。
 func (s *Service) EndOrgEntitlements(ctx context.Context, realmID, orgID string) (int, error) {
 	var ids []string

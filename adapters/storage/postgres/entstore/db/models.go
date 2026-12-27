@@ -40,6 +40,15 @@ type EntitlementsEntitlement struct {
 	SuspendedAt   sql.NullString
 }
 
+type EntitlementsNotice struct {
+	RealmID   string
+	ID        string
+	Kind      string
+	RefID     string
+	Reason    string
+	CreatedAt string
+}
+
 type EntitlementsOrg struct {
 	RealmID string
 	ID      string

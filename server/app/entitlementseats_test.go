@@ -198,3 +198,63 @@ func TestSeatsMoveOnMerge(t *testing.T) {
 		t.Fatalf("replay changed seats: %v", s2)
 	}
 }
+
+// 監査ログに書けなかった知らせは残り、次の回に送る。書いた後で消す前に止まっても、二重に書かない（ADR 0131）。
+func TestEntitlementNoticesRetry(t *testing.T) {
+	l := entitlementsEnv(t)
+	ctx := context.Background()
+	f := l.a.entFollow
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	_, alice := l.login(t, "alice@example.com")
+	team := l.sharedOrg(t, alice, "Team")
+	l.joinOrg(t, alice, team, "bob@example.com")
+	aliceID, bobID := l.userID(t, "alice@example.com"), l.userID(t, "bob@example.com")
+	entID := l.seatEntitlement(t, owner, team, 2)
+	l.assignSeat(t, owner, entID, aliceID)
+	l.assignSeat(t, owner, entID, bobID)
+	seats := l.openSeatsOf(t, entID)
+
+	// シートを空けた後、監査ログに書く前に止まった：知らせだけが残る。
+	if _, _, err := l.a.entitlements.ReleaseStaleSeat(ctx, l.a.realm.ID, seats[bobID].ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(l.auditOf(t, "entitlement_seat.released")); n != 0 {
+		t.Fatalf("audit before delivery: %d", n)
+	}
+	if ns, _ := l.a.entitlements.Notices(ctx, 10); len(ns) != 1 {
+		t.Fatalf("pending notices: %v", ns)
+	}
+	if err := f.deliverNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rec := l.auditOf(t, "entitlement_seat.released")
+	if len(rec) != 1 || rec[0].Details["user_id"] != bobID || rec[0].OrgID != team || rec[0].Actor != entSystemActor {
+		t.Fatalf("audit after delivery: %v", rec)
+	}
+	if ns, _ := l.a.entitlements.Notices(ctx, 10); len(ns) != 0 {
+		t.Fatalf("notices after delivery: %v", ns)
+	}
+
+	// 監査ログに書いた後、知らせを消す前に止まった：次の回は同じイベントがあると分かって書かない。
+	if _, _, err := l.a.entitlements.ReleaseStaleSeat(ctx, l.a.realm.ID, seats[aliceID].ID); err != nil {
+		t.Fatal(err)
+	}
+	ns, _ := l.a.entitlements.Notices(ctx, 10)
+	if len(ns) != 1 {
+		t.Fatalf("pending notices: %v", ns)
+	}
+	if err := f.deliverNotice(ctx, ns[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.deliverNotices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rec = l.auditOf(t, "entitlement_seat.released")
+	want, _ := noticeEventID(ns[0])
+	if len(rec) != 2 || rec[1].ID != want {
+		t.Fatalf("audit after redelivery: %v", rec)
+	}
+	if ns, _ := l.a.entitlements.Notices(ctx, 10); len(ns) != 0 {
+		t.Fatalf("notices after redelivery: %v", ns)
+	}
+}
