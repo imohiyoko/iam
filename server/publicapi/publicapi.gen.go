@@ -1760,6 +1760,7 @@ type OrgServiceAccountInput struct {
 
 // OrgServiceAccountLiftInput defines model for OrgServiceAccountLiftInput.
 type OrgServiceAccountLiftInput struct {
+	// Reason 空白だけでない、UTF-8 で 1000 バイトまで
 	Reason string `json:"reason"`
 }
 
@@ -1779,7 +1780,9 @@ type OrgServiceAccountResources struct {
 
 // OrgServiceAccountSuspendInput defines model for OrgServiceAccountSuspendInput.
 type OrgServiceAccountSuspendInput struct {
-	EndsAt   *time.Time `json:"ends_at,omitempty"`
+	EndsAt *time.Time `json:"ends_at,omitempty"`
+
+	// Reason 空白だけでない、UTF-8 で 1000 バイトまで
 	Reason   string     `json:"reason"`
 	StartsAt *time.Time `json:"starts_at,omitempty"`
 }

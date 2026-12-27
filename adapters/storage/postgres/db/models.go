@@ -448,6 +448,7 @@ type AuthnSuspension struct {
 	Scope       string
 	SelfRelease string
 	Effect      string
+	OrgID       string
 }
 
 type AuthnUser struct {

@@ -137,6 +137,8 @@ type Grant struct {
 	Condition *Condition
 	// Valid は付与の効く期間（ADR 0138）。判定のたびに時刻と突き合わせるので、キャッシュが境界の時刻を越えても判定はずれない。
 	Valid port.Period
+	// OrgID は付与の範囲の Org（内部 ID）。空なら realm 全体。Assigned だけが入れる。
+	OrgID string
 }
 
 func (g Grant) covers(r Resource, action string) bool {
@@ -603,7 +605,7 @@ func (c *Checker) Assigned(ctx context.Context, tx port.Tx, realmID string, p Pr
 	var out []Grant
 	for _, b := range bs {
 		if perms := permissionsOf(b); len(perms) > 0 && !b.Valid.Expired(now) {
-			out = append(out, Grant{ResourceType: b.ResourceType, ResourceID: b.ResourceID, Permissions: perms, Role: b.Role, Valid: b.Valid})
+			out = append(out, Grant{ResourceType: b.ResourceType, ResourceID: b.ResourceID, Permissions: perms, Role: b.Role, Valid: b.Valid, OrgID: b.OrgID})
 		}
 	}
 	return out, nil

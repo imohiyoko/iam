@@ -267,6 +267,9 @@ type Suspension struct {
 	// Effect は効き方（ADR 0130）。空なら止める（今までの停止）。SuspensionEffectFlag なら印だけで、ログインも認可も止めず、
 	// 本人には何も出さない。連携先が一覧で見て、何をするかを決める。
 	Effect string
+	// OrgID は、停止を設けた Org の内部 ID（Org の管理者がサービスアカウントを止めたとき。ADR 0141）。空なら運営者などによる停止で、
+	// Org の管理者には見せず、解除もさせない。
+	OrgID string
 }
 
 // SuspensionEffectFlag は印だけの停止の Effect（ADR 0130）。

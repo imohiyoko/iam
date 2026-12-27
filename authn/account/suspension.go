@@ -91,6 +91,8 @@ type Target struct {
 	PublicID string // 監査ログに出す公開 ID
 	// OrgPublicID は、停止を Org の出来事にする（その Org の監査ログに出す）ときの、Org の公開 ID。Org の管理者による停止だけ。
 	OrgPublicID string
+	// OrgID は OrgPublicID の Org の内部 ID（停止の行に残す）。
+	OrgID string
 }
 
 // UserTarget はユーザーの停止の対象。
@@ -160,7 +162,7 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 		ID: id.New(id.Suspension), PublicID: id.NewExternal(id.Suspension), RealmID: realmID,
 		TargetType: t.Type, TargetID: t.ID, Category: in.Category, Reason: in.Reason,
 		ExternalRef: in.ExternalRef, StartsAt: start, EndsAt: in.EndsAt, CreatedBy: actor.ID, CreatedAt: now, Scope: scope,
-		SelfRelease: dedupe(in.SelfRelease), Effect: in.Effect,
+		SelfRelease: dedupe(in.SelfRelease), Effect: in.Effect, OrgID: t.OrgID,
 	}
 	if err := tx.Suspensions().Create(ctx, sp); err != nil {
 		return port.Suspension{}, false, err
@@ -252,12 +254,8 @@ func byExternalRef(ctx context.Context, tx port.Tx, realmID string, t Target, ca
 
 // LiftSuspension は停止を解除する。既に解除・終了していれば何もせずそのまま返す。予約した境界のイベントは取り消す。
 // reason は解除の理由（停止の行に保存し、監査ログに出す。ADR 0130）。本人が自分の停止を解除できないことと、種別ごとの権限は呼び出し側で確かめる（4.7、4.11）。
+// Org の管理者による停止（sp.OrgID）の解除は、だれが解除しても、その Org の監査ログにも出す（ADR 0141）。
 func (s *Service) LiftSuspension(ctx context.Context, tx port.Tx, realmID string, sp port.Suspension, reason string, actor audit.Actor, requestID string) (port.Suspension, error) {
-	return s.LiftOrgSuspension(ctx, tx, realmID, "", sp, reason, actor, requestID)
-}
-
-// LiftOrgSuspension は LiftSuspension と同じで、解除を Org orgPublicID の出来事にする（Target.OrgPublicID と同じ扱い。空なら realm）。
-func (s *Service) LiftOrgSuspension(ctx context.Context, tx port.Tx, realmID, orgPublicID string, sp port.Suspension, reason string, actor audit.Actor, requestID string) (port.Suspension, error) {
 	if !validReason(reason) {
 		return port.Suspension{}, ErrReason
 	}
@@ -278,6 +276,14 @@ func (s *Service) LiftOrgSuspension(ctx context.Context, tx port.Tx, realmID, or
 		return port.Suspension{}, err
 	}
 	details[string(sp.TargetType)+"_id"] = publicID
+	var orgPublicID string
+	if sp.OrgID != "" {
+		o, err := tx.Orgs().Get(ctx, realmID, sp.OrgID)
+		if err != nil && !errors.Is(err, errs.NotFound) {
+			return port.Suspension{}, err
+		}
+		orgPublicID = o.PublicID
+	}
 	return sp, s.recordOrg(ctx, tx, realmID, orgPublicID, string(sp.TargetType)+".suspension_lifted", actor, requestID, details)
 }
 

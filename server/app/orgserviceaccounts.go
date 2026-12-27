@@ -333,7 +333,7 @@ func (s publicServer) ListMyOrgServiceAccountSuspensions(ctx context.Context, re
 		ss, err := tx.Suspensions().ListByTarget(ctx, sa.RealmID, port.SuspensionTargetServiceAccount, sa.ID)
 		for _, sp := range ss {
 			// 運営者による停止は見せない（理由を含め、Org の管理者の扱う範囲ではない）。
-			if sp.Category == accountstate.CategoryCustomerRequest {
+			if sp.OrgID == sa.OrgID {
 				out.Suspensions = append(out.Suspensions, orgServiceAccountSuspension(sp, s.a.deps.Clock.Now()))
 			}
 		}
@@ -361,7 +361,7 @@ func (s publicServer) SuspendMyOrgServiceAccount(ctx context.Context, req public
 	var out publicapi.OrgServiceAccountSuspension
 	st, e, err := s.changeOrgSA(ctx, req.Id, req.ServiceAccountId, req.Body == nil, func(ctx context.Context, tx port.Tx, c authzCall, sa port.ServiceAccount) error {
 		t := serviceaccount.Target(sa)
-		t.OrgPublicID = c.sc.OrgPublicID
+		t.OrgPublicID, t.OrgID = c.sc.OrgPublicID, sa.OrgID
 		in := account.Suspend{Category: accountstate.CategoryCustomerRequest, Reason: req.Body.Reason, StartsAt: req.Body.StartsAt, EndsAt: req.Body.EndsAt}
 		sp, _, err := s.a.accounts.Suspend(ctx, tx, sa.RealmID, t, in, c.ac.Audit, c.ac.RequestID)
 		out = orgServiceAccountSuspension(sp, s.a.deps.Clock.Now())
@@ -391,13 +391,13 @@ func (s publicServer) LiftMyOrgServiceAccountSuspension(ctx context.Context, req
 	var out publicapi.OrgServiceAccountSuspension
 	st, e, err := s.changeOrgSA(ctx, req.Id, req.ServiceAccountId, req.Body == nil, func(ctx context.Context, tx port.Tx, c authzCall, sa port.ServiceAccount) error {
 		sp, err := tx.Suspensions().GetByPublicID(ctx, sa.RealmID, req.SuspensionId)
-		if err == nil && (sp.TargetType != port.SuspensionTargetServiceAccount || sp.TargetID != sa.ID || sp.Category != accountstate.CategoryCustomerRequest) {
+		if err == nil && (sp.TargetType != port.SuspensionTargetServiceAccount || sp.TargetID != sa.ID || sp.OrgID != sa.OrgID) {
 			err = errs.New(errs.KindNotFound, "suspension")
 		}
 		if err != nil {
 			return err
 		}
-		sp, err = s.a.accounts.LiftOrgSuspension(ctx, tx, sa.RealmID, c.sc.OrgPublicID, sp, req.Body.Reason, c.ac.Audit, c.ac.RequestID)
+		sp, err = s.a.accounts.LiftSuspension(ctx, tx, sa.RealmID, sp, req.Body.Reason, c.ac.Audit, c.ac.RequestID)
 		out = orgServiceAccountSuspension(sp, s.a.deps.Clock.Now())
 		return err
 	})

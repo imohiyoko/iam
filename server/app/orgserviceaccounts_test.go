@@ -250,7 +250,7 @@ func TestOrgServiceAccountsUnavailable(t *testing.T) {
 	active(true, "lifted")
 
 	// 運営者による停止は、Org の管理者に理由を見せず、解除もさせない。
-	code, op := l.admin(t, "/v1/admin/service-accounts/"+sa+"/suspensions", root, map[string]any{"category": "security_risk", "reason": "secret reason"})
+	code, op := l.admin(t, "/v1/admin/service-accounts/"+sa+"/suspensions", root, map[string]any{"category": "customer_request", "reason": "secret reason"})
 	if code != 201 {
 		t.Fatalf("operator suspension: %d %v", code, op)
 	}
@@ -271,6 +271,21 @@ func TestOrgServiceAccountsUnavailable(t *testing.T) {
 		t.Fatalf("operator lift: %d %v", code, out)
 	}
 	active(true, "operator suspension lifted")
+
+	// Org の停止を運営者が解除したら、Org の監査ログにも出る。
+	sus = o.as(o.ann, 201, "", "POST", path+"/suspensions", map[string]any{"reason": "again"})
+	if code, out := l.admin(t, "/v1/admin/suspensions/"+sus["id"].(string)+":lift", root, map[string]any{"reason": "asked by the org"}); code != 200 {
+		t.Fatalf("operator lift of the org's suspension: %d %v", code, out)
+	}
+	n = 0
+	for _, e := range o.as(o.owner, 200, "", "GET", "/audit-events?limit=200", nil)["events"].([]any) {
+		if e.(map[string]any)["type"] == "service_account.suspension_lifted" {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("%d lifts in the org's audit log, want the org's two and not the operator's own", n)
+	}
 
 	code, orgSus := l.admin(t, "/v1/admin/orgs/"+o.id+"/suspensions", root, map[string]any{"category": "billing", "reason": "unpaid"})
 	if code != 201 {
@@ -328,6 +343,32 @@ func TestOrgServiceAccountsOutranked(t *testing.T) {
 		t.Fatalf("realm grant: %d %v", code, out)
 	}
 	o.as(o.owner, 403, "permission_denied", "POST", path+"/credentials", map[string]any{"type": "api_key"})
+
+	// 同じ名前の権限を Org の中だけで持つ人は、realm 全体に持つものを扱えない。
+	if code, out := l.admin(t, "/v1/admin/permission-catalogs", root, map[string]any{"prefix": "docs", "display_name": "Docs",
+		"permissions": []map[string]any{{"name": "docs.doc:read"}}}); code != 201 {
+		t.Fatalf("catalog: %d %v", code, out)
+	}
+	code, rr := l.admin(t, "/v1/admin/roles", root, map[string]any{"name": "reader", "permissions": []string{"docs.doc:read"}})
+	if code != 201 {
+		t.Fatalf("realm role: %d %v", code, rr)
+	}
+	wide := o.create(o.owner, "wide")
+	boss, _ := l.login(t, "boss@acme.example")
+	ann, _ := l.login(t, "ann@acme.example")
+	for typ, id := range map[string]string{"user": boss["user_id"].(string), "service_account": wide} {
+		if code, out := l.admin(t, "/v1/admin/role-bindings", root, map[string]any{"role": rr["id"], "principal_type": typ, "principal_id": id}); code != 201 {
+			t.Fatalf("realm grant to %s: %d %v", typ, code, out)
+		}
+	}
+	// ann には、同じ権限を Org の範囲でだけ渡す。
+	orgRole := o.as(o.owner, 201, "", "POST", "/roles", map[string]any{"name": "reader", "permissions": []string{"docs.doc:read"}})["id"]
+	o.as(o.owner, 201, "", "POST", "/role-bindings", map[string]any{"role": orgRole, "principal_type": "user", "principal_id": ann["user_id"]})
+	o.as(o.ann, 403, "permission_denied", "POST", "/service-accounts/"+wide+"/credentials", map[string]any{"type": "api_key"})
+	o.as(o.owner, 201, "", "POST", "/service-accounts/"+wide+"/credentials", map[string]any{"type": "api_key"})
+	local := o.create(o.owner, "local")
+	o.as(o.owner, 201, "", "POST", "/role-bindings", map[string]any{"role": orgRole, "principal_type": "service_account", "principal_id": local})
+	o.as(o.ann, 201, "", "POST", "/service-accounts/"+local+"/credentials", map[string]any{"type": "api_key"})
 }
 
 // TestOrgServiceAccountsGuards は、数の上限、直近の本人確認、個人 Org、止まっているフィーチャー。

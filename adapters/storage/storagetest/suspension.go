@@ -48,6 +48,7 @@ func testSuspensions(t *testing.T, h Harness) {
 	s, _ := open(t, h)
 	r, u := id.New(id.Realm), id.New(id.User)
 	a := newSuspension(r, u)
+	a.OrgID = id.New(id.Org)
 	a.EndsAt = ptr(T0.Add(time.Hour))
 	tx(t, s, func(ctx context.Context, tx port.Tx) error {
 		repo := tx.Suspensions()

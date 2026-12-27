@@ -3443,7 +3443,7 @@ paths:
       operationId: listMyOrgServiceAccountSuspensions
       summary: サービスアカウントの停止の一覧
       description: |
-        Org の管理者による停止（`customer_request`）だけ。運営者による停止は出ない（サービスアカウントの `available` は false になる）。
+        この Org の管理者が設けた停止だけ。運営者による停止は出ない（サービスアカウントの `available` は false になる）。
       security:
         - cookieAuth: []
         - bearerAuth: []
@@ -4741,14 +4741,14 @@ components:
       type: object
       required: [reason]
       properties:
-        reason: { type: string, maxLength: 1000 }
+        reason: { type: string, maxLength: 1000, description: 空白だけでない、UTF-8 で 1000 バイトまで }
         starts_at: { type: string, format: date-time }
         ends_at: { type: string, format: date-time }
     OrgServiceAccountLiftInput:
       type: object
       required: [reason]
       properties:
-        reason: { type: string, maxLength: 1000 }
+        reason: { type: string, maxLength: 1000, description: 空白だけでない、UTF-8 で 1000 バイトまで }
     OrgServiceAccountResource:
       type: object
       required: [uri, name, scopes]

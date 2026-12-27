@@ -285,6 +285,7 @@ func (a *App) outranks(ctx context.Context, tx port.Tx, p adminPrincipal, target
 func (a *App) outranksPrincipal(ctx context.Context, tx port.Tx, p adminPrincipal, target check.Principal, orgID string) error {
 	// 対象の範囲全体の権限を集め、呼び出し側がすべて持つかを確かめる（Group から効く権限も含む）。リソースを限った付与は、
 	// 呼び出し側が同じリソースでその権限を持つか（範囲全体の付与でもよい）を確かめる。
+	// 付与の範囲ごと（realm 全体か、その Org）に比べる：Org の中だけで持つ権限で、realm 全体に同じ権限を持つものは扱えない（ADR 0141）。
 	var gs []check.Grant
 	var err error
 	if target.Type == port.PrincipalServiceAccount {
@@ -293,19 +294,22 @@ func (a *App) outranksPrincipal(ctx context.Context, tx port.Tx, p adminPrincipa
 		gs, err = a.authz.Assigned(ctx, tx, a.realm.ID, target)
 	} else {
 		gs, err = a.authz.Grants(ctx, tx, a.realm.ID, target, orgID)
+		for i := range gs {
+			gs[i].OrgID = orgID
+		}
 	}
 	if err != nil {
 		return err
 	}
 	caller := check.Principal{Type: p.Type, ID: p.ID}
-	var need []string
+	need := map[string][]string{} // 付与の範囲の Org → 範囲全体の権限
 	for _, g := range gs {
 		if g.ResourceType == "" {
-			need = append(need, g.Permissions...)
+			need[g.OrgID] = append(need[g.OrgID], g.Permissions...)
 			continue
 		}
 		for _, perm := range g.Permissions {
-			ok, err := a.authz.CheckTx(ctx, tx, a.realm.ID, check.Request{Principal: caller, Action: perm, OrgID: orgID,
+			ok, err := a.authz.CheckTx(ctx, tx, a.realm.ID, check.Request{Principal: caller, Action: perm, OrgID: g.OrgID,
 				Resource: check.Resource{Type: g.ResourceType, ID: g.ResourceID}, Context: p.Context})
 			if err != nil {
 				return err
@@ -315,12 +319,14 @@ func (a *App) outranksPrincipal(ctx context.Context, tx port.Tx, p adminPrincipa
 			}
 		}
 	}
-	ok, err := a.authz.Holds(ctx, tx, a.realm.ID, caller, orgID, need, p.Context)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return errOutranked
+	for scope, perms := range need {
+		ok, err := a.authz.Holds(ctx, tx, a.realm.ID, caller, scope, perms, p.Context)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errOutranked
+		}
 	}
 	return nil
 }
