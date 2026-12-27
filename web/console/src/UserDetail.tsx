@@ -1,6 +1,6 @@
-import { Button, DataTable, ErrorNotice, Panel, Status, Tag, at, formatDayTime, hashHref } from "@imohiyoko/ui";
-import type { DataColumn } from "@imohiyoko/ui";
-import { useEffect, useState } from "react";
+import { Button, DataTable, ErrorNotice, FormDialog, Panel, Status, Tag, at, formatDayTime, hashHref, useToast } from "@imohiyoko/ui";
+import type { DataColumn, FormField, FormValues } from "@imohiyoko/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type AdminSession, type Suspension, type UserDetail as Detail } from "./api";
 import { UserState } from "./Users";
 
@@ -19,6 +19,13 @@ const RESTRICTIONS: Record<string, string> = {
   deletion_pending: "削除の予定",
 };
 
+const CATEGORIES: Record<string, string> = {
+  tos_violation: "規約違反",
+  customer_request: "本人や顧客からの依頼",
+  security_risk: "セキュリティの危険",
+  billing: "支払い",
+};
+
 const sessionColumns: DataColumn<AdminSession>[] = [
   { id: "authenticated_at", name: "ログイン", isRowHeader: true, render: (s) => formatDayTime(s.authenticated_at) },
   { id: "last_seen_at", name: "最後の利用", render: (s) => formatDayTime(s.last_seen_at) },
@@ -27,7 +34,7 @@ const sessionColumns: DataColumn<AdminSession>[] = [
   { id: "expires_at", name: "期限", render: (s) => formatDayTime(s.expires_at) },
 ];
 
-export const suspensionColumns: DataColumn<Suspension>[] = [
+const suspensionColumns: DataColumn<Suspension>[] = [
   { id: "starts_at", name: "始まり", isRowHeader: true, render: (s) => formatDayTime(s.starts_at) },
   {
     id: "state",
@@ -41,10 +48,44 @@ export const suspensionColumns: DataColumn<Suspension>[] = [
         <Tag>終わった</Tag>
       ),
   },
-  { id: "category", name: "分類", render: (s) => s.category },
+  { id: "category", name: "分類", render: (s) => CATEGORIES[s.category] ?? s.category },
   { id: "reason", name: "理由", render: (s) => s.reason + (s.external_ref ? `（${s.external_ref}）` : "") },
   { id: "ends_at", name: "終わり", render: (s) => (s.ends_at ? formatDayTime(s.ends_at) : "無期限") },
 ];
+
+/** 既定の分類（realm で足した分類は、いまは選べない）。 */
+const SUSPEND_FIELDS: FormField[] = [
+  {
+    key: "category",
+    label: "分類",
+    type: "select",
+    required: true,
+    value: "tos_violation",
+    options: Object.entries(CATEGORIES).map(([value, label]) => ({ value, label })),
+  },
+  {
+    key: "effect",
+    label: "効き方",
+    type: "select",
+    required: true,
+    value: "stop",
+    options: [
+      { value: "stop", label: "止める" },
+      { value: "flag", label: "印だけ（止めずに一覧で目印にする）" },
+    ],
+  },
+  { key: "reason", label: "理由（内部向け。監査ログに残る）", type: "textarea", required: true, maxLength: 1000 },
+  { key: "ends_at", label: "終わる日（空なら無期限）", type: "date", description: "その日の終わりに解ける" },
+  { key: "external_ref", label: "外部の参照（課金の番号など。同じなら二重に作らない）", maxLength: 200 },
+];
+
+const LIFT_FIELDS: FormField[] = [{ key: "reason", label: "解除の理由（監査ログに残る）", type: "textarea", required: true, maxLength: 1000 }];
+
+/** 日付（YYYY-MM-DD）を、その日の終わり（手元の時刻）の RFC 3339 にする。 */
+function endOfDay(date: string): string {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(y, m - 1, d + 1).toISOString();
+}
 
 /**
  * ユーザーの詳細（管理 API の GET /v1/admin/users/{id}。ADR 0097）。メールアドレスは押したときだけ復号して出す
@@ -58,18 +99,65 @@ export function UserDetail({ id }: { id: string }) {
   const [piiError, setPiiError] = useState<unknown>(null);
   const [showingPii, setShowingPii] = useState(false);
 
-  useEffect(() => {
-    setUser(null);
+  const [lifting, setLifting] = useState<Suspension | null>(null);
+  const toast = useToast();
+  const piiShown = useRef(false);
+
+  const load = useCallback(() => {
     setError(null);
-    api<Detail>("GET", at("/users", id)).then(setUser, setError);
+    setSessionsError(null);
+    // 一度アドレスを出したら、操作の後に取り直すときも出したままにする（押した時点で復号は監査ログに残っている）。
+    api<Detail>("GET", at("/users", id) + (piiShown.current ? "?include_pii=true" : "")).then(setUser, setError);
     api<{ sessions: AdminSession[] }>("GET", at("/users", id) + "/sessions").then((r) => setSessions(r.sessions), setSessionsError);
   }, [id]);
+
+  useEffect(() => {
+    setUser(null);
+    setShowingPii(false);
+    piiShown.current = false;
+    load();
+  }, [load]);
+
+  async function suspend(v: FormValues) {
+    const body: Record<string, unknown> = { category: v.category, reason: v.reason };
+    if (v.ends_at) body.ends_at = endOfDay(String(v.ends_at));
+    if (v.external_ref) body.external_ref = v.external_ref;
+    if (v.effect === "flag") body.effect = "flag";
+    await api("POST", at("/users", id) + "/suspensions", body);
+    toast(v.effect === "flag" ? "印を付けました" : "停止しました");
+    load();
+  }
+
+  async function lift(v: FormValues) {
+    if (!lifting) return;
+    await api("POST", at("/suspensions", lifting.id) + ":lift", { reason: v.reason });
+    setLifting(null);
+    toast("解除しました");
+    load();
+  }
+
+  const columns: DataColumn<Suspension>[] = [
+    ...suspensionColumns,
+    {
+      id: "actions",
+      name: "操作",
+      render: (s) =>
+        s.active || new Date(s.starts_at) > new Date() ? (
+          <Button variant="quiet" onPress={() => setLifting(s)}>
+            解除する
+          </Button>
+        ) : (
+          ""
+        ),
+    },
+  ];
 
   async function showPii() {
     setPiiError(null);
     try {
       setUser(await api<Detail>("GET", at("/users", id) + "?include_pii=true"));
       setShowingPii(true);
+      piiShown.current = true;
     } catch (e) {
       setPiiError(e);
     }
@@ -157,8 +245,32 @@ export function UserDetail({ id }: { id: string }) {
         )}
       </Panel>
 
-      <Panel title="停止の履歴">
-        <DataTable label="停止の履歴" columns={suspensionColumns} rows={user.suspensions} emptyText="ありません。" />
+      <Panel title="停止">
+        {user.status !== "deleted" && user.status !== "merged" && (
+          <p>
+            <FormDialog
+              title="ユーザーを停止する"
+              intro="止めると、このユーザーはログインできなくなり、今のセッションも使えなくなります（遅くとも数分のうちに）。本人には分類だけが伝わり、理由は見えません。"
+              fields={SUSPEND_FIELDS}
+              saveLabel="停止する"
+              tone="danger"
+              onSave={suspend}
+              trigger={<Button variant="danger">停止する</Button>}
+            />
+          </p>
+        )}
+        <DataTable label="停止の履歴" columns={columns} rows={user.suspensions} emptyText="ありません。" />
+        <FormDialog
+          title="停止を解除する"
+          intro="解除しても、停止の前からのセッションは戻りません（本人はログインし直します）。"
+          fields={LIFT_FIELDS}
+          saveLabel="解除する"
+          onSave={lift}
+          isOpen={lifting !== null}
+          onOpenChange={(open) => {
+            if (!open) setLifting(null);
+          }}
+        />
       </Panel>
 
       {user.memberships && (
