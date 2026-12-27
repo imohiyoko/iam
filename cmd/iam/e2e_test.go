@@ -136,6 +136,7 @@ server: {public_addr: %q, admin_addr: %q, public_url: "http://localhost:%s"}
 event_sink: {driver: stdout}
 notifier: {driver: dev}
 outbox: {interval: 50ms}
+security: {operator: {require_passkey: false}} # 運営者の passkey は TestOperatorCreateThenAdminAPI で通す
 `, s.pub, s.adm, s.pub[strings.LastIndex(s.pub, ":")+1:], adapters, keys)
 	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)

@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/imohiyoko/iam/authn/dpop"
+	"github.com/imohiyoko/iam/authn/method/passkey"
 	"github.com/imohiyoko/iam/authn/notify"
 	"github.com/imohiyoko/iam/authn/pat"
 	"github.com/imohiyoko/iam/authn/provider"
@@ -172,6 +174,11 @@ func (a *App) authorizeOn(ctx context.Context, perm string, res check.Resource, 
 		if age := a.cfg.Security.Session.MaxAuthAge.Default.D(); a.deps.Clock.Now().Sub(p.AuthenticatedAt) > age {
 			return p, &denial{http.StatusUnauthorized, adminapi.Error{Error: "reauthentication_required"}}, nil
 		}
+		// 運営者の操作には、この iam に登録した passkey での認証を求める（ADR 0152）。外部 IdP（Org の SSO を含む）だけの
+		// ログインでは通さない（上流の IdP が破られても、運営者の操作までは届かないように）。
+		if a.cfg.Security.Operator.RequirePasskey && !operatorPasskey(p.Context) {
+			return p, &denial{http.StatusUnauthorized, adminapi.Error{Error: errPasskeyRequired}}, nil
+		}
 	}
 	var allowed bool
 	var err error
@@ -230,4 +237,12 @@ func (s adminServer) ClaimNotification(ctx context.Context, req adminapi.ClaimNo
 		out.Token = &sec.Token
 	}
 	return out, nil
+}
+
+// errPasskeyRequired は、運営者の操作に、この iam に登録した passkey での認証が要ること（ADR 0152）。
+const errPasskeyRequired = "passkey_required"
+
+// operatorPasskey は、認証の文脈が、この iam に登録した passkey での認証を含むか（amr に hwk。上流の fed:hwk は数えない）。
+func operatorPasskey(c *check.AuthContext) bool {
+	return c != nil && slices.Contains(c.AMR, passkey.AMRKey)
 }

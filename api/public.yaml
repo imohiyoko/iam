@@ -4010,6 +4010,7 @@ paths:
       summary: 本人の Personal Access Token を作る（トークンは1回だけ返す。ADR 0109）
       description: |
         直近の本人確認が要る（`max_auth_age` と名前空間 `me` の要件。満たさなければ `401 reauthentication_required`）。
+        運営者の権限（realm の範囲の権限）をスコープに含むなら、この iam に登録した passkey で認証したセッションが要る（`401 passkey_required`。ADR 0152）。
         スコープは権限の名前（`<リソース>:<操作>`、`x:*` も可）で、本人の権限をそれに絞る（本人の持たない権限は効かない）。
         realm のポリシーに合わなければ `400`（`invalid_name`・`invalid_scope`・`scope_not_allowed`・`invalid_expiry`・
         `expiry_required`）。有効なトークンの数の上限で `409 token_limit`。トークンは公開 API では使えない。

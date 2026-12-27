@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/imohiyoko/iam/authn/method/passkey/passkeytest"
 )
 
 func freeAddr(t *testing.T) string {
@@ -155,11 +157,11 @@ func setupDir(t *testing.T) (cfgPath, pub, adm string) {
 	pub, adm = freeAddr(t), freeAddr(t)
 	cfgPath = filepath.Join(dir, "iam.yaml")
 	cfg := fmt.Sprintf(`dev: true
-server: {public_addr: %q, admin_addr: %q}
+server: {public_addr: %q, admin_addr: %q, public_url: "http://localhost:%s"}
 storage: {driver: sqlite, path: %q}
 keystore: {driver: file, path: %q}
 notifier: {driver: dev}
-`, pub, adm, filepath.Join(dir, "iam.db"), keys)
+`, pub, adm, pub[strings.LastIndex(pub, ":")+1:], filepath.Join(dir, "iam.db"), keys)
 	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +237,41 @@ func TestOperatorCreateThenAdminAPI(t *testing.T) {
 	if status, _ := postJSON(t, "http://"+pub+"/v1/login/link:redeem", "", map[string]any{"token": token}); status != 401 {
 		t.Fatalf("reuse: %d", status)
 	}
+	if !strings.Contains(out.String(), "register a passkey") {
+		t.Fatalf("no passkey hint:\n%s", out.String())
+	}
+	// 運営者の操作には passkey での認証が要る（ADR 0152）。リンクのセッションでは管理 API を使えない。
+	if status, res := postJSON(t, "http://"+adm+"/v1/admin/users", session, map[string]any{"email": "new@example.com"}); status != 401 || res["error"] != "passkey_required" {
+		t.Fatalf("create user with a link session: %d %v", status, res)
+	}
+	// リンクのセッションで passkey を登録し、それでログインし直す。
+	origin := "http://localhost:" + pub[strings.LastIndex(pub, ":")+1:]
+	key := passkeytest.New(origin)
+	status, res = postJSON(t, "http://"+pub+"/v1/me/passkeys:start", session, map[string]any{})
+	if status != 200 {
+		t.Fatalf("passkey start: %d %v", status, res)
+	}
+	opts, _ := json.Marshal(res["options"])
+	cred, err := key.Create(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, res := postJSON(t, "http://"+pub+"/v1/me/passkeys:finish", session, map[string]any{"flow_id": res["flow_id"], "credential": json.RawMessage(cred), "name": "ops"}); status/100 != 2 {
+		t.Fatalf("passkey finish: %d %v", status, res)
+	}
+	status, res = postJSON(t, "http://"+pub+"/v1/login/passkey:start", "", map[string]any{})
+	if status != 200 {
+		t.Fatalf("passkey login start: %d %v", status, res)
+	}
+	opts, _ = json.Marshal(res["options"])
+	if cred, err = key.Get(opts); err != nil {
+		t.Fatal(err)
+	}
+	status, res = postJSON(t, "http://"+pub+"/v1/login/passkey:finish", "", map[string]any{"flow_id": res["flow_id"], "credential": json.RawMessage(cred), "return_token": true})
+	if status != 200 || res["token"] == nil {
+		t.Fatalf("passkey login: %d %v", status, res)
+	}
+	session = res["token"].(string)
 	if status, res := postJSON(t, "http://"+adm+"/v1/admin/users", session, map[string]any{"email": "new@example.com"}); status != 201 || res["user_id"] == nil {
 		t.Fatalf("create user: %d %v", status, res)
 	}

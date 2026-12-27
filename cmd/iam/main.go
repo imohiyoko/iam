@@ -378,6 +378,10 @@ func operator(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	} else {
 		fmt.Fprintln(stdout, "open <public_url>/login/link#token=<token> in a browser, or POST /v1/login/link:redeem {\"token\": \"...\"}")
 	}
+	if cfg.Security.Operator.RequirePasskey {
+		// 運営者の操作には passkey での認証が要る（ADR 0152）。リンクのセッションのまま管理 API を使うと 401 passkey_required。
+		fmt.Fprintln(stdout, "then register a passkey on the account page (/account/) and sign in again with it: the admin API and console require a passkey sign-in (security.operator.require_passkey)")
+	}
 	return nil
 }
 

@@ -529,7 +529,7 @@ check(principal, action, resource, context) -> allow / deny
 - 個人情報の復号は独立した権限 `pii:read`。監査ログの IP・User-Agent の全文の復号も、照会（`audit:read`）とは別の権限 `audit:read_client_data`（ADR 0100）
 - 参照は読み取りの権限で渡す（ADR 0097）：`users:read`・`sessions:read`・`roles:read`・`groups:read` は admin・security・support、
   `connections:read` は admin・security、`signing_keys:read` は security。運営者によるメールの操作は `users:emails`（admin）
-- 管理操作には強い認証と直近の認証（`max_auth_age`）を求める。管理者のセッションは短くする
+- 管理操作には強い認証と直近の認証（`max_auth_age`）を求める。管理者のセッションは短くする。強い認証は、この iam に登録した passkey（`amr` に `hwk`）での認証で、外部 IdP（Org の SSO を含む）だけのログインでは管理 API を使えない（`security.operator.require_passkey`、既定でオン。ADR 0152）
 - 緊急時は Storage と KeyStore に直接触れる CLI を使う（実行は重要イベントとして全運営者に通知）。常設の緊急用アカウントは作らない
 - Org を作れる人：`anyone`（既定）/ `operators_only` / `invite_only`
 

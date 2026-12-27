@@ -136,6 +136,10 @@ security:
     #   - { name: synced_passkey, aal: 2, passkey: {}, idle_timeout: 1d }
     #   - { name: device_bound_passkey, aal: 2, passkey: { device_bound: true } }
     #   - { name: company_key, aal: 2, passkey: { aaguids: [00000000-0000-0000-0000-000000000000], attested: true }, idle_timeout: 7d }
+  # 運営者の操作（管理 API・運営者の画面・運営者の権限の PAT の発行）には、この iam に登録した passkey での認証を求める（ADR 0152）。
+  # 外部 IdP（Org の SSO を含む）だけのログインでは通さない。最初の運営者はリンクでログインし、本人の画面で passkey を登録してから使う
+  # operator:
+  #   require_passkey: true
   # 本人が乗っ取りに気づいて止める（フィーチャー takeover_response。ADR 0133）。「自分ではない」の報告で締め出した端末は、
   # このアカウントには block_ttl の間入れない。
   # takeover:
