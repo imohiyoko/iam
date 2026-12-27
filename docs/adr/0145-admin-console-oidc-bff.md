@@ -55,9 +55,9 @@ OSS として、利用者が既に知っている標準の流れ（OIDC と OAut
 ### 組み込みのクライアントとリソース
 
 - `admin_console` が動いていて、設定 `server.admin_console_url`（管理の画面の外から見た https のオリジン）があるとき、iam は
-  realm ごとに次の 2 つを予約して持つ。どちらも管理 API からは作れず、変えられず、消せない（一覧には `reserved: true` で出す）
+  次の 2 つを予約して持つ。どちらも管理 API からは作れず、変えられず、消せない（変えようとすると `403 reserved`）
   - クライアント `iam-admin-console`：機密・first_party（同意画面なし）。戻り先は `<admin_console_url>/console/auth/callback` の
-    1 つだけ。秘密は設定（`admin_console.client_secret`、か `private_key_jwt` の鍵）から読む。`dpop_bound_access_tokens: true`
+    1 つだけ。秘密は設定 `server.admin_console_secret_env` の環境変数から読む（起動の後に消す）。`dpop_bound_access_tokens: true`
   - リソース `<admin_console_url>/v1/admin`（RFC 8707 の `resource` と `aud`）：要求できるのは `iam-admin-console` だけ。
     サービスアカウントからは要求できない
 - 設定が無ければ、どちらも無く、管理 API は下のトークンを受けない（今までどおり）
@@ -71,7 +71,7 @@ OSS として、利用者が既に知っている標準の流れ（OIDC と OAut
 - トークンの検証（0066）を通る：認可の失効・期限に加え、**ログインの系列（`sid`）の今のセッション**を Validate と同じ規則で確かめる
 - `aud` が予約のリソースと完全一致し、`client_id` が `iam-admin-console`。ほかのクライアントのトークン・別のリソースのトークン・
   UserInfo 用のトークンは受けない（audience の混同を防ぐ）
-- DPoP に結び付いていて、同じ鍵の証明がある（0113 の `checkResourceBinding`。`htu` は `dpop.admin_url`）。Bearer の方式では受けない
+- DPoP に結び付いていて、同じ鍵の証明がある（0113 の `checkResourceBinding`。`htu` は `oidc.dpop.admin_url`）。Bearer の方式では受けない
 - 主体がユーザーで、系列の今のセッションが制限の無いセッションである（2 要素目の確認待ちなどは通らない）
 
 受けたトークンは、運営者のセッションと同じ `adminPrincipal`（種類 user）にする。違いは次のとおり。
@@ -114,8 +114,10 @@ OSS として、利用者が既に知っている標準の流れ（OIDC と OAut
 
 - 管理のプロセスから公開の issuer（`server.public_url`）へ HTTPS で届くこと。ブラウザは管理のオリジンと公開のオリジンの両方に届くこと
   （公開のオリジンでログインするため）
-- `admin_console` は `server.public_url`・`server.admin_console_url`・`dpop.admin_url`・`dpop` フィーチャーを求める。足りなければ
-  起動のときに設定の誤りにする
+- `admin_console` は `server.admin_console_url` が無ければ警告だけで画面を出さない（OIDC Provider が `server.public_url` を
+  待つのと同じ）。あれば、`server.public_url`・`server.admin_console_secret_env`（32 バイト以上の秘密）・`oidc.dpop.admin_url`・
+  `dpop` と `resource_indicators` のフィーチャーを求め、足りなければ起動のときに設定の誤りにする
+- 初めは既定の realm だけで動く（ほかの realm の運営者の画面は、必要になったら足す）
 - `max_age` のために、ログイン済みでも 15 分ごとにログインし直すことになる（今の管理 API と同じ厳しさ）
 
 ## 結果

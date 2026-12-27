@@ -108,6 +108,8 @@ const (
 	Entitlements = "entitlements"
 	// TakeoverResponse は本人が乗っ取りに気づいたときに、相手の系列を切り、端末を締め出し、相手が足したものを戻せるようにする（ADR 0133）。
 	TakeoverResponse = "takeover_response"
+	// AdminConsole は運営者の画面。管理のリスナーで OIDC クライアント（BFF）としてログインし、管理 API を中継する（ADR 0144、0145）。
+	AdminConsole = "admin_console"
 )
 
 // Feature はバイナリに含まれるフィーチャーの宣言。

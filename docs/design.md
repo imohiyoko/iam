@@ -1288,6 +1288,12 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   `403 device_blocked`）。本人はほかの端末から外すか、締め出された端末から前からのメールへのリンクで解く。運営者も外せる。
   `GET /v1/me/security-review?since=…` は報告した系列が始まってから足された認証情報・メール・外部 ID・PAT・offline access を
   並べ、`POST /v1/me/security-review:revert` で選んだものを同じ確認の後に取り消す
+- `admin_console`（ADR 0144、0145）：運営者の画面。管理のリスナーの `/console/` で配る機密の OIDC クライアント（BFF。
+  imohiyoko-go の `bff`）で、公開の issuer に認可コード + PKCE と `max_age`（`max_auth_age`）でログインし、管理 API に向けた
+  トークン（`resource` は `<server.admin_console_url>/v1/admin`）を DPoP に結び付けて受ける。トークンはサーバーの側だけに置き、
+  `/console/api/v1/admin/…` をプロセスの中で管理 API に通す。組み込みのクライアント `iam-admin-console` とそのリソースは設定から
+  作り、管理 API では変えられない（`403 reserved`）。管理 API は、組み込みのクライアント・リソース・DPoP の証明がそろった
+  アクセストークンだけを運営者として受け、`max_auth_age` は認可の `auth_time` で見る（足りなければ RFC 9470 の `WWW-Authenticate`）
 
 ### 11.18 本人の Personal Access Token
 
