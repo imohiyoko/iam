@@ -168,8 +168,9 @@ export function UserDetail({ id }: { id: string }) {
   const c = user.credentials;
   return (
     <>
-      <p>
+      <p className="iam-links">
         <a href={hashHref("users")}>ユーザーの一覧へ戻る</a>
+        <a href={hashHref("audit", undefined, { target_id: user.id })}>このユーザーの監査ログ</a>
       </p>
       <Panel title="ユーザー">
         <dl className="iam-facts">
