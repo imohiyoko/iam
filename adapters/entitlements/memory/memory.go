@@ -23,11 +23,12 @@ type state struct {
 	seats map[string]entitlements.SeatAssignment
 	curs  map[string]int64
 	rules map[string]entitlements.BenefitRule
+	notes map[string]entitlements.Notice
 }
 
 func (s state) clone() state {
 	return state{plans: maps.Clone(s.plans), orgs: maps.Clone(s.orgs), ents: maps.Clone(s.ents), seats: maps.Clone(s.seats),
-		curs: maps.Clone(s.curs), rules: maps.Clone(s.rules)}
+		curs: maps.Clone(s.curs), rules: maps.Clone(s.rules), notes: maps.Clone(s.notes)}
 }
 
 // Store はインメモリの entitlements.Store。
@@ -45,6 +46,7 @@ func New() *Store {
 		seats: map[string]entitlements.SeatAssignment{},
 		curs:  map[string]int64{},
 		rules: map[string]entitlements.BenefitRule{},
+		notes: map[string]entitlements.Notice{},
 	}}
 }
 
@@ -193,6 +195,31 @@ func (t *tx) ListSeatsByEntitlement(_ context.Context, realmID, entID string) ([
 		return cmp.Or(a.StartsAt.Compare(b.StartsAt), cmp.Compare(a.ID, b.ID))
 	})
 	return out, nil
+}
+
+func (t *tx) CreateNotice(_ context.Context, n entitlements.Notice) error {
+	k := key(n.RealmID, n.ID)
+	if _, ok := t.s.notes[k]; ok {
+		return errs.New(errs.KindConflict, "notice exists")
+	}
+	t.s.notes[k] = n
+	return nil
+}
+
+func (t *tx) ListNotices(_ context.Context, limit int) ([]entitlements.Notice, error) {
+	out := slices.Collect(maps.Values(t.s.notes))
+	slices.SortFunc(out, func(a, b entitlements.Notice) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.RealmID, b.RealmID), cmp.Compare(a.ID, b.ID))
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+func (t *tx) DeleteNotice(_ context.Context, realmID, id string) error {
+	delete(t.s.notes, key(realmID, id))
+	return nil
 }
 
 func (t *tx) GetCursor(_ context.Context, name string) (int64, error) {

@@ -235,6 +235,32 @@ func (t *tx) ListOpenSeats(ctx context.Context, afterRealm, afterID string, limi
 	return out, nil
 }
 
+func (t *tx) CreateNotice(ctx context.Context, n entitlements.Notice) error {
+	return mapErr(t.q.CreateNotice(ctx, db.CreateNoticeParams{RealmID: n.RealmID, ID: n.ID, Kind: string(n.Kind), RefID: n.RefID, Reason: n.Reason,
+		CreatedAt: formatTime(n.CreatedAt)}))
+}
+
+func (t *tx) ListNotices(ctx context.Context, limit int) ([]entitlements.Notice, error) {
+	rows, err := t.q.ListNotices(ctx, int64(limit))
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]entitlements.Notice, 0, len(rows))
+	for _, r := range rows {
+		at, err := parseTime(r.CreatedAt)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, entitlements.Notice{ID: r.ID, RealmID: r.RealmID, Kind: entitlements.NoticeKind(r.Kind), RefID: r.RefID, Reason: r.Reason,
+			CreatedAt: at})
+	}
+	return out, nil
+}
+
+func (t *tx) DeleteNotice(ctx context.Context, realmID, id string) error {
+	return mapErr(t.q.DeleteNotice(ctx, db.DeleteNoticeParams{RealmID: realmID, ID: id}))
+}
+
 func (t *tx) GetCursor(ctx context.Context, name string) (int64, error) {
 	seq, err := t.q.GetCursor(ctx, name)
 	return seq, mapErr(err)

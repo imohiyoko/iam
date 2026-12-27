@@ -52,6 +52,13 @@ type Tx interface {
 	// ListActiveBenefitRules は全 realm の終えていない規則を、realm と ID の順に afterRealm・afterID より後から最大 limit 件返す。
 	ListActiveBenefitRules(ctx context.Context, afterRealm, afterID string, limit int) ([]BenefitRule, error)
 
+	// CreateNotice は送信待ちの知らせを残す。
+	CreateNotice(ctx context.Context, n Notice) error
+	// ListNotices は全 realm の送信待ちの知らせを、残した時刻の順（同時刻は realm と ID の順）に最大 limit 件返す。
+	ListNotices(ctx context.Context, limit int) ([]Notice, error)
+	// DeleteNotice は知らせを消す。無ければ何もしない。
+	DeleteNotice(ctx context.Context, realmID, id string) error
+
 	// GetCursor は名前 name の読み進めた位置（IAM の監査ログの seq）を返す。無ければ errs.NotFound。
 	GetCursor(ctx context.Context, name string) (int64, error)
 	// PutCursor は名前 name の位置を置き換える（無ければ作る）。

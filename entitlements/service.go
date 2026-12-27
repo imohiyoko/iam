@@ -368,6 +368,17 @@ func (s *Service) OrgEntitlements(ctx context.Context, realmID, orgID string) ([
 	return out, err
 }
 
+// Seat はシートの割り当てを返す。無ければ errs.NotFound。
+func (s *Service) Seat(ctx context.Context, realmID, seatID string) (SeatAssignment, error) {
+	var out SeatAssignment
+	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		var err error
+		out, err = tx.GetSeat(ctx, realmID, seatID)
+		return err
+	})
+	return out, err
+}
+
 // Seats は利用権のシートの割り当てを開始の順に返す（終えたものも含む）。利用権が無ければ errs.NotFound。
 func (s *Service) Seats(ctx context.Context, realmID, entID string) ([]SeatAssignment, error) {
 	var out []SeatAssignment
