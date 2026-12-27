@@ -129,6 +129,9 @@ type Receiver struct {
 	Clock     clock.Clock
 	Directory Directory
 	Effects   Effects
+	// Issuer は iam 自身の issuer。sub_id が iss_sub で iss がこれなら、sub をユーザーの公開 ID として引く（iam でログインした
+	// 人を、iam の発行した sub で指す送信側のため。例：MDM の管理者の振る舞いの検知）。空なら引かない。
+	Issuer string
 	// Dev は開発ビルド（http の jwks_uri を許す）。AllowPrivateNetworks は公開でないアドレスの jwks_uri を許す（開発・テストだけ）。
 	Dev                  bool
 	AllowPrivateNetworks bool
@@ -556,7 +559,11 @@ func (r *Receiver) apply(ctx context.Context, tx port.Tx, t port.SSFTransmitter,
 	if err != nil && !errors.Is(err, errs.Invalid) {
 		return out, nil, err
 	}
-	u, err := resolveUser(ctx, tx, r.Directory, t.RealmID, set.Subject.UserPart(), nil, conn)
+	var ownIss func(*Subject) bool
+	if r.Issuer != "" {
+		ownIss = func(s *Subject) bool { return s.Iss == r.Issuer }
+	}
+	u, err := resolveUser(ctx, tx, r.Directory, t.RealmID, set.Subject.UserPart(), ownIss, conn)
 	if errors.Is(err, ErrUnknownSubject) {
 		return finish(OutcomeUnknownSubject, nil)
 	}

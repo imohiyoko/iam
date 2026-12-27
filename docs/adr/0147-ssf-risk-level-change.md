@@ -38,6 +38,12 @@ OpenID CAEP 1.0（2025 年 9 月に Final）には、この形の知らせとし
   点数の期限は持たないので、送信側が LOW を送るか、セッションが終わるまで残る
 - 管理 API の `SSFTransmitterInput`・`SSFTransmitter` に `risk_type`・`risk_scores` が足された
 
+## 追記（2026-12-27）
+
+- 受信側は、`iss` が iam 自身の issuer の `iss_sub` も対象に結び付ける（`sub` はユーザーの公開 ID。送信側の API の対象と同じ）。
+  iam でログインした人を iam の発行した `sub` で指す送信側（MDM の管理者の振る舞いの検知）が、メールアドレスを持たずに送れるようにするため。
+  ほかの `iss` の `iss_sub` は、今までどおり `subject_connection` が無ければ結び付けない
+
 ## 検討した代替案
 
 - **独自の管理 API で点数を受ける**：今もある `POST /v1/admin/users/{id}/risk` で足りるが、送信側ごとの許可・署名・重複の除去を

@@ -608,7 +608,7 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	}
 	if plan.IsActive(feature.SSFReceiver) {
 		a.ssfRx = &ssf.Receiver{Storage: d.Storage, Replay: d.Ephemeral, Clock: d.Clock, Directory: a.accounts, Effects: ssfEffects{a},
-			Dev: cfg.Dev, AllowPrivateNetworks: cfg.Dev, Log: d.Logger}
+			Issuer: a.issuer, Dev: cfg.Dev, AllowPrivateNetworks: cfg.Dev, Log: d.Logger}
 	}
 	a.tokens = &provider.Tokens{Clock: d.Clock, Keys: a.keys, Sessions: a.sessions, Accounts: a.accounts, Orgs: a.orgs, Attributes: a.attributes, Issuer: a.issuer,
 		AccessTokenTTL: cfg.OIDC.AccessTokenTTL.D(), IDTokenTTL: cfg.OIDC.IDTokenTTL.D(), GrantTTL: cfg.OIDC.RefreshTokenTTL.D(),
