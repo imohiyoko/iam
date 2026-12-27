@@ -10,7 +10,7 @@ import (
 	"database/sql"
 )
 
-const cancelScheduledEvents = `-- name: CancelScheduledEvents :exec
+const cancelScheduledEvents = `-- name: CancelScheduledEvents :execrows
 DELETE FROM scheduled_events WHERE realm_id = ? AND ref = ? AND fired_at IS NULL
 `
 
@@ -19,9 +19,12 @@ type CancelScheduledEventsParams struct {
 	Ref     string
 }
 
-func (q *Queries) CancelScheduledEvents(ctx context.Context, arg CancelScheduledEventsParams) error {
-	_, err := q.db.ExecContext(ctx, cancelScheduledEvents, arg.RealmID, arg.Ref)
-	return err
+func (q *Queries) CancelScheduledEvents(ctx context.Context, arg CancelScheduledEventsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, cancelScheduledEvents, arg.RealmID, arg.Ref)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const clearEmailCiphertexts = `-- name: ClearEmailCiphertexts :execrows

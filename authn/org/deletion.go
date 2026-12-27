@@ -44,7 +44,7 @@ func (s *Service) ScheduleDeletion(ctx context.Context, tx port.Tx, o port.Org, 
 	if grace <= 0 {
 		// 予約済みでも今削除する。残っている予約は取り消す。
 		if o.DeletionScheduledAt != nil {
-			if err := tx.ScheduledEvents().CancelByRef(ctx, o.RealmID, deletionRef(o)); err != nil {
+			if _, err := tx.ScheduledEvents().CancelByRef(ctx, o.RealmID, deletionRef(o)); err != nil {
 				return port.Org{}, err
 			}
 		}
@@ -86,7 +86,7 @@ func (s *Service) CancelDeletion(ctx context.Context, tx port.Tx, o port.Org, ac
 	if err := tx.Orgs().SetDeletion(ctx, o.RealmID, o.ID, nil, nil, now); err != nil {
 		return port.Org{}, err
 	}
-	if err := tx.ScheduledEvents().CancelByRef(ctx, o.RealmID, deletionRef(o)); err != nil {
+	if _, err := tx.ScheduledEvents().CancelByRef(ctx, o.RealmID, deletionRef(o)); err != nil {
 		return port.Org{}, err
 	}
 	o.DeletionScheduledAt, o.UpdatedAt = nil, now

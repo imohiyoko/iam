@@ -250,7 +250,7 @@ func (s *Service) Issue(ctx context.Context, realmID string, rp port.WSFedRelyin
 		orgID, _ := vals["org_id"].(string)
 		_, err = eventlog.Record(ctx, tx, s.Clock, audit.Event{
 			Type: "wsfed.token_issued", Result: audit.ResultSuccess, RealmID: realmID, OrgID: orgID,
-			Actor: audit.Actor{Type: "user", ID: subject}, SessionID: sub.SID, RequestID: requestID,
+			Actor: audit.Actor{Type: "user", ID: subject}, SessionID: sub.SID, SID: sub.SID, RequestID: requestID,
 			Details: map[string]any{"relying_party_id": rp.ID, "realm": rp.Realm, "token_type": rp.TokenType, "assertion_id": aid},
 		})
 		return err
@@ -263,7 +263,7 @@ func (s *Service) SignedOut(ctx context.Context, realmID string, rp port.WSFedRe
 	return s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		_, err := eventlog.Record(ctx, tx, s.Clock, audit.Event{
 			Type: "wsfed.signed_out", Result: audit.ResultSuccess, RealmID: realmID, Actor: audit.Actor{Type: "user", ID: userPublicID},
-			SessionID: sid, RequestID: requestID, Details: map[string]any{"relying_party_id": rp.ID, "realm": rp.Realm},
+			SessionID: sid, SID: sid, RequestID: requestID, Details: map[string]any{"relying_party_id": rp.ID, "realm": rp.Realm},
 		})
 		return err
 	})

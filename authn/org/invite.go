@@ -202,7 +202,7 @@ func (s *Service) close(ctx context.Context, tx port.Tx, inv port.Invitation, st
 	if !ok {
 		return ErrInvitationInvalid
 	}
-	if err := tx.ScheduledEvents().CancelByRef(ctx, inv.RealmID, invitationRef(inv)); err != nil {
+	if _, err := tx.ScheduledEvents().CancelByRef(ctx, inv.RealmID, invitationRef(inv)); err != nil {
 		return err
 	}
 	return tx.DataKeys().Delete(ctx, inv.ID)

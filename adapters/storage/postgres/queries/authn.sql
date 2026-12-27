@@ -236,7 +236,7 @@ SELECT * FROM scheduled_events WHERE fired_at IS NULL AND fire_at <= sqlc.arg(no
 -- name: MarkScheduledEventFired :execrows
 UPDATE scheduled_events SET fired_at = $1 WHERE realm_id = $2 AND id = $3 AND fired_at IS NULL;
 
--- name: CancelScheduledEvents :exec
+-- name: CancelScheduledEvents :execrows
 DELETE FROM scheduled_events WHERE realm_id = $1 AND ref = $2 AND fired_at IS NULL;
 
 -- name: DeleteRecoveryCodes :exec

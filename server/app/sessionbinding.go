@@ -103,7 +103,7 @@ func (a *App) checkBinding(ctx context.Context, r *http.Request, v *session.Vali
 				details[k] = val
 			}
 			if _, err := eventlog.Record(ctx, tx, a.deps.Clock, audit.Event{Type: sessionbinding.EventAnomaly, Result: audit.ResultSuccess,
-				RealmID: a.realm.ID, Actor: actor, SessionID: v.SessionID, IP: c.IP, UserAgent: c.UserAgent, RequestID: reqID, Details: details}); err != nil {
+				RealmID: a.realm.ID, Actor: actor, SessionID: v.SessionID, SID: v.SID, IP: c.IP, UserAgent: c.UserAgent, RequestID: reqID, Details: details}); err != nil {
 				return err
 			}
 		}

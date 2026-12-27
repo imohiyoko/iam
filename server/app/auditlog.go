@@ -35,7 +35,7 @@ type auditParams struct {
 	since, until              *time.Time
 	typ, typePrefix, result   *string
 	actorType, actorID, orgID *string
-	target                    *string
+	target, sid               *string
 }
 
 // auditQuery は条件を確かめて照会を作る。誤りは 400 のコード（invalid_request・invalid_cursor）。
@@ -52,7 +52,7 @@ func auditQuery(realmID string, p auditParams) (port.AuditQuery, string) {
 		return q, "invalid_cursor"
 	}
 	q.BeforeSeq = before
-	for _, s := range []*string{p.typ, p.typePrefix, p.actorType, p.actorID, p.orgID, p.target} {
+	for _, s := range []*string{p.typ, p.typePrefix, p.actorType, p.actorID, p.orgID, p.target, p.sid} {
 		if s != nil && len(*s) > maxAuditParamLen {
 			return q, "invalid_request"
 		}
@@ -69,6 +69,7 @@ func auditQuery(realmID string, p auditParams) (port.AuditQuery, string) {
 	}
 	q.Type, q.TypePrefix, q.ActorType, q.ActorID, q.OrgID, q.Ref = deref(p.typ), deref(p.typePrefix), deref(p.actorType), deref(p.actorID),
 		deref(p.orgID), deref(p.target)
+	q.SID = deref(p.sid)
 	return q, ""
 }
 
@@ -76,7 +77,7 @@ func auditQuery(realmID string, p auditParams) (port.AuditQuery, string) {
 func filterDetails(q port.AuditQuery) map[string]any {
 	d := map[string]any{}
 	for k, v := range map[string]string{"type": q.Type, "type_prefix": q.TypePrefix, "result": string(q.Result), "actor_type": q.ActorType,
-		"actor_id": q.ActorID, "org_id": q.OrgID, "target_id": q.Ref} {
+		"actor_id": q.ActorID, "org_id": q.OrgID, "target_id": q.Ref, "sid": q.SID} {
 		if v != "" {
 			d[k] = v
 		}
@@ -103,7 +104,7 @@ func strPtr(s string) *string {
 func auditEventOut(en eventlog.Entry) adminapi.AuditEvent {
 	e := en.Event
 	out := adminapi.AuditEvent{Id: e.ID, Seq: en.Seq, Hash: hex.EncodeToString(en.Hash), Time: e.Time, Type: e.Type, Result: string(e.Result),
-		Actor: adminapi.AuditActor{Type: e.Actor.Type, Id: strPtr(e.Actor.ID)}, OrgId: strPtr(e.OrgID), SessionId: strPtr(e.SessionID),
+		Actor: adminapi.AuditActor{Type: e.Actor.Type, Id: strPtr(e.Actor.ID)}, OrgId: strPtr(e.OrgID), SessionId: strPtr(e.SessionID), Sid: strPtr(e.SID),
 		Ip: strPtr(e.IP), UserAgent: strPtr(e.UserAgent), RequestId: strPtr(e.RequestID)}
 	if len(e.Details) > 0 {
 		out.Details = &e.Details
@@ -157,7 +158,7 @@ func (s adminServer) ListAuditEvents(ctx context.Context, req adminapi.ListAudit
 		return adminapi.ListAuditEvents403JSONResponse(d.Body), nil
 	}
 	q, code := auditQuery(s.a.realm.ID, auditParams{limit: pr.Limit, after: pr.After, since: pr.Since, until: pr.Until, typ: pr.Type,
-		typePrefix: pr.TypePrefix, result: (*string)(pr.Result), actorType: pr.ActorType, actorID: pr.ActorId, orgID: pr.OrgId, target: pr.TargetId})
+		typePrefix: pr.TypePrefix, result: (*string)(pr.Result), actorType: pr.ActorType, actorID: pr.ActorId, orgID: pr.OrgId, target: pr.TargetId, sid: pr.Sid})
 	if code != "" {
 		return adminapi.ListAuditEvents400JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(adminError(code, ""))}, nil
 	}
@@ -381,6 +382,8 @@ func (s publicServer) ListOrgAuditEvents(ctx context.Context, req publicapi.List
 			if show {
 				v.Actor.Id = &e.Actor.ID
 			}
+			// 操作した人のログインの系列（運営者のものでありうる）は見せない（ADR 0136）。
+			delete(e.Details, eventlog.DetailActorSID)
 			if len(e.Details) > 0 {
 				v.Details = &e.Details
 			}

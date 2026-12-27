@@ -145,8 +145,11 @@ func testScheduledEvents(t *testing.T, h Harness) {
 			return fmt.Errorf("mark fired in another realm")
 		}
 		// 取り消しは未発火のものだけ。
-		if err := repo.CancelByRef(ctx, r, "a"); err != nil {
-			return err
+		if n, err := repo.CancelByRef(ctx, r, "a"); err != nil || n != 1 {
+			return fmt.Errorf("cancel by ref = %d, %v", n, err)
+		}
+		if n, err := repo.CancelByRef(ctx, r, "a"); err != nil || n != 0 {
+			return fmt.Errorf("cancel by ref twice = %d, %v", n, err)
 		}
 		due, err = repo.Due(ctx, T0.Add(24*time.Hour), 10)
 		if err != nil || len(due) != 1 || due[0].ID != other.ID {

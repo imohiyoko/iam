@@ -55,6 +55,7 @@ func (a *App) withAdminAuth(next http.Handler) http.Handler {
 			return
 		}
 		var p adminPrincipal
+		var sid string // 運営者のセッションのログインの系列
 		if _, _, isSession := session.SplitToken(key); isSession {
 			v, err := a.sessions.Validate(r.Context(), a.realm.ID, key)
 			if err != nil && !errors.Is(err, session.ErrInvalid) {
@@ -67,6 +68,7 @@ func (a *App) withAdminAuth(next http.Handler) http.Handler {
 				return
 			}
 			p = adminPrincipal{Type: port.PrincipalUser, ID: v.PrincipalID, Actor: v.Actor(), AuthenticatedAt: v.AuthenticatedAt, Context: sessionContext(v)}
+			sid = v.SID
 		} else if pat.Looks(key) && a.pats != nil {
 			var au pat.Authenticated
 			err := a.deps.Storage.Tx(r.Context(), func(ctx context.Context, tx port.Tx) error {
@@ -113,7 +115,11 @@ func (a *App) withAdminAuth(next http.Handler) http.Handler {
 			p = adminPrincipal{Type: port.PrincipalServiceAccount, ID: sa.Account.ID, Actor: audit.Actor{Type: "service_account", ID: sa.Account.ID},
 				Context: serviceAccountContext(sa.Method, sa.AuthTime), AccessToken: serviceaccount.IsAccessToken(key)}
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), adminKey{}, p)))
+		ctx := context.WithValue(r.Context(), adminKey{}, p)
+		if sid != "" {
+			ctx = eventlog.WithLogin(ctx, sid, p.Actor.ID) // この操作の監査ログにログインの系列を付ける（ADR 0136）
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 

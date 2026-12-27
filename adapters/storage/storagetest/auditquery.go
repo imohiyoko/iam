@@ -52,7 +52,7 @@ func testAuditQuery(t *testing.T, h Harness) {
 			Details: map[string]any{"user_id": "usr_b"}}, // 4（別の realm）
 		{Type: "login_link.issued", Result: audit.ResultSuccess, RealmID: r, Actor: audit.Actor{Type: "service_account", ID: "sva_1"},
 			Details: map[string]any{"user_id": "usr_b", "count_id": 3}}, // 5
-		{Type: "session.revoked", Result: audit.ResultSuccess, RealmID: r, Actor: audit.Actor{Type: "system"}}, // 6
+		{Type: "session.revoked", Result: audit.ResultSuccess, RealmID: r, Actor: audit.Actor{Type: "system"}, SID: "ses_a"}, // 6
 	}
 	ids := make([]string, len(events))
 	for i, e := range events {
@@ -83,6 +83,7 @@ func testAuditQuery(t *testing.T, h Harness) {
 		{"ref", port.AuditQuery{RealmID: r, Filter: audit.Filter{Ref: "usr_b"}, Limit: 100}, []int64{5, 3}},
 		{"ref_other_key", port.AuditQuery{RealmID: r, Filter: audit.Filter{Ref: "mbr_1"}, Limit: 100}, []int64{3}},
 		{"ref_not_id_key", port.AuditQuery{RealmID: r, Filter: audit.Filter{Ref: "x_id_like"}, Limit: 100}, []int64{}},
+		{"sid", port.AuditQuery{RealmID: r, Filter: audit.Filter{SID: "ses_a"}, Limit: 100}, []int64{6}},
 		{"combined", port.AuditQuery{RealmID: r, Filter: audit.Filter{ActorID: "usr_a", OrgID: "org_1", Type: "login.succeeded"}, Limit: 100}, []int64{1}},
 		// 時刻は秒の単位で、境界の秒を含める（呼び出し側がペイロードで確かめ直す）。
 		{"since", port.AuditQuery{RealmID: r, Filter: audit.Filter{Since: T0.Add(5 * time.Minute)}, Limit: 100}, []int64{6, 5}},

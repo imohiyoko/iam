@@ -31,6 +31,7 @@ func Record(ctx context.Context, tx port.Tx, clk clock.Clock, e audit.Event) (au
 	if e.Version == 0 {
 		e.Version = audit.SchemaVersion
 	}
+	withLogin(ctx, &e)
 	if err := protectClient(ctx, tx, &e); err != nil {
 		return e, err
 	}

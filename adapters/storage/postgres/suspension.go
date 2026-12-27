@@ -113,6 +113,7 @@ func (r scheduledEvents) DeleteFired(ctx context.Context, before time.Time, limi
 	return int(n), mapErr(err)
 }
 
-func (r scheduledEvents) CancelByRef(ctx context.Context, realmID, ref string) error {
-	return mapErr(r.q.CancelScheduledEvents(ctx, db.CancelScheduledEventsParams{RealmID: realmID, Ref: ref}))
+func (r scheduledEvents) CancelByRef(ctx context.Context, realmID, ref string) (int, error) {
+	n, err := r.q.CancelScheduledEvents(ctx, db.CancelScheduledEventsParams{RealmID: realmID, Ref: ref})
+	return int(n), mapErr(err)
 }

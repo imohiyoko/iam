@@ -3027,7 +3027,8 @@ paths:
       description: |
         権限 `audit:read`。この realm のイベントを新しい順（seq の降順）に、`limit` 件ずつ返す。続きは `next_cursor` を `after` に渡す。
         条件はすべて AND。時刻は `since` 以上 `until` 未満。`type_prefix` は前方一致（`login.` など）。`target_id` は details の
-        `*_id` のどれかに一致する ID（対象のユーザー・Membership など）。保持期間で切り詰めたイベントは返らない（ADR 0072）。
+        `*_id` のどれかに一致する ID（対象のユーザー・Membership など）。`sid` はログインの系列の ID で、1回のログインの
+        認証から操作・ログアウト・期限切れまでを返す（ADR 0136）。保持期間で切り詰めたイベントは返らない（ADR 0072）。
         `include_client_data=true` なら、暗号化した IP と User-Agent の全文を復号して `client` に入れる。権限 `audit:read_client_data` が要り、
         読めないもの（保持期間・アカウントの削除の後）は `client_unreadable: true`。
         照会そのものを `audit.read` として監査ログに残す（条件・件数・全文を読んだか）。
@@ -3043,6 +3044,7 @@ paths:
         - { name: actor_id, in: query, schema: { type: string, maxLength: 200 } }
         - { name: org_id, in: query, schema: { type: string, maxLength: 200 } }
         - { name: target_id, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: sid, in: query, schema: { type: string, maxLength: 200 } }
         - { name: include_client_data, in: query, schema: { type: boolean, default: false } }
       responses:
         "200":
@@ -5824,6 +5826,7 @@ components:
         actor: { $ref: "#/components/schemas/AuditActor" }
         org_id: { type: string }
         session_id: { type: string }
+        sid: { type: string, description: ログインの系列の ID（ID の入れ替えでも変わらない。連携先のトークンの sid と同じ。ADR 0136） }
         ip: { type: string, description: IPv4 /24・IPv6 /48 に切り詰めた値 }
         user_agent: { type: string, description: ブラウザと OS の大分類 }
         request_id: { type: string }
