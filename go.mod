@@ -10,7 +10,7 @@ require (
 	github.com/go-ldap/ldap/v3 v3.4.15
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0
-	github.com/imohiyoko/imohiyoko-go v0.0.0-20261227123706-69b49123c2e6
+	github.com/imohiyoko/imohiyoko-go v0.0.0-20261227141351-0b0da824a50a
 	github.com/jcmturner/gofork v1.7.6
 	github.com/jcmturner/gokrb5/v8 v8.4.4
 	github.com/lestrrat-go/jwx/v4 v4.6.0
