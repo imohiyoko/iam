@@ -385,6 +385,11 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 	}
 	// 本人への通知を保留した依頼の保留の終わり（ADR 0135）。フィーチャーが止まっていれば何もしない。
 	a.scheduler.Handlers[provider.EventImpersonationDisclosed] = a.realmHandler(func(r *App) eventlog.Handler { return r.tokens.DiscloseImpersonation })
+	// 棚卸しの期限（ADR 0139）。フィーチャーが止まっていれば、付与に触れず出来事も出さない。
+	a.scheduler.Handlers[manage.EventReviewClosed] = func(context.Context, port.Tx, port.ScheduledEvent, map[string]any) error { return eventlog.ErrSkip }
+	if plan.IsActive(feature.AccessReview) {
+		a.scheduler.Handlers[manage.EventReviewClosed] = a.realmHandler(func(r *App) eventlog.Handler { return r.manage.ReviewDue })
+	}
 	if a.orgs != nil {
 		a.scheduler.Handlers[org.EventOrgDeleted] = a.realmHandler(func(r *App) eventlog.Handler { return r.orgs.PurgeDue })
 		a.scheduler.Handlers[org.EventInvitationExpired] = a.realmHandler(func(r *App) eventlog.Handler { return r.orgs.ExpireDue })

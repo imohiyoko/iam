@@ -516,6 +516,7 @@ check(principal, action, resource, context) -> allow / deny
 
 - 運営者ロールは `org_id` が NULL のロール付与で表し、ホスト先が独自のロールを追加できる。停止の種別ごとの解除権限は、これらのロールの permission として定義する
 - Org のロール：`org_role` を Org 範囲の既定ロールに対応させる。`owner`（削除・譲渡・全設定、SCIM の `org:provision`）、`admin`（招待・除名・Group とロール、`customer_request` の停止）、`member`。Group と所属の参照だけは `org:groups.read`（ADR 0085）
+- アクセスの棚卸し（フィーチャー `access_review`。ADR 0139）：`org:roles` と `org:groups` を持つ人が、Org の範囲の付与と Group の所属の写しを 1 件ずつ見直し、残すか外すかを記録する。期限までに見直されなかったものは、始めるときに Org が選んだとおりに残すか外す
 - 個人情報の復号は独立した権限 `pii:read`。監査ログの IP・User-Agent の全文の復号も、照会（`audit:read`）とは別の権限 `audit:read_client_data`（ADR 0100）
 - 参照は読み取りの権限で渡す（ADR 0097）：`users:read`・`sessions:read`・`roles:read`・`groups:read` は admin・security・support、
   `connections:read` は admin・security、`signing_keys:read` は security。運営者によるメールの操作は `users:emails`（admin）
@@ -1033,6 +1034,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 | SSF の送信側（5.15、ADR 0118） | オフ | ― | `/.well-known/ssf-configuration` と `/ssf/*` の送信側の API は 404、ストリームの管理 API は `404 ssf_transmitter_disabled`。SET を送らない。無効化でストリーム（対象・poll の待ち・Authorization の鍵）を消して完了 |
 | SSF の受信側（5.15、ADR 0118） | オフ | ― | `/ssf/receiver/*` は 404、送信側の管理 API は `404 ssf_receiver_disabled`。無効化で送信側の登録と端末の準拠状態を消して完了 |
 | SCIM のサーバー（11.3、ADR 0137） | オフ | Org、Org 管理ユーザー、サービスアカウント | `/scim/v2` は 404。無効化で対応（`externalId` を含む）を消して完了。ユーザー・Group・SCIM による停止は残る |
+| アクセスの棚卸し（4.11、ADR 0139） | オフ | Org | `/v1/me/orgs/{id}/access-reviews` は 404。期限が来ても付与に触れない。無効化で棚卸しの記録を消して完了。付与・所属・監査ログは残る |
 | 課金のプラン・利用権・シート（11.20、ADR 0131） | オフ | Org | プラン・利用権・シートの管理と判定なし。entitlements の Storage を開かない。オンなら `entitlements.storage`（省略すると `storage` と同じ DB の `entitlements_` の表）を開き、開けなければ起動しない。無効化でデータは消さない（表は IAM の Storage の外で、再び有効にすれば戻る） |
 
 ### 11.1 複数 realm

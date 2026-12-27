@@ -106,6 +106,7 @@ const (
 	AccessEntry    Prefix = "ach" // 本人に見せるアクセス履歴の 1 件（authn_access_history。ADR 0132）
 	// ImpersonationRequest はなりすまし（代理ログイン）の依頼（authn_impersonation_requests。ADR 0135）。
 	ImpersonationRequest Prefix = "imr"
+	AccessReview         Prefix = "arv" // アクセスの棚卸し（authz_access_reviews。ADR 0139）
 	RecoveryCode         Prefix = "rcv"
 	Notification         Prefix = "ntf"
 	Event                Prefix = "evt"

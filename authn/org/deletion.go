@@ -138,6 +138,10 @@ func (s *Service) purge(ctx context.Context, tx port.Tx, o port.Org, actor audit
 	if err := dropSCIMGroups(ctx, tx, o); err != nil {
 		return err
 	}
+	// アクセスの棚卸しの記録を消す（ADR 0139。監査ログには残る）。
+	if err := tx.AccessReviews().DeleteByOrg(ctx, o.RealmID, o.ID); err != nil {
+		return err
+	}
 	invs, err := tx.Invitations().ListByOrg(ctx, o.RealmID, o.ID)
 	if err != nil {
 		return err

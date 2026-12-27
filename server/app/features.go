@@ -136,6 +136,11 @@ var cleaners = map[string]cleaner{
 		Purge: func(ctx context.Context, tx port.Tx, _ time.Time, limit int) (int, error) {
 			return tx.SCIMResources().Purge(ctx, limit)
 		}},
+	// 棚卸しの記録を消す。付与・所属・監査ログは残る（ADR 0139）。
+	feature.AccessReview: {Count: func(ctx context.Context, tx port.Tx) (int, error) { return tx.AccessReviews().Count(ctx) },
+		Purge: func(ctx context.Context, tx port.Tx, _ time.Time, limit int) (int, error) {
+			return tx.AccessReviews().Purge(ctx, limit)
+		}},
 	// SAML の connection（realm 共通と Org 専用）を消し、紐付けた外部 ID を無効化する（ADR 0098）。
 	feature.SAML: {Count: func(ctx context.Context, tx port.Tx) (int, error) {
 		return eachTypedConnection(ctx, tx, saml.Type, -1, time.Time{}, false)

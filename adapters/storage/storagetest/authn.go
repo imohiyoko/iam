@@ -31,6 +31,7 @@ var authnTests = []struct {
 	{"Credentials", testCredentials},
 	{"DirectoryGroups", testDirectoryGroups},
 	{"SCIMResources", testSCIMResources},
+	{"AccessReviews", testAccessReviews},
 	{"IdentitiesByConnection", testIdentitiesByConnection},
 	{"CredentialUpdateConcurrent", testCredentialUpdateConcurrent},
 	{"CredentialLookupConcurrent", testCredentialLookupConcurrent},

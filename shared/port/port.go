@@ -66,6 +66,8 @@ type Tx interface {
 	// DirectoryGroups はディレクトリの同期が管理する Group の対応（フィーチャー ldap。ADR 0102）。
 	DirectoryGroups() DirectoryGroupRepo
 	SCIMResources() SCIMResourceRepo
+	// AccessReviews はアクセスの棚卸し（フィーチャー access_review。ADR 0139）。
+	AccessReviews() AccessReviewRepo
 	Sessions() SessionRepo
 	Orgs() OrgRepo
 	Memberships() MembershipRepo
