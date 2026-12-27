@@ -1,6 +1,6 @@
 # 0145. 運営者の画面は管理のリスナーの OIDC クライアント（BFF）にし、認可コード + PKCE で管理 API に向けたトークンを受ける
 
-- 状態: 提案
+- 状態: 承認
 - 日付: 2026-12-27
 - 関連: [design.md](../design.md) 4.11、5.1、5.2、[0048](0048-operator-bootstrap-and-admin-auth.md)、[0066](0066-oidc-authorization-code-flow.md)、
   [0089](0089-enterprise-full-scope.md)、[0091](0091-process-roles.md)、[0093](0093-acr-aal-step-up.md)、
