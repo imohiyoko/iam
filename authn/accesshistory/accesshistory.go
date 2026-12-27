@@ -231,11 +231,12 @@ func (s *Service) Flush(ctx context.Context) (int, error) {
 	}
 }
 
-// lease は今の時間枠（leaseSlot）の印を取る。取れれば枠の終わりの時刻を返す（Cache が無ければゼロの時刻と真）。
+// lease は今の時間枠（leaseSlot）の印を取る。取れれば枠の終わりの時刻を返す（共有の Cache が無ければ、今から leaseSlot 後と真）。
 // 枠ごとのカウンタが 1 になったインスタンスだけが持つ。前の枠を持っていなかったなら、読む位置を Storage から読み直す。
 func (s *Service) lease(ctx context.Context) (time.Time, bool, error) {
 	if s.Cache == nil || !s.Cache.Shared() {
-		return time.Time{}, true, nil
+		// 1 インスタンスでも、1 回の Flush は時間枠で区切る（大量に読むときも保持期間の掃除を待たせない）。
+		return s.Clock.Now().Add(leaseSlot), true, nil
 	}
 	now := s.Clock.Now()
 	slot := now.UnixNano() / int64(leaseSlot)
@@ -609,9 +610,12 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 			n, err = tx.AccessHistory().PurgeBefore(ctx, before, purgeBatch)
 			return err
 		})
+		if err != nil {
+			return total, err // 失敗したトランザクションの分は数えない
+		}
 		total += n
-		if err != nil || n < purgeBatch {
-			return total, err
+		if n < purgeBatch {
+			return total, nil
 		}
 	}
 }

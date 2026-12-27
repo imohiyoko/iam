@@ -1222,7 +1222,8 @@ paths:
         `service`（サービスの利用。接続元は同じログインの系列のもの）・`anomaly`（普段と違う使われ方。session_binding の兆候）。
         `proxy` は本人以外（運営者のなりすまし）の操作で、運営者の ID と接続元は返さない。接続元の IP は監査ログと同じく
         IPv4 /24・IPv6 /48 に切り詰めたものだけを返す。地域・回線は GeoIP があるときだけ付く。
-        `sid`（ログインの系列）を `/v1/me/sessions` の失効に、`device_id` を `/v1/me/devices` に結び付けられる。
+        `sid`（ログインの系列）は `/v1/me/sessions` の各セッションの `sid` と同じ値で、今のセッション（ID を入れ替えた後のもの）を
+        そこから探して失効できる（履歴の `session_id` はその時点の ID で、入れ替えた後は失効に使えない）。`device_id` は `/v1/me/devices` の id。
         動いていなければ 404。
       security:
         - cookieAuth: []
