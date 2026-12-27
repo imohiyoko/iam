@@ -15,11 +15,13 @@ export function App() {
   }, []);
 
   const page = route.page || "activity";
+  // 失敗したら移らずに理由を出す（セッションが残ったまま、ログアウトしたと思わせない）
   async function logout() {
     try {
       await api("POST", "/logout");
-    } finally {
       location.assign(base + "/login");
+    } catch (e) {
+      setError(e);
     }
   }
 

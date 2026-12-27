@@ -5,7 +5,8 @@ import { createClient, type Page } from "@imohiyoko/ui";
  * realm を /realms/{slug} で指すときの接頭辞（ADR 0083）。画面は {base}/account/ で配るので、そこから求める。
  * 既定の realm とホスト名で指す realm では空。
  */
-export const base = location.pathname.replace(/\/account(\/.*)?$/, "");
+// 末尾の /account/ だけを外す（realm の名前が account でも、途中のものは残す）
+export const base = location.pathname.replace(/\/account\/?$/, "");
 
 /** ログインの画面へ送る。戻り先は今の画面。IAM の /auth/login がホスト型のログイン画面に回す。 */
 function toLogin(): Promise<never> {
