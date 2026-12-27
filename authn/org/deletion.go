@@ -135,6 +135,9 @@ func (s *Service) purge(ctx context.Context, tx port.Tx, o port.Org, actor audit
 		}
 		after = ms[len(ms)-1].PublicID
 	}
+	if err := dropSCIMGroups(ctx, tx, o); err != nil {
+		return err
+	}
 	invs, err := tx.Invitations().ListByOrg(ctx, o.RealmID, o.ID)
 	if err != nil {
 		return err

@@ -178,6 +178,10 @@ func (s *Service) release(ctx context.Context, tx port.Tx, o port.Org, m port.Me
 	if err := tx.Users().SetManagedOrg(ctx, o.RealmID, u.ID, "", now); err != nil {
 		return err
 	}
+	// SCIM が扱えるのは管理ユーザーだけ（ADR 0137）。
+	if err := dropSCIMUser(ctx, tx, o, u.ID); err != nil {
+		return err
+	}
 	// Org 専用 SSO の外部 ID は管理ユーザーだけのもの。個人ユーザーに戻したら無効化する（ADR 0077）。
 	is, err := tx.Identities().ListByUser(ctx, o.RealmID, u.ID)
 	if err != nil {

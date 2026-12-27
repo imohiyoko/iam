@@ -326,7 +326,7 @@ Group のネスト、Org 階層（M7）。
 - [x] realm ごとの設定・issuer・署名鍵・passkey の RP・Cookie。同じメールでも realm ごとに別のユーザー
 - [x] 予約の処理・保持期間の掃除・Back-Channel Logout は全 realm で共有し、出来事の realm で動く
 - realm の削除、realm ごとのセキュリティの階層
-- SCIM、管理画面（design.md 1章では当面やらないとしている。必要になったら検討）
+- 管理画面（design.md 1章では当面やらないとしている。必要になったら検討）
 
 ### 管理 API の一覧・取得・検索（ADR 0097。M10 エンタープライズの運用）
 
@@ -686,7 +686,18 @@ realm ごとの規則で iam のユーザーに結び付く。
 - SAML 2.0 IdP、Token Exchange、CIBA（M9 で poll・ping。ADR 0114）、DPoP、mTLS、FAPI 2.0、RFC 8414・9728
 - サービスアカウントの自前の API 向けトークン（RFC 8707）、Workload Identity Federation
 - ロール・Group のクレーム、Shared Signals（CAEP・RISC。M9 で送信側と受信側。ADR 0118）
-- SCIM 2.0（サーバーとクライアント）
+- SCIM 2.0（サーバーは ADR 0137。クライアントは後続）
+
+#### SCIM 2.0 のサーバー（ADR 0137）
+
+**ゴール**：Org の人事システムが、従業員の入社・異動・退職を、その Org の中だけに反映できる。
+
+- [x] フィーチャー `scim`（既定オフ）。`/scim/v2` の Users・Groups と発見用のリソース。オフなら 404
+- [x] 呼び出し元は Org のサービスアカウントと権限 `org:provision`。別の Org の人と Group が見えず、変えられず、所属に入れられないテストがある
+- [x] 入社 → 異動 → 退職で `authz:check` の結果が変わるテストがある
+- [x] 証明していないドメインのアドレスと、ほかの人のアドレスを断る。管理者の停止・Group・所属に触れないテストがある
+- [x] 権限の昇格と owner の締め出しを防ぐテスト、memory・SQLite・PostgreSQL の契約テスト、本文とフィルターの解析のファジング
+- SCIM のクライアント、`userName` の変更、Bulk
 
 #### RS256 の ID トークン（ADR 0122）
 

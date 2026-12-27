@@ -192,6 +192,7 @@ func (t *tx) Users() port.UserRepo                                 { return user
 func (t *tx) Emails() port.EmailRepo                               { return emails{t.q} }
 func (t *tx) Identities() port.IdentityRepo                        { return identities{t.q} }
 func (t *tx) DirectoryGroups() port.DirectoryGroupRepo             { return dirGroups{t.q} }
+func (t *tx) SCIMResources() port.SCIMResourceRepo                 { return scimResources{t.q} }
 func (t *tx) Credentials() port.CredentialRepo                     { return authnCredentials{t.q} }
 func (t *tx) KnownDevices() port.KnownDeviceRepo                   { return knownDevices{t.q} }
 func (t *tx) NetworkProfiles() port.NetworkProfileRepo             { return networkProfiles{t.q} }

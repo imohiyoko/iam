@@ -296,6 +296,16 @@ type AuthnSamlServiceProvider struct {
 	UpdatedAt string
 }
 
+type AuthnScimResource struct {
+	RealmID    string
+	OrgID      string
+	Kind       string
+	ResourceID string
+	ExternalID sql.NullString
+	CreatedAt  string
+	UpdatedAt  string
+}
+
 type AuthnServiceAccount struct {
 	ID         string
 	RealmID    string
