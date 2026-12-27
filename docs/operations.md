@@ -112,3 +112,22 @@ dump.jsonl には暗号化した個人情報が入る。移行が終わったら
 | 運営者のアカウントの乗っ取りが疑われる | ― | 別の owner が管理 API で停止（`security_risk`）し、全認証情報と全セッションを無効化する（`POST /v1/admin/users/{id}/credentials:revoke-all`）。運営者がいなければ `iam operator create` で作り直す |
 | 署名鍵の漏洩が疑われる | ― | 運営者のトークンで `POST /v1/admin/signing-keys:rotate`（`Authorization: Bearer …`、`Content-Type: application/json`、本文 `{"alg": "ES256"}` か `{"alg": "ML-DSA-65"}`、フィーチャー `rs256` を使っていれば `{"alg": "RS256"}`）を実行し、漏れた鍵のアルゴリズムを新しい鍵に切り替える。古い鍵は `oidc.retired_key_ttl`（既定 7 日）の間 JWKS に残り、その間は漏れた鍵で署名した ID トークンと JWT のアクセストークンが RP・リソースサーバーの検証を通りうる。個別に失効させる API は無いので、`oidc.retired_key_ttl` を `oidc.id_token_ttl` と `oidc.access_token_ttl`（JWT のアクセストークン。ADR 0123）を少し超える値に一時的に下げて全台を再起動し、残る期間を縮める。この短縮は漏れた鍵だけでなく、ほかの退役した鍵も JWKS から早く消すため、トークンの寿命を最近縮めていて 3 章の待ち時間が過ぎていなければ、古い寿命で発行されたまだ有効なトークンも検証できなくなり、利用者に再認証が要ることがある。影響の範囲を記録し、RP と、JWT のアクセストークンを JWKS で確かめるリソースサーバーに、古い `kid` を信頼しないよう伝える |
 | マスター鍵の漏洩が疑われる | ― | DB の漏洩と合わせて評価する。新しいマスター鍵に切り替え（2章）、データ鍵の包み直しは今は無いため、影響を記録する |
+
+## 8. 利用者の CLI（iam-cli）
+
+ADR 0150。サーバー側に専用のフィーチャーは無い。使うログインの方法に合わせて準備する。
+
+1. 端末でメールアドレスとパスワードを使うなら、フィーチャー `password` を有効にする（TOTP は標準、HOTP・SMS はそれぞれのフィーチャー）
+2. サービスの API 向けのトークン（`iam-cli token`）と `login -browser` には、CLI 用の公開クライアントを 1 つ登録し、`client_id` を配る
+
+   ```sh
+   curl -H "Authorization: Bearer $OPERATOR" -H 'Content-Type: application/json' https://<管理 API>/v1/admin/clients \
+     -d '{"name":"iam-cli","token_endpoint_auth_method":"none","redirect_uris":["http://127.0.0.1/callback"]}'
+   ```
+
+3. API ごとに向き先を分けるなら、フィーチャー `resource_indicators` でリソースを登録し、`clients` にこの `client_id` を入れる。利用者は
+   `iam-cli profile set -client-id … -resource … -scope …` で指定する
+4. 使える人を絞るなら、この連携先に絞り込み（ADR 0149）を置く。会社のネットワークからだけに限るなら、Org のログインポリシーの `ip_allowlist` を置き、
+   利用者は `profile set -org <Org の ID>` を指定する（合わなければ CLI のログインは失敗する）
+
+端末を失くしたときは、本人の画面のセッションの一覧か、運営者の無効化で失効させる。CLI の `logout` もサーバーの側を失効させる。

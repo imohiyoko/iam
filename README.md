@@ -29,6 +29,18 @@ curl localhost:8081/healthz   # 管理 API
 (cd web/console && npm ci && npm run build)   # server/app/consoleweb に出力する
 ```
 
+## 端末からログインする（利用者の CLI）
+
+`iam-cli` は、利用者が端末からログインして API を呼ぶためのトークンを受け取る CLI です（[ADR 0150](docs/adr/0150-user-cli.md)、準備は [docs/operations.md](docs/operations.md) の 8 章）。
+
+```sh
+go build -o iam-cli ./cmd/iam-cli
+./iam-cli profile set -url https://id.example.com -email you@example.com   # 最初に 1 回
+./iam-cli login              # パスワード（OS の保管庫に預ける）とワンタイムコード
+./iam-cli login -browser     # passkey・会社の SSO など（-client-id の登録が要る）
+curl -H "Authorization: Bearer $(./iam-cli token)" https://api.example.com/…
+```
+
 ## 構成を選んでビルドする
 
 使うフィーチャーとアダプタだけを含むバイナリは `iam build` で作ります（[build/minimal.yaml](build/minimal.yaml) が例）。
