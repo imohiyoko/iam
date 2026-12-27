@@ -9,6 +9,7 @@ import (
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/authn/takeover"
 	"github.com/imohiyoko/iam/authz/role"
+	"github.com/imohiyoko/iam/server/config"
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/feature"
 	"github.com/imohiyoko/iam/shared/id"
@@ -433,5 +434,47 @@ func TestTakeoverSecurityReview(t *testing.T) {
 	code, out = l.bearerDo(t, "GET", fresh, "/v1/me/security-review?since="+since, nil)
 	if items, _ := out["items"].([]any); code != 200 || len(items) != 0 {
 		t.Fatalf("review after revert: %d %v", code, out)
+	}
+}
+
+// 長く使われていない先の系列（security.takeover.stale_after。既定 3 日）は、前からの認証手段が無くても、直近の認証だけで切れる
+// （passkey を入れ替えて古いものを消した本人が、古い端末のセッションを片付けられるように）。報告（端末の締め出し）には効かない。
+func TestTakeoverRevokeStaleLineage(t *testing.T) {
+	l := newTakeoverEnv(t)
+	const email = "pat@example.com"
+	_, old := l.login(t, email)
+	uid := l.internalID(t, email)
+	l.fake().Advance(time.Hour)
+	fresh, _ := l.intruder(t, uid) // 入れ替えた後の認証手段（古い系列より新しい）
+	if code, out := l.bearerDo(t, "POST", fresh, "/v1/me/sessions/"+sessionID(t, old)+":revoke", nil); code != 403 || out["error"] != takeover.CodeOlderCredentialRequired {
+		t.Fatalf("revoke a recently used older lineage: %d %v", code, out)
+	}
+
+	// 古い系列が 3 日使われなければ切れる（無操作の期限 7 日の内）。
+	l.fake().Advance(3*24*time.Hour - time.Hour)
+	fresh, _ = l.intruder(t, uid)
+	if code, out := l.bearerDo(t, "POST", fresh, "/v1/me/sessions/"+sessionID(t, old)+":report", nil); code != 403 || out["error"] != takeover.CodeOlderCredentialRequired {
+		t.Fatalf("report a stale older lineage: %d %v", code, out)
+	}
+	if code, out := l.bearerDo(t, "POST", fresh, "/v1/me/sessions/"+sessionID(t, old)+":revoke", nil); code != 204 {
+		t.Fatalf("revoke a stale older lineage: %d %v", code, out)
+	}
+	if code, _ := l.bearerDo(t, "GET", old, "/v1/me", nil); code != 401 {
+		t.Fatalf("stale lineage still works: %d", code)
+	}
+}
+
+// stale_after: 0 なら、使われていない系列でも前からの認証手段が要る。
+func TestTakeoverRevokeStaleLineageOff(t *testing.T) {
+	l := newProtectEnv(t, []string{feature.DeviceRecognition, feature.TakeoverResponse}, func(c *config.Config) {
+		c.Security.Takeover.StaleAfter = 0
+	}, nil)
+	const email = "pat@example.com"
+	_, old := l.login(t, email)
+	uid := l.internalID(t, email)
+	l.fake().Advance(4 * 24 * time.Hour)
+	fresh, _ := l.intruder(t, uid)
+	if code, out := l.bearerDo(t, "POST", fresh, "/v1/me/sessions/"+sessionID(t, old)+":revoke", nil); code != 403 || out["error"] != takeover.CodeOlderCredentialRequired {
+		t.Fatalf("revoke with stale_after off: %d %v", code, out)
 	}
 }

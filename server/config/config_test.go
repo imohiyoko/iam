@@ -119,6 +119,7 @@ func TestParseRejects(t *testing.T) {
 		"class aal range":         "dev: true\nsecurity: {session: {lifetime_classes: [{name: x, aal: 4}]}}\n",
 		"class bad aaguid":        "dev: true\nsecurity: {session: {lifetime_classes: [{name: x, aal: 2, passkey: {aaguids: [apple]}}]}}\n",
 		"class negative":          "dev: true\nsecurity: {session: {lifetime_classes: [{name: x, aal: 2, idle_timeout: -1h}]}}\n",
+		"stale_after negative":    "dev: true\nsecurity: {takeover: {stale_after: -1h}}\n",
 		"mtls same addr":          "dev: true\nserver: {public_addr: ':1', admin_addr: ':2', client_certificates: {mtls_addr: ':1', cert_file: a, key_file: b}}\n",
 	}
 	for name, y := range cases {

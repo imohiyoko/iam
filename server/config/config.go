@@ -563,6 +563,9 @@ type Lockout struct {
 type Takeover struct {
 	// BlockTTL は端末の締め出しの期間（期限が来れば外れる）。
 	BlockTTL Duration `yaml:"block_ttl"`
+	// StaleAfter の間使われていない、自分より先に始まった系列は、前からの認証手段が無くても（直近の認証だけで）切れる
+	// （認証手段を入れ替えた本人が、古い端末のセッションを片付けられるように。ADR 0133）。0 なら使わない。
+	StaleAfter Duration `yaml:"stale_after"`
 }
 
 // Devices は端末の記憶の設定。
@@ -936,7 +939,7 @@ func Default() Config {
 			Lockout: Lockout{Threshold: 10, Window: Duration(15 * time.Minute), LockDuration: Duration(15 * time.Minute),
 				MaxLockDuration: Duration(day), DelayAfter: 3, BaseDelay: Duration(time.Second), MaxDelay: Duration(30 * time.Second)},
 			Devices:  Devices{CookieTTL: Duration(400 * day), MaxPerUser: 50, Notify: true},
-			Takeover: Takeover{BlockTTL: Duration(90 * day)},
+			Takeover: Takeover{BlockTTL: Duration(90 * day), StaleAfter: Duration(3 * day)},
 			LoginRisk: LoginRisk{NewDeviceScore: 60, UnconfirmedDeviceScore: 30, NewCountryScore: 70, NewASNScore: 30,
 				ImpossibleTravelScore: 90, MaxSpeedKmh: 1000},
 			BotProtection: BotProtection{Mode: "suspicious", AfterFailures: 5, Window: Duration(10 * time.Minute)},
@@ -1306,6 +1309,9 @@ func (c Config) validateLoginProtection() []string {
 	}
 	if t := c.Security.Takeover.BlockTTL.D(); t <= 0 || t > 400*day {
 		problems = append(problems, "security.takeover.block_ttl must be within (0, 400d]")
+	}
+	if t := c.Security.Takeover.StaleAfter.D(); t < 0 || t > 400*day {
+		problems = append(problems, "security.takeover.stale_after must be within [0, 400d]")
 	}
 	r := c.Security.LoginRisk
 	for name, v := range map[string]int{"new_device_score": r.NewDeviceScore, "unconfirmed_device_score": r.UnconfirmedDeviceScore,
