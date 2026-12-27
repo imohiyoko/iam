@@ -155,3 +155,4 @@
 | [0142](0142-authorization-org-parameter.md) | 認可要求の `org` は、出すトークンの Org だけを決め、ブラウザのセッションの active な Org は替えない。トークンは向けた Org の寿命でも切れる | 承認 |
 | [0143](0143-org-listing-for-clients.md) | 本人の入れる Org の一覧は、許した機密の連携先だけに、本人のアクセストークンと引き換えに専用の口で返す。UserInfo・ID トークン・イントロスペクションには載せない | 承認 |
 | [0144](0144-account-screens-with-shared-ui.md) | 本人と運営者の画面は共通の部品 imohiyoko-ui で作り、CI と Dockerfile でビルドしてバイナリに埋め込む。ログイン画面は今のまま | 承認 |
+| [0145](0145-admin-console-login-handoff.md) | 運営者の画面のログインは、ホスト型のログイン画面で認証し、1 回限りのコードで管理のリスナーに同じ系列のセッションを渡す | 提案 |
