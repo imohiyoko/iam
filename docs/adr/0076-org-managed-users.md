@@ -25,6 +25,10 @@
   ただし理由が passkey の必須（require_passkey）だけで passkey を1つも登録していなければ、passkey の登録だけができるセッション（next=enroll）にする。
   招待からの登録（メールのコード）でも同じで、本人は passkey を登録してからそれでログインし直す。
   Org の owner は Membership の停止でアカウントを止められる
+- （追記）Org の側の、管理ユーザーをログインできなくする操作（Membership の停止・有効期間の変更・`:delete-account`・SCIM の
+  `active: false`）は、対象が呼び出し側の持たない realm の範囲の権限（運営者のロールなど）を持つなら `409 target_is_operator` で断る
+  （運営者の側の outranks と同じ確かめ）。管理ユーザーは管理する Org に入れなければログインできないので、そのままでは Org の管理者が
+  realm の運営者を締め出し、消せてしまうため。管理ユーザーでないメンバーには Org の中の操作しか効かないので確かめない
 - Org の owner は `:delete-account` で管理ユーザーのアカウントの削除を予約できる（本人の削除と同じ猶予）。管理ユーザーは予約を取り消せない
 - 監査ログ：`org.management.requested`・`declined`・`canceled`、`user.managed`、`user.management_released`
 - フィーチャーを無効にするときは、管理ユーザーを個人ユーザーに戻し、ドメインを消す

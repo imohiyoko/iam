@@ -192,6 +192,9 @@ func (s publicServer) DeleteManagedAccount(ctx context.Context, req publicapi.De
 		if u.ID == au.PrincipalID {
 			return org.ErrSelfTarget
 		}
+		if err := s.guardMember(ctx, tx, au, o, u.ID); err != nil {
+			return err
+		}
 		if revoked, err = s.a.sessions.RevokeAllTx(ctx, tx, s.a.realm.ID, u.ID, "", account.ReasonDeletionScheduled, au.Actor(), requestID(ctx)); err != nil {
 			return err
 		}

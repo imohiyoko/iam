@@ -86,7 +86,8 @@ type TransmitterConfig struct {
 	Audience []string `json:"audience"`
 	// AllowedActions は許す動作（Actions の部分集合）。無ければ何もしない（受けて記録するだけ）。
 	AllowedActions []string `json:"allowed_actions"`
-	// SubjectConnection は、iss_sub の対象を外部 ID の紐付けで引く connection（slug）。無ければ email だけで引く。
+	// SubjectConnection は、iss_sub の対象を外部 ID の紐付けで引く connection（slug）。置けば、その connection の外部 ID の
+	// 人だけを指せる（email と、iam 自身の公開 ID の iss_sub では引かない）。無ければ email（と自分の issuer の iss_sub）で引く。
 	SubjectConnection string `json:"subject_connection,omitempty"`
 	// RiskType は set_risk で点数を入れるリスクの種類（realm の一覧の名前。例：usage.anomaly）。set_risk を許すなら要る。
 	RiskType string `json:"risk_type,omitempty"`

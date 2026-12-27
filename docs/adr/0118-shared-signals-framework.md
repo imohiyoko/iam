@@ -90,6 +90,9 @@ iam は次の 2 つの役を持つ。
 - 運営者が管理 API の `/v1/admin/ssf/transmitters`（作成・一覧・取得・置き換え・`:delete`。権限 `ssf:manage`。オフなら
   `404 ssf_receiver_disabled`）で送信側を登録する：名前、`issuer`（完全一致。realm で一意）、`jwks_uri`（https・公開のアドレス）か `jwks`
   （公開鍵だけ）、受ける `audience`、`allowed_actions`、`iss_sub` の対象を外部 ID で引く `subject_connection`（connection の slug）
+- `jwks`・`jwks_uri` の鍵のうち、SET の検証に使えない種類の公開鍵（ML-DSA の `AKP` など）は外して使う。使える鍵（RSA・EC・OKP）が
+  1 つも無ければ受けない。秘密鍵・共通鍵が 1 つでもあれば集合ごと受けない（追記：iam の JWKS には ML-DSA の鍵も載るため、
+  別の iam を送信側にするとき、JWKS をそのまま登録できるようにする）
 - 受け口は `POST /ssf/receiver/{transmitter_id}`（RFC 8935）。送信側は登録のときに 1 度だけ返す `push_token`（`ssfpt_…`。SHA-256 だけを持ち、
   定数時間で比べる。置き換えで作り直せる）を `Authorization: Bearer` に付ける。iam から送信側にストリームを作りには行かない
   （送信側の管理 API の形と認証が送信側ごとに違うため。送信側で iam の受け口を登録してもらう）
@@ -100,6 +103,8 @@ iam は次の 2 つの役を持つ。
 - 同じ `jti`（送信側ごと）は 1 度だけ動かす（EphemeralStore に `iat` の上限 + 2 分覚える）。2 度目は何もせず 202。動かすのに失敗したら
   忘れて、送り直しでもう一度試す
 - 対象は realm の有効なユーザーに結び付ける：確認済みのメール、`subject_connection` の外部 ID の `iss_sub`、`iss` が自分の issuer の `iss_sub`（公開 ID。ADR 0147 の追記）、`complex` の `user`。
+  `subject_connection` を置いた送信側は、その connection の外部 ID の `iss_sub` でだけ結び付ける（email と自分の issuer の `iss_sub` では
+  引かない。追記：別の IdP を送信側にしたとき、その鍵が漏れても connection の外の利用者を止められないように）
   結び付かなければ動かさない（`unknown_subject`。応答は 202 で、ユーザーがいるかどうかを送信側に見せない）
 - 動作（`allowed_actions` に無いものは行わない）：
 

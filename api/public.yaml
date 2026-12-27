@@ -2417,6 +2417,7 @@ paths:
       description: |
         `valid_from`・`valid_until` の両方を置き換える（省略か null は制限なし）。期間の外のメンバーはこの Org にだけ入れない。
         自分は対象にできず（`403 self_target`）、owner を対象にできるのは owner だけ。個人 Org は `409 personal_org`。
+        対象がこの Org の管理ユーザーで、呼び出し側の持たない realm の権限（運営者のロールなど）を持つなら `409 target_is_operator`（ADR 0076 の追記）。
       security:
         - cookieAuth: []
         - bearerAuth: []
@@ -2452,6 +2453,7 @@ paths:
         `starts_at` を省略か過去なら今から、未来なら予約。`ends_at` を省略で無期限。停止中のメンバーはこの Org にだけ入れない。
         本人には `suspended.customer_request` だけを返し、`reason` は見せない。自分は対象にできず（`403 self_target`）、
         owner を対象にできるのは owner だけ。個人 Org は `409 personal_org`。
+        対象がこの Org の管理ユーザーで、呼び出し側の持たない realm の権限（運営者のロールなど）を持つなら `409 target_is_operator`（ADR 0076 の追記）。
       security:
         - cookieAuth: []
         - bearerAuth: []
@@ -2961,6 +2963,7 @@ paths:
       description: |
         本人の削除（`/v1/me/account:delete`）と同じく、realm の `user_deletion_grace` の後に消す。既存のセッションはすべて失効する。
         管理ユーザーは削除の予約を取り消せない。対象がこの Org の管理ユーザーでなければ `409 not_managed`。
+        対象がこの Org の管理ユーザーで、呼び出し側の持たない realm の権限（運営者のロールなど）を持つなら `409 target_is_operator`（ADR 0076 の追記）。
         直近の本人確認が要る（`max_auth_age` を過ぎていれば `401 reauthentication_required`）。
       security:
         - cookieAuth: []

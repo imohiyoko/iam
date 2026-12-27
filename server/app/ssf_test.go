@@ -355,3 +355,44 @@ func TestSSFReceiverRiskForOwnSubject(t *testing.T) {
 		t.Fatalf("risk after LOW: %d", got)
 	}
 }
+
+// iam の JWKS（ES256 のほかに ML-DSA の AKP の鍵が載る）を、別の iam の受信側にそのまま登録できる（iam どうしの SSF）。
+// 使えない種類の鍵は外し、使える鍵が1つも無ければ受けない。
+func TestSSFReceiverAcceptsIAMJWKS(t *testing.T) {
+	l := featureEnv(t, nil, feature.SSFReceiver)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	w := l.do(t, l.a.PublicHandler(), "GET", oidcKeys, nil)
+	if w.Code != 200 {
+		t.Fatalf("keys: %d", w.Code)
+	}
+	var set struct {
+		Keys []map[string]any `json:"keys"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &set); err != nil {
+		t.Fatal(err)
+	}
+	var akp []map[string]any
+	for _, k := range set.Keys {
+		if k["kty"] == "AKP" {
+			akp = append(akp, k)
+		}
+	}
+	if len(akp) == 0 || len(akp) == len(set.Keys) {
+		t.Fatalf("want a JWKS with both AKP and other keys: %s", w.Body)
+	}
+	body := func(name string, jwks []byte) map[string]any {
+		return map[string]any{"name": name, "issuer": "https://" + name + ".example.net", "jwks": json.RawMessage(jwks),
+			"audience": []string{testIssuer + "/ssf/receiver"}, "allowed_actions": []string{"revoke_sessions"}}
+	}
+	if code, out := l.admin(t, "/v1/admin/ssf/transmitters", owner, body("corp-id", w.Body.Bytes())); code != 201 {
+		t.Fatalf("iam JWKS: %d %v", code, out)
+	}
+	only, _ := json.Marshal(map[string]any{"keys": akp})
+	if code, out := l.admin(t, "/v1/admin/ssf/transmitters", owner, body("akp-only", only)); code != 400 || out["error"] != "invalid_transmitter" {
+		t.Fatalf("AKP only: %d %v", code, out)
+	}
+	sym, _ := json.Marshal(map[string]any{"keys": append([]map[string]any{{"kty": "oct", "k": "c2VjcmV0c2VjcmV0c2VjcmV0c2VjcmV0"}}, set.Keys...)})
+	if code, out := l.admin(t, "/v1/admin/ssf/transmitters", owner, body("with-oct", sym)); code != 400 || out["error"] != "invalid_transmitter" {
+		t.Fatalf("symmetric key: %d %v", code, out)
+	}
+}

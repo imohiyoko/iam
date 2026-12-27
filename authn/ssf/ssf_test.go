@@ -25,6 +25,7 @@ import (
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/eventlog"
+	"github.com/imohiyoko/iam/shared/id"
 	"github.com/imohiyoko/iam/shared/port"
 )
 
@@ -1137,5 +1138,57 @@ func TestTransmitterSendsUserAnswersOnly(t *testing.T) {
 	rd := events(t, e, got.Sets)[ssf.EventRiskLevelChange]
 	if rd.String("current_level") != "HIGH" || rd.String("previous_level") != "MEDIUM" || rd.String("risk_reason") != ssf.RiskReasonUserDenied {
 		t.Fatalf("denied = %+v", rd.Payload)
+	}
+}
+
+// subject_connection を置いた送信側（別の IdP）は、その connection の外部 ID の人だけを指せる。email や、受信側の iam の
+// 公開 ID の iss_sub では、connection の外の利用者を動かせない。
+func TestReceiveConnectionScopesSubjects(t *testing.T) {
+	k := testkit.New(t)
+	employee, customer := k.SeedUser(t), k.SeedUser(t)
+	verified := testkit.T0
+	dir := directory{"customer@example.com": {UserID: customer.ID, VerifiedAt: &verified}}
+	fx := &effects{}
+	const own = "https://iam.example.com"
+	r := &ssf.Receiver{Storage: k.Storage, Replay: k.Cache, Clock: k.Clock, Directory: dir, Effects: fx, Issuer: own}
+	key := newSigner(t, "tx-1")
+	var tid, tok string
+	k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		conn := port.Connection{ID: id.New(id.Connection), RealmID: k.RealmID, Slug: "corp", Type: "oidc", Config: []byte("{}"), CreatedAt: k.Clock.Now()}
+		if err := tx.Connections().Create(ctx, conn); err != nil {
+			return err
+		}
+		if err := tx.Identities().Create(ctx, port.Identity{ID: id.New(id.Identity), PublicID: id.NewExternal(id.Identity), RealmID: k.RealmID,
+			UserID: employee.ID, ConnectionID: conn.ID, ProviderSubject: "emp-1", CreatedAt: k.Clock.Now()}); err != nil {
+			return err
+		}
+		tr, tk, err := r.CreateTransmitter(ctx, tx, k.RealmID, ssf.TransmitterInput{Name: "corp-id", Issuer: txIss, Enabled: true,
+			TransmitterConfig: ssf.TransmitterConfig{JWKS: key.jwks, Audience: []string{rpAud}, AllowedActions: []string{ssf.ActionRevokeSessions},
+				SubjectConnection: "corp"}}, audit.Actor{Type: "user", ID: "usr_op"}, "req")
+		tid, tok = tr.ID, tk
+		return err
+	})
+	for i, c := range []struct {
+		name    string
+		sub     map[string]any
+		outcome string
+	}{
+		{"connection subject", map[string]any{"format": "iss_sub", "iss": txIss, "sub": "emp-1"}, ssf.OutcomeApplied},
+		{"email outside the connection", map[string]any{"format": "email", "email": "customer@example.com"}, ssf.OutcomeUnknownSubject},
+		{"own public ID", map[string]any{"format": "iss_sub", "iss": own, "sub": customer.PublicID}, ssf.OutcomeUnknownSubject},
+		{"complex with email", map[string]any{"format": "complex", "user": map[string]any{"format": "email", "email": "customer@example.com"}}, ssf.OutcomeUnknownSubject},
+	} {
+		body := key.sign(t, ssf.SETType, map[string]any{"iss": txIss, "aud": rpAud, "iat": k.Clock.Now().Unix(), "jti": fmt.Sprint("c-", i),
+			"sub_id": c.sub, "events": map[string]any{ssf.EventSessionRevoked: map[string]any{"event_timestamp": k.Clock.Now().Unix()}}})
+		got, err := r.Receive(context.Background(), k.RealmID, tid, tok, body, "req")
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got.Outcome != c.outcome {
+			t.Errorf("%s: outcome %s, want %s", c.name, got.Outcome, c.outcome)
+		}
+	}
+	if want := []string{"revoke_sessions:" + employee.PublicID}; !slices.Equal(fx.calls, want) {
+		t.Fatalf("calls = %v", fx.calls)
 	}
 }
