@@ -122,7 +122,7 @@
 | [0108](0108-openid4vp-verifier.md) | OpenID4VP の検証者は認証方式のプラグインにし、SD-JWT VC を信じる発行者の鍵だけで確かめて、本人の結び付けで利用者を引く | 承認 |
 | [0109](0109-personal-access-tokens.md) | 本人の Personal Access Token は権限の名前のスコープで本人の権限を絞り、ハッシュだけを持つ不透明なトークンにする | 承認 |
 | [0110](0110-wsfed-passive-idp.md) | WS-Federation のパッシブ要求者プロファイルを IdP として持ち、トークンは realm の ES256 の鍵で XML 署名する | 承認 |
-| [0112](0112-par-and-resource-indicators.md) | PAR・AS メタデータ・Protected Resource Metadata を足し、自前の API に向けたトークンは realm に登録したリソースに限って resource で 1 つ選ぶ | 承認 |
+| [0112](0112-par-and-resource-indicators.md) | PAR・AS メタデータ・Protected Resource Metadata を足し、自前の API に向けたトークンは realm に登録したリソースに限って resource で 1 つ選ぶ | 一部置き換え: 0146 |
 | [0113](0113-sender-constrained-tokens.md) | 送信者制約トークンは DPoP と OAuth の mTLS の 2 つのフィーチャーにし、iam の資源でも結び付けを確かめる | 承認 |
 | [0114](0114-ciba.md) | CIBA は状態を EphemeralStore に置き、本人の承認はプッシュの端末と本人の API で受ける | 承認 |
 | [0115](0115-saml-idp.md) | SAML 2.0 の IdP を持ち、要求は登録した SP の完全一致と署名で確かめ、応答は realm の ES256 の鍵で XML 署名する | 承認 |
@@ -155,4 +155,5 @@
 | [0142](0142-authorization-org-parameter.md) | 認可要求の `org` は、出すトークンの Org だけを決め、ブラウザのセッションの active な Org は替えない。トークンは向けた Org の寿命でも切れる | 承認 |
 | [0143](0143-org-listing-for-clients.md) | 本人の入れる Org の一覧は、許した機密の連携先だけに、本人のアクセストークンと引き換えに専用の口で返す。UserInfo・ID トークン・イントロスペクションには載せない | 承認 |
 | [0144](0144-account-screens-with-shared-ui.md) | 本人と運営者の画面は共通の部品 imohiyoko-ui で作り、CI と Dockerfile でビルドしてバイナリに埋め込む。ログイン画面は今のまま | 承認 |
+| [0146](0146-service-account-client-credentials-on-token-endpoint.md) | サービスアカウントの client credentials を公開の `/oauth2/token` でも受け、出すのは開いたリソースに向けたトークンだけにする | 承認 |
 | [0147](0147-service-account-seats.md) | サービスアカウントは人のシートと別の枠で数え、プランごとに開く機能を絞る。無料枠は連携先ごとの設定とプランで決める | 承認 |
