@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/imohiyoko/iam/authz/role"
@@ -165,7 +166,8 @@ func TestAdminConsoleLogin(t *testing.T) {
 	}
 	resp := b.do("GET", e.admin+"/console/", nil)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'none'") {
+	// 画面のファイルは web/console をビルドしたときだけ入る（入っていなければ 503）。
+	if (resp.StatusCode != 200 && resp.StatusCode != 503) || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "default-src 'none'") {
 		t.Fatalf("index: %d %v", resp.StatusCode, resp.Header)
 	}
 
@@ -269,5 +271,34 @@ func TestAdminConsoleOff(t *testing.T) {
 	w := l.do(t, l.a.AdminHandler(), "GET", "/console/", nil)
 	if w.Code != 404 {
 		t.Fatalf("console while off: %d", w.Code)
+	}
+}
+
+func TestAdminConsoleFiles(t *testing.T) {
+	f := loadConsoleFiles(fstest.MapFS{
+		"index.html":             {Data: []byte("<!doctype html>console")},
+		"assets/index-abc.js":    {Data: []byte("js")},
+		"assets/display-init.js": {Data: []byte("init")},
+	})
+	for _, c := range []struct {
+		path, cache string
+		status      int
+	}{
+		{"/console/", "no-cache", 200},
+		{"/console/assets/index-abc.js", "immutable", 200},
+		{"/console/assets/display-init.js", "max-age=300", 200},
+		{"/console/assets/missing.js", "", 404},
+		{"/console/assets/../index.html", "", 404},
+	} {
+		w := httptest.NewRecorder()
+		f.serve(w, httptest.NewRequest("GET", c.path, nil))
+		if w.Code != c.status || !strings.Contains(w.Header().Get("Cache-Control"), c.cache) {
+			t.Errorf("%s: %d %q", c.path, w.Code, w.Header().Get("Cache-Control"))
+		}
+	}
+	w := httptest.NewRecorder()
+	consoleFiles{}.serve(w, httptest.NewRequest("GET", "/console/", nil))
+	if w.Code != 503 {
+		t.Fatalf("not built: %d", w.Code)
 	}
 }
