@@ -1,12 +1,13 @@
 package app
 
 import (
+	"bytes"
 	"embed"
 	"io/fs"
 	"net/http"
 	"net/url"
-	"path"
 	"strings"
+	"time"
 )
 
 // 本人の画面（ADR 0144）。web/account を imohiyoko-ui でビルドしたものを accountweb に置き、ここで配る。
@@ -27,10 +28,11 @@ const (
 )
 
 type accountUI struct {
-	a     *App
-	files fs.FS
-	// built はビルドした画面が入っているか（index.html があるか）。
-	built bool
+	a *App
+	// index は index.html。nil ならビルドした画面が入っていない。
+	index []byte
+	// assets は assets/ の直下のファイル（名前 → 中身）。要求のパスでファイルを開かず、起動時に読んだものから選ぶ。
+	assets map[string][]byte
 }
 
 func newAccountUI(a *App) *accountUI {
@@ -38,8 +40,26 @@ func newAccountUI(a *App) *accountUI {
 	if err != nil {
 		panic(err) // 埋め込みの名前の誤り。起動時に必ず気づく
 	}
-	_, err = fs.Stat(sub, "index.html")
-	return &accountUI{a: a, files: sub, built: err == nil}
+	return loadAccountUI(a, sub)
+}
+
+// loadAccountUI はビルドした画面を読む。
+func loadAccountUI(a *App, files fs.FS) *accountUI {
+	u := &accountUI{a: a, assets: map[string][]byte{}}
+	index, err := fs.ReadFile(files, "index.html")
+	if err != nil {
+		return u
+	}
+	u.index = index
+	entries, _ := fs.ReadDir(files, "assets")
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			if b, err := fs.ReadFile(files, "assets/"+e.Name()); err == nil {
+				u.assets[e.Name()] = b
+			}
+		}
+	}
+	return u
 }
 
 // isAccountUI は本人の画面のパスかを返す。
@@ -59,6 +79,7 @@ func (u *accountUI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			to += "?return_to=" + url.QueryEscape(rt)
 		}
 		w.Header().Set("Cache-Control", "no-store")
+		// #nosec G710 -- 戻り先は safeReturnTo で同じオリジンのパスに限ったもの。送り先は自分のログイン画面
 		http.Redirect(w, r, to, http.StatusSeeOther)
 		return
 	}
@@ -67,33 +88,33 @@ func (u *accountUI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/account" {
+		// #nosec G710 -- 送り先は固定のパス（realm の接頭辞は設定から決まる）
 		http.Redirect(w, r, u.a.base+accountPrefix, http.StatusMovedPermanently)
 		return
 	}
-	if !u.built {
+	if u.index == nil {
 		w.Header().Set("Cache-Control", "no-store")
 		http.Error(w, "the account screen is not built (run: cd web/account && npm ci && npm run build)", http.StatusServiceUnavailable)
 		return
 	}
 	name := strings.TrimPrefix(r.URL.Path, accountPrefix)
-	switch {
-	case name == "":
+	if name == "" {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		http.ServeFileFS(w, r, u.files, "index.html")
-	case strings.HasPrefix(name, "assets/") && path.Clean(name) == name && !strings.Contains(name[len("assets/"):], "/"):
-		if _, err := fs.Stat(u.files, name); err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		if name == "assets/display-init.js" {
-			w.Header().Set("Cache-Control", "public, max-age=300")
-		} else {
-			// ビルドしたファイルの名前には中身のハッシュが入る
-			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		}
-		http.ServeFileFS(w, r, u.files, name)
-	default:
-		http.NotFound(w, r)
+		http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(u.index))
+		return
 	}
+	file, ok := strings.CutPrefix(name, "assets/")
+	b, found := u.assets[file]
+	if !ok || !found {
+		http.NotFound(w, r)
+		return
+	}
+	if file == "display-init.js" {
+		w.Header().Set("Cache-Control", "public, max-age=300")
+	} else {
+		// ビルドしたファイルの名前には中身のハッシュが入る
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
+	http.ServeContent(w, r, file, time.Time{}, bytes.NewReader(b))
 }

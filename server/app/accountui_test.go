@@ -13,7 +13,7 @@ func TestAccountUIRouting(t *testing.T) {
 	l := newHistoryEnv(t, nil, nil)
 	h := l.a.PublicHandler()
 	want := http.StatusServiceUnavailable
-	if newAccountUI(l.a).built {
+	if newAccountUI(l.a).index != nil {
 		want = http.StatusOK
 	}
 	w := l.do(t, h, "GET", "/account/", nil)
@@ -34,12 +34,12 @@ func TestAccountUIRouting(t *testing.T) {
 
 func TestAccountUIFiles(t *testing.T) {
 	l := newHistoryEnv(t, nil, nil)
-	u := &accountUI{a: l.a, built: true, files: fstest.MapFS{
+	u := loadAccountUI(l.a, fstest.MapFS{
 		"index.html":             {Data: []byte(`<!doctype html><title>アカウント</title>`)},
 		"assets/index-abc.js":    {Data: []byte("console.log(1)")},
 		"assets/display-init.js": {Data: []byte("(()=>{})()")},
 		".gitkeep":               {},
-	}}
+	})
 	w := l.do(t, u, "GET", "/account/", nil)
 	if w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || w.Header().Get("Cache-Control") != "no-cache" ||
 		!strings.Contains(w.Body.String(), "アカウント") {
@@ -60,7 +60,7 @@ func TestAccountUIFiles(t *testing.T) {
 	if w := l.do(t, u, "POST", "/account/", nil); w.Code != 405 {
 		t.Fatalf("POST: %d", w.Code)
 	}
-	u.built = false
+	u = loadAccountUI(l.a, fstest.MapFS{".gitkeep": {}})
 	if w := l.do(t, u, "GET", "/account/", nil); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("not built: %d", w.Code)
 	}
