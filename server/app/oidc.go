@@ -104,6 +104,10 @@ func newOIDCHandler(a *App) http.Handler {
 		token = srv.withPreAuthorizedToken(token)
 		srv.registerVCI(mux)
 	}
+	if a.publicClientCredentials {
+		// サービスアカウントの client credentials も op.Server の前で受ける（ADR 0146）。
+		token = srv.withServiceAccountToken(token)
+	}
 	mux.Handle(oidcToken, a.withDPoPNonce(token))
 	mux.Handle(oidcIntrospect, ops)
 	mux.Handle(oidcRevoke, ops)
@@ -384,6 +388,10 @@ func (s *oidcServer) metadata(ctx context.Context) (discovery, error) {
 		d.BackchannelTokenDeliveryModesSupported = []string{port.CIBAPoll, port.CIBAPing}
 		d.BackchannelUserCodeParameterSupported = &no
 		d.GrantTypesSupported = append(slices.Clone(d.GrantTypesSupported), oidc.GrantType(provider.GrantTypeCIBA))
+	}
+	// サービスアカウントの client credentials（フィーチャー public_client_credentials。ADR 0146）。
+	if s.a.publicClientCredentials {
+		d.GrantTypesSupported = append(slices.Clone(d.GrantTypesSupported), oidc.GrantTypeClientCredentials)
 	}
 	// PAR（フィーチャー par。ADR 0112）。
 	if s.a.par {
