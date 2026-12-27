@@ -7,6 +7,7 @@ package takeover
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -54,6 +55,28 @@ func CanEnd(ctx context.Context, tx port.Tx, caller, target port.Session) error 
 		return ErrOlderCredentialRequired
 	}
 	return nil
+}
+
+// Stale は target の系列が now まで staleAfter 以上使われていないかを返す（系列の今のセッションの最後の利用で見る）。
+// 長く使われていない先の系列は、前からの認証手段が無くても切れる（認証手段を入れ替えた本人が、古い端末のセッションを
+// 片付けられるように。ADR 0133）。
+func Stale(ctx context.Context, tx port.Tx, target port.Session, staleAfter time.Duration, now time.Time) (bool, error) {
+	sid := target.SID
+	if sid == "" {
+		sid = target.ID
+	}
+	cur, err := tx.Sessions().GetCurrentBySID(ctx, target.RealmID, sid)
+	if errors.Is(err, errs.NotFound) {
+		cur, err = target, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	last := cur.LastSeenAt
+	if target.LastSeenAt.After(last) {
+		last = target.LastSeenAt
+	}
+	return !now.Before(last.Add(staleAfter)), nil
 }
 
 // CredentialsPredate は、セッション s のログインに使った認証手段のどれかが before の時点（同じ時刻を含む）で本人のものだったかを返す。

@@ -173,7 +173,7 @@ func (s publicServer) RevokeMySession(ctx context.Context, req publicapi.RevokeM
 	}
 	if s.a.plan.IsActive(feature.TakeoverResponse) {
 		// 先にいた方を守る：自分より先に始まった系列は、直近の認証と、その系列より前からの認証手段でのログインが要る（ADR 0133）。
-		code, err := s.mayEnd(ctx, au, req.Id)
+		code, err := s.mayEnd(ctx, au, req.Id, true)
 		switch {
 		case errors.Is(err, errs.NotFound):
 			return publicapi.RevokeMySession404JSONResponse{NotFoundJSONResponse: notFound()}, nil
@@ -202,8 +202,11 @@ const codeReauthRequired = "reauthentication_required"
 // mayEnd は本人のセッション au が、本人のセッション targetID の系列を終わらせてよいかを確かめ、だめなら理由のコードを返す
 // （直近の認証が無ければ codeReauthRequired、前からの認証手段が無ければ takeover.CodeOlderCredentialRequired）。
 // 本人のセッションでなければ errs.NotFound。直近の認証の判定（要件の評価）は自分でトランザクションを開くので、その外で行う。
-func (s publicServer) mayEnd(ctx context.Context, au auth, targetID string) (string, error) {
+// allowStale なら、security.takeover.stale_after の間使われていない系列には前からの認証手段を求めない（失効だけ。報告の
+// 端末の締め出しには使わない）。
+func (s publicServer) mayEnd(ctx context.Context, au auth, targetID string, allowStale bool) (string, error) {
 	var caller, target port.Session
+	var stale bool
 	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		if target, err = tx.Sessions().Get(ctx, s.a.realm.ID, targetID); err != nil {
@@ -212,7 +215,12 @@ func (s publicServer) mayEnd(ctx context.Context, au auth, targetID string) (str
 		if target.PrincipalType != port.PrincipalUser || target.PrincipalID != au.PrincipalID {
 			return errs.NotFound
 		}
-		caller, err = tx.Sessions().Get(ctx, s.a.realm.ID, au.SessionID)
+		if caller, err = tx.Sessions().Get(ctx, s.a.realm.ID, au.SessionID); err != nil {
+			return err
+		}
+		if staleAfter := s.a.cfg.Security.Takeover.StaleAfter.D(); allowStale && staleAfter > 0 && takeover.Senior(caller, target) {
+			stale, err = takeover.Stale(ctx, tx, target, staleAfter, s.a.deps.Clock.Now())
+		}
 		return err
 	})
 	if err != nil || !takeover.Senior(caller, target) {
@@ -220,6 +228,9 @@ func (s publicServer) mayEnd(ctx context.Context, au auth, targetID string) (str
 	}
 	if !s.recent(ctx, au, role.ActionMeSessions) {
 		return codeReauthRequired, nil
+	}
+	if stale {
+		return "", nil // 長く使われていない系列（認証手段を入れ替えた本人の古い端末）。直近の認証だけで切れる
 	}
 	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error { return takeover.CanEnd(ctx, tx, caller, target) })
 	if c := errCode(err); c == takeover.CodeOlderCredentialRequired {
