@@ -22,9 +22,12 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/imohiyoko/imohiyoko-go/trace"
+
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/plugin"
 	"github.com/imohiyoko/iam/shared/port"
+	"github.com/imohiyoko/iam/shared/tracing"
 )
 
 func init() {
@@ -87,11 +90,12 @@ func (n *Notifier) Notify(ctx context.Context, x port.Notification) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(trace.WithID(ctx, x.TraceID), http.MethodPost, n.url, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	tracing.Propagate(req)
 	req.Header.Set("X-IAM-Notification-Id", x.ID)
 	req.Header.Set("X-IAM-Signature", Sign(n.secret, body, n.clock.Now()))
 	resp, err := n.client.Do(req) // #nosec G704 -- 宛先は運用者が設定した URL

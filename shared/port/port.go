@@ -305,6 +305,8 @@ type Notification struct {
 	ImpersonationRequestID string     `json:"impersonation_request_id,omitempty"`
 	ExpiresAt              *time.Time `json:"expires_at,omitempty"`
 	HasSecret              bool       `json:"has_secret"`
+	// TraceID は知らせのもとになった要求の trace-id（ADR 0140）。
+	TraceID string `json:"trace_id,omitempty"`
 }
 
 // Notifier は出来事を外部に渡す。文面・URL・配送は外部が行う（ADR 0031）。

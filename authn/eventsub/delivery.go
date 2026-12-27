@@ -23,6 +23,7 @@ import (
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/id"
 	"github.com/imohiyoko/iam/shared/port"
+	"github.com/imohiyoko/iam/shared/tracing"
 )
 
 const (
@@ -219,13 +220,14 @@ func (d *Deliverer) Send(ctx context.Context, sub port.EventSubscription, secret
 	if err != nil {
 		return Result{Error: ErrConnection}
 	}
-	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
+	ctx, cancel := context.WithTimeout(tracing.ForEvents(ctx, events), sendTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, sub.URL, bytes.NewReader(body))
 	if err != nil {
 		return Result{Error: ErrConnection}
 	}
 	req.Header.Set("Content-Type", "application/json")
+	tracing.Propagate(req)
 	req.Header.Set(SignatureHeader, Sign(secret, d.Clock.Now(), body))
 	req.Header.Set(SubscriptionHeader, sub.ID)
 	resp, err := d.client().Do(req) // #nosec G704 -- 宛先は運営者が登録し、公開のアドレスに限る

@@ -392,7 +392,7 @@ func (a *App) dispatch(own http.Handler, admin bool) http.Handler {
 	trusted, _ := a.cfg.Server.TrustedProxyPrefixes() // New で確かめ済み
 	notFound := withCommon(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "realm_not_found")
-	}), trusted)
+	}), trusted, admin || a.cfg.Server.AcceptTraceparent)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.refreshRealms(r.Context())
 		ra, rest, ok := a.resolve(r)

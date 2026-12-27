@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/imohiyoko/imohiyoko-go/trace"
+
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/port"
@@ -97,6 +99,7 @@ func TestRunner(t *testing.T) {
 }
 
 func TestWebhook(t *testing.T) {
+	ctx := trace.WithID(t.Context(), "4bf92f3577b34da6a3ce929d0e0e4736")
 	secret := []byte(strings.Repeat("s", 32))
 	now := time.Unix(1_700_000_000, 0)
 	status, reply := http.StatusOK, `{"allow":true,"claims":{"n":12345678901234567890}}`
@@ -107,6 +110,7 @@ func TestWebhook(t *testing.T) {
 		m.Write(body)
 		var in port.HookInput
 		if r.Header.Get("X-IAM-Signature") != "t=1700000000,v1="+hex.EncodeToString(m.Sum(nil)) || r.Header.Get("X-IAM-Hook") != port.HookPreToken ||
+			!strings.HasPrefix(r.Header.Get("Traceparent"), "00-4bf92f3577b34da6a3ce929d0e0e4736-") ||
 			json.Unmarshal(body, &in) != nil || in.ClientID != "app" {
 			http.Error(w, "bad", http.StatusUnauthorized)
 			return
@@ -117,7 +121,7 @@ func TestWebhook(t *testing.T) {
 	defer srv.Close()
 	h := &Webhook{URL: srv.URL, Secret: secret, Clock: clock.NewFake(now)}
 	in := port.HookInput{Hook: port.HookPreToken, ClientID: "app"}
-	res, err := h.Call(context.Background(), in)
+	res, err := h.Call(ctx, in)
 	if err != nil || !res.Allow || res.Claims["n"] != json.Number("12345678901234567890") {
 		t.Fatalf("call: %+v %v", res, err)
 	}
@@ -128,14 +132,14 @@ func TestWebhook(t *testing.T) {
 		{http.StatusAccepted, `{"allow":true}`}, {http.StatusOK, `not json`}, {http.StatusOK, `{"allow":true,"x":"` + strings.Repeat("a", maxResponse) + `"}`},
 	} {
 		status, reply = c.status, c.reply
-		if _, err := h.Call(context.Background(), in); err == nil {
+		if _, err := h.Call(ctx, in); err == nil {
 			t.Fatalf("status %d reply %.20q: no error", c.status, c.reply)
 		}
 	}
 	// 転送には従わない。
 	redirect := httptest.NewServer(http.RedirectHandler(srv.URL, http.StatusTemporaryRedirect))
 	defer redirect.Close()
-	if _, err := (&Webhook{URL: redirect.URL, Secret: secret}).Call(context.Background(), in); err == nil {
+	if _, err := (&Webhook{URL: redirect.URL, Secret: secret}).Call(ctx, in); err == nil {
 		t.Fatal("followed a redirect")
 	}
 }

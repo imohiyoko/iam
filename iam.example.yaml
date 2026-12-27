@@ -10,6 +10,8 @@ server:
   clock_skew_warn: 1s
   # リバースプロキシ・ロードバランサーの後ろに置くなら、その IP か CIDR を書く（X-Forwarded-For から接続元を求める。ADR 0088）
   # trusted_proxies: ["10.0.0.0/8"]
+  # 公開 API で受けた traceparent（W3C Trace Context）の trace-id を引き継ぐ。前段のプロキシやゲートウェイが付ける構成で使う（ADR 0140）
+  # accept_traceparent: false
   # クライアント証明書の受け取り（X.509 の認証方式。フィーチャー x509。ADR 0103）
   # client_certificates:
   #   mtls_addr: ":8443"              # 証明書を求める TLS の専用の待ち受け（方式のログインと登録のパスだけ）

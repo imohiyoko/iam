@@ -28,6 +28,7 @@ import (
 	"github.com/imohiyoko/iam/shared/eventlog"
 	"github.com/imohiyoko/iam/shared/port"
 	"github.com/imohiyoko/iam/shared/ratelimit"
+	"github.com/imohiyoko/iam/shared/tracing"
 )
 
 // OpenID Connect Client-Initiated Backchannel Authentication（CIBA Core 1.0、ADR 0114。フィーチャー ciba）。
@@ -534,6 +535,7 @@ func (a *App) notifyBackchannel(ctx context.Context, req provider.BackchannelReq
 		return
 	}
 	hr.Header.Set("Content-Type", "application/json")
+	tracing.Propagate(hr)
 	hr.Header.Set("Authorization", "Bearer "+req.NotificationToken)
 	hc := a.cibaHTTP
 	if hc == nil {

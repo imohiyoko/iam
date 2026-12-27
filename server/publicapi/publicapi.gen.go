@@ -1511,7 +1511,10 @@ type OrgAuditEvent struct {
 	RequestId *string                 `json:"request_id,omitempty"`
 	Result    string                  `json:"result"`
 	Time      time.Time               `json:"time"`
-	Type      string                  `json:"type"`
+
+	// TraceId 要求の trace-id（W3C Trace Context。ADR 0140）
+	TraceId *string `json:"trace_id,omitempty"`
+	Type    string  `json:"type"`
 }
 
 // OrgConnection OIDC の項目（issuer から redirect_uri まで）は `type` が `oidc` のときだけ値を持つ（`saml`・`ldap` なら空）。
@@ -2276,6 +2279,7 @@ type ListOrgAuditEventsParams struct {
 	Result     *ListOrgAuditEventsParamsResult `form:"result,omitempty" json:"result,omitempty"`
 	ActorId    *string                         `form:"actor_id,omitempty" json:"actor_id,omitempty"`
 	TargetId   *string                         `form:"target_id,omitempty" json:"target_id,omitempty"`
+	TraceId    *string                         `form:"trace_id,omitempty" json:"trace_id,omitempty"`
 }
 
 // ListOrgAuditEventsParamsResult defines parameters for ListOrgAuditEvents.
@@ -4961,6 +4965,19 @@ func (siw *ServerInterfaceWrapper) ListOrgAuditEvents(w http.ResponseWriter, r *
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target_id"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "trace_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "trace_id", r.URL.Query(), &params.TraceId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "trace_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "trace_id", Err: err})
 		}
 		return
 	}

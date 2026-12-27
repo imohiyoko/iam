@@ -1708,7 +1708,10 @@ type AuditEvent struct {
 	// Sid ログインの系列の ID（ID の入れ替えでも変わらない。連携先のトークンの sid と同じ。ADR 0136）
 	Sid  *string   `json:"sid,omitempty"`
 	Time time.Time `json:"time"`
-	Type string    `json:"type"`
+
+	// TraceId 要求の trace-id（W3C Trace Context。ADR 0140）
+	TraceId *string `json:"trace_id,omitempty"`
+	Type    string  `json:"type"`
 
 	// UserAgent ブラウザと OS の大分類
 	UserAgent *string `json:"user_agent,omitempty"`
@@ -3889,6 +3892,7 @@ type ListAuditEventsParams struct {
 	OrgId             *string                      `form:"org_id,omitempty" json:"org_id,omitempty"`
 	TargetId          *string                      `form:"target_id,omitempty" json:"target_id,omitempty"`
 	Sid               *string                      `form:"sid,omitempty" json:"sid,omitempty"`
+	TraceId           *string                      `form:"trace_id,omitempty" json:"trace_id,omitempty"`
 	IncludeClientData *bool                        `form:"include_client_data,omitempty" json:"include_client_data,omitempty"`
 }
 
@@ -5279,6 +5283,19 @@ func (siw *ServerInterfaceWrapper) ListAuditEvents(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sid"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sid", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "trace_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "trace_id", r.URL.Query(), &params.TraceId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "trace_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "trace_id", Err: err})
 		}
 		return
 	}
