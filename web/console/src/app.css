@@ -24,3 +24,32 @@
 .iam-search > button {
   flex: 0 0 auto;
 }
+
+/* 項目と値の組 */
+.iam-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+}
+
+.iam-facts dt {
+  font-weight: 600;
+}
+
+.iam-facts dd {
+  margin: 0;
+}
+
+.iam-list {
+  margin: 0 0 0.75rem;
+  padding-inline-start: 1.25rem;
+}
+
+.iam-list li + li {
+  margin-block-start: 0.25rem;
+}
+
+.iam-muted {
+  color: var(--sub);
+}
