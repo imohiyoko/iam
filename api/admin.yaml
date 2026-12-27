@@ -4380,7 +4380,8 @@ paths:
         権限 `ssf:manage`。送信側は SET（RFC 8417）を `push_endpoint`（RFC 8935）に POST する。署名は `jwks_uri`（https。公開のアドレスに限る）か
         `jwks`（公開鍵だけ）で確かめ、`iss` は `issuer` と完全一致、`aud` は `audience` のどれかと一致、`jti` は1度だけ動かす。
         送信側は `Authorization: Bearer <push_token>` を付ける（`push_token` はこの応答と作り直しの応答で1度だけ返す）。
-        `allowed_actions` に無い動作は行わない（受けて記録するだけ）。内容が正しくなければ `400 invalid_transmitter`、
+        `allowed_actions` に無い動作は行わない（受けて記録するだけ）。`set_risk` は CAEP の `risk-level-change` の `current_level` を
+        `risk_scores` で点数にし、本人の終わっていないセッションの `risk_type` に入れる（ADR 0147）。内容が正しくなければ `400 invalid_transmitter`、
         `issuer` が重複すれば `409 transmitter_exists`。`ssf.transmitter_created` を監査ログに残す。
       requestBody:
         required: true
@@ -6575,9 +6576,15 @@ components:
           type: array
           items:
             type: string
-            enum: [revoke_sessions, revoke_password, suspend_user, record_device_posture]
+            enum: [revoke_sessions, revoke_password, suspend_user, record_device_posture, set_risk]
           description: 許す動作。無ければ何もしない
         subject_connection: { type: string, description: iss_sub の対象を外部 ID で引く connection の slug }
+        risk_type:
+          type: string
+          maxLength: 200
+          description: set_risk（CAEP risk-level-change）で点数を入れるリスクの種類（realm の一覧の名前）。set_risk を許すなら要る（ADR 0147）
+        risk_scores:
+          $ref: "#/components/schemas/SSFRiskScores"
         rotate_push_token: { type: boolean, description: 置き換えのとき、push_token を作り直す }
     SSFTransmitter:
       type: object
@@ -6592,10 +6599,19 @@ components:
         audience: { type: array, items: { type: string } }
         allowed_actions: { type: array, items: { type: string } }
         subject_connection: { type: string }
+        risk_type: { type: string }
+        risk_scores: { $ref: "#/components/schemas/SSFRiskScores" }
         push_endpoint: { type: string, description: 送信側が SET を POST する URL }
         push_token: { type: string, description: 送信側が付ける Bearer の値（作成と作り直しの応答だけ） }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    SSFRiskScores:
+      type: object
+      description: risk-level-change の水準ごとの点数（0〜100）。省いた水準は LOW 0・MEDIUM 50・HIGH 80
+      properties:
+        LOW: { type: integer, minimum: 0, maximum: 100 }
+        MEDIUM: { type: integer, minimum: 0, maximum: 100 }
+        HIGH: { type: integer, minimum: 0, maximum: 100 }
     SSFTransmitters:
       type: object
       required: [transmitters]

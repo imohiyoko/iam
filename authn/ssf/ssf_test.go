@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -141,6 +142,13 @@ func (e *effects) RevokeSessions(_ context.Context, _ port.Tx, _ string, u port.
 
 func (e *effects) RevokePassword(_ context.Context, _ port.Tx, _ string, u port.User, _ audit.Actor, _ string) (func(), error) {
 	return e.do("revoke_password", u)
+}
+
+func (e *effects) SetRisk(_ context.Context, _ port.Tx, _ string, u port.User, riskType string, score int, _ audit.Actor, _ string) (func(), error) {
+	if e.refuse {
+		return nil, ssf.ErrNotApplied
+	}
+	return e.do(fmt.Sprintf("set_risk(%s=%d)", riskType, score), u)
 }
 
 func (e *effects) Suspend(_ context.Context, _ port.Tx, _ string, u port.User, _, _ string, _ audit.Actor, _ string) (func(), error) {
@@ -401,6 +409,80 @@ func TestReceiveOutcomes(t *testing.T) {
 	})
 }
 
+// risk-level-change（CAEP 1.0 の 3.8 節）は、登録の risk_type に、水準を risk_scores で引いた点数を入れる（ADR 0147）。
+func TestReceiveRiskLevelChange(t *testing.T) {
+	k := testkit.New(t)
+	u := k.SeedUser(t)
+	verified := testkit.T0
+	fx := &effects{}
+	r := &ssf.Receiver{Storage: k.Storage, Replay: k.Cache, Clock: k.Clock, Effects: fx,
+		Directory: directory{"alice@example.com": {UserID: u.ID, VerifiedAt: &verified}}}
+	key := newSigner(t, "tx-1")
+	var tid, tok string
+	k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		tr, tk, err := r.CreateTransmitter(ctx, tx, k.RealmID, ssf.TransmitterInput{Name: "usage", Issuer: txIss, Enabled: true,
+			TransmitterConfig: ssf.TransmitterConfig{JWKS: key.jwks, Audience: []string{rpAud}, AllowedActions: []string{ssf.ActionSetRisk},
+				RiskType: "usage.anomaly", RiskScores: map[string]int{"HIGH": 90}}}, audit.Actor{Type: "user", ID: "usr_op"}, "req")
+		tid, tok = tr.ID, tk
+		return err
+	})
+	n := 0
+	send := func(payload map[string]any) ssf.Received {
+		t.Helper()
+		n++
+		body := key.sign(t, ssf.SETType, map[string]any{"iss": txIss, "aud": rpAud, "iat": k.Clock.Now().Unix(), "jti": fmt.Sprint("risk-", n),
+			"sub_id": alice, "events": map[string]any{ssf.EventRiskLevelChange: payload}})
+		got, err := r.Receive(context.Background(), k.RealmID, tid, tok, body, "req")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for _, c := range []struct {
+		payload map[string]any
+		outcome string
+	}{
+		{map[string]any{"principal": "USER", "current_level": "HIGH", "risk_reason": "usage.new_network"}, ssf.OutcomeApplied},
+		{map[string]any{"principal": "USER", "current_level": "MEDIUM"}, ssf.OutcomeApplied},
+		{map[string]any{"principal": "USER", "current_level": "LOW", "previous_level": "MEDIUM"}, ssf.OutcomeApplied},
+		{map[string]any{"principal": "USER", "current_level": "CRITICAL"}, ssf.OutcomeIgnored},
+		{map[string]any{"principal": "USER"}, ssf.OutcomeIgnored},
+	} {
+		if got := send(c.payload); got.Outcome != c.outcome {
+			t.Errorf("%v: outcome %s, want %s", c.payload, got.Outcome, c.outcome)
+		}
+	}
+	want := []string{"set_risk(usage.anomaly=90):" + u.PublicID, "set_risk(usage.anomaly=50):" + u.PublicID, "set_risk(usage.anomaly=0):" + u.PublicID}
+	if !slices.Equal(fx.calls, want) {
+		t.Fatalf("calls = %v", fx.calls)
+	}
+	// 種類が realm の一覧に無いときは refused（Effects が ErrNotApplied を返す）
+	fx.refuse = true
+	if got := send(map[string]any{"principal": "USER", "current_level": "HIGH"}); got.Outcome != ssf.OutcomeRefused {
+		t.Fatalf("refused: %+v", got)
+	}
+	// 監査ログに点数と理由が残る
+	k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		rs, err := tx.Audit().ListByRealm(ctx, k.RealmID, 0, 100)
+		if err != nil {
+			return err
+		}
+		found := false
+		for _, r := range rs {
+			ev, _ := audit.Unmarshal(r.Payload)
+			d := ev.Details
+			if ev.Type == ssf.AuditSignalReceived && d["risk_reason"] == "usage.new_network" && fmt.Sprint(d["risk_score"]) == "90" &&
+				d["risk_type"] == "usage.anomaly" && d["outcome"] == ssf.OutcomeApplied {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("no audit event with the risk: %d events", len(rs))
+		}
+		return nil
+	})
+}
+
 func TestTransmitterRegistration(t *testing.T) {
 	k := testkit.New(t)
 	r := &ssf.Receiver{Storage: k.Storage, Replay: k.Cache, Clock: k.Clock}
@@ -416,6 +498,12 @@ func TestTransmitterRegistration(t *testing.T) {
 		"no audience":  {Name: "x", Issuer: txIss, TransmitterConfig: ssf.TransmitterConfig{JWKS: key.jwks}},
 		"bad action":   {Name: "x", Issuer: txIss, TransmitterConfig: ssf.TransmitterConfig{JWKS: key.jwks, Audience: []string{rpAud}, AllowedActions: []string{"delete_user"}}},
 		"no name":      {Issuer: txIss, TransmitterConfig: ssf.TransmitterConfig{JWKS: key.jwks, Audience: []string{rpAud}}},
+		"set_risk without risk_type": {Name: "x", Issuer: txIss, TransmitterConfig: ssf.TransmitterConfig{JWKS: key.jwks, Audience: []string{rpAud},
+			AllowedActions: []string{ssf.ActionSetRisk}}},
+		"bad risk level": {Name: "x", Issuer: txIss, TransmitterConfig: ssf.TransmitterConfig{JWKS: key.jwks, Audience: []string{rpAud},
+			RiskType: "usage.anomaly", RiskScores: map[string]int{"CRITICAL": 90}}},
+		"risk score out of range": {Name: "x", Issuer: txIss, TransmitterConfig: ssf.TransmitterConfig{JWKS: key.jwks, Audience: []string{rpAud},
+			RiskType: "usage.anomaly", RiskScores: map[string]int{"HIGH": 101}}},
 		"bad connection": {Name: "x", Issuer: txIss, TransmitterConfig: ssf.TransmitterConfig{JWKS: key.jwks, Audience: []string{rpAud},
 			SubjectConnection: "nope"}},
 	} {

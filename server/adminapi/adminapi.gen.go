@@ -1056,6 +1056,7 @@ const (
 	RecordDevicePosture SSFTransmitterInputAllowedActions = "record_device_posture"
 	RevokePassword      SSFTransmitterInputAllowedActions = "revoke_password"
 	RevokeSessions      SSFTransmitterInputAllowedActions = "revoke_sessions"
+	SetRisk             SSFTransmitterInputAllowedActions = "set_risk"
 	SuspendUser         SSFTransmitterInputAllowedActions = "suspend_user"
 )
 
@@ -1067,6 +1068,8 @@ func (e SSFTransmitterInputAllowedActions) Valid() bool {
 	case RevokePassword:
 		return true
 	case RevokeSessions:
+		return true
+	case SetRisk:
 		return true
 	case SuspendUser:
 		return true
@@ -3266,6 +3269,13 @@ type SAMLServiceProviders struct {
 	ServiceProviders []SAMLServiceProvider `json:"service_providers"`
 }
 
+// SSFRiskScores risk-level-change の水準ごとの点数（0〜100）。省いた水準は LOW 0・MEDIUM 50・HIGH 80
+type SSFRiskScores struct {
+	HIGH   *int `json:"HIGH,omitempty"`
+	LOW    *int `json:"LOW,omitempty"`
+	MEDIUM *int `json:"MEDIUM,omitempty"`
+}
+
 // SSFStream defines model for SSFStream.
 type SSFStream struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -3314,9 +3324,13 @@ type SSFTransmitter struct {
 	PushEndpoint string `json:"push_endpoint"`
 
 	// PushToken 送信側が付ける Bearer の値（作成と作り直しの応答だけ）
-	PushToken         *string   `json:"push_token,omitempty"`
-	SubjectConnection *string   `json:"subject_connection,omitempty"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	PushToken *string `json:"push_token,omitempty"`
+
+	// RiskScores risk-level-change の水準ごとの点数（0〜100）。省いた水準は LOW 0・MEDIUM 50・HIGH 80
+	RiskScores        *SSFRiskScores `json:"risk_scores,omitempty"`
+	RiskType          *string        `json:"risk_type,omitempty"`
+	SubjectConnection *string        `json:"subject_connection,omitempty"`
+	UpdatedAt         time.Time      `json:"updated_at"`
 }
 
 // SSFTransmitterInput defines model for SSFTransmitterInput.
@@ -3337,6 +3351,12 @@ type SSFTransmitterInput struct {
 	// JwksUri 送信側の JWKS の URL（jwks とどちらか1つ）
 	JwksUri *string `json:"jwks_uri,omitempty"`
 	Name    string  `json:"name"`
+
+	// RiskScores risk-level-change の水準ごとの点数（0〜100）。省いた水準は LOW 0・MEDIUM 50・HIGH 80
+	RiskScores *SSFRiskScores `json:"risk_scores,omitempty"`
+
+	// RiskType set_risk（CAEP risk-level-change）で点数を入れるリスクの種類（realm の一覧の名前）。set_risk を許すなら要る（ADR 0147）
+	RiskType *string `json:"risk_type,omitempty"`
 
 	// RotatePushToken 置き換えのとき、push_token を作り直す
 	RotatePushToken *bool `json:"rotate_push_token,omitempty"`
