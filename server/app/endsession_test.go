@@ -173,8 +173,9 @@ func TestOIDCRPInitiatedLogout(t *testing.T) {
 		!strings.Contains(body, "/login/assets/logout.js") || !clearsCookie(w) {
 		t.Fatalf("done page: %d %s", w.Code, body)
 	}
-	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src https://rp.example.com https://q.example.com;") ||
-		!strings.Contains(csp, "script-src 'self'") {
+	// 同じ時刻に作った grant の順は ID で決まる（毎回違う）ので、オリジンの順は問わない。
+	if csp := w.Header().Get("Content-Security-Policy"); (!strings.Contains(csp, "frame-src https://rp.example.com https://q.example.com;") &&
+		!strings.Contains(csp, "frame-src https://q.example.com https://rp.example.com;")) || !strings.Contains(csp, "script-src 'self'") {
 		t.Fatalf("done csp: %s", csp)
 	}
 	if l.sessionAlive(t, cookie) {
