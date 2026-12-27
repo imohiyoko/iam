@@ -1,6 +1,6 @@
 # 0146. サービスアカウントの client credentials を公開の `/oauth2/token` でも受け、出すのは開いたリソースに向けたトークンだけにする
 
-- 状態: 提案
+- 状態: 承認
 - 日付: 2026-12-27
 - 関連: [design.md](../design.md) 5.5・5.10・11.2、[0074](0074-service-accounts.md)、[0112](0112-par-and-resource-indicators.md)、
   [0113](0113-sender-constrained-tokens.md)、[0141](0141-org-service-accounts.md)、issue #248
@@ -74,8 +74,8 @@ Discovery（RFC 8414）の `token_endpoint` と `grant_types_supported` を読�
 
 ### ADR 0112 との関係
 
-- 承認したら、ADR 0112 の「サービスアカウントの client credentials」の入口と「結果」の `grant_types_supported` の一文、
-  「検討した代替案」の「client credentials を `/oauth2/token` で受ける」を、この ADR で置き換える（状態を「一部置き換え: 0146」にする）
+- ADR 0112 の「サービスアカウントの client credentials」の入口と「結果」の `grant_types_supported` の一文、
+  「検討した代替案」の「client credentials を `/oauth2/token` で受ける」を、この ADR で置き換える（ADR 0112 の状態は「一部置き換え: 0146」）
 
 ## 結果
 
