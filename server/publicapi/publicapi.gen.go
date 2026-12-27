@@ -19,10 +19,29 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccessHistoryEntryAnswer.
+const (
+	AccessHistoryEntryAnswerConfirmed AccessHistoryEntryAnswer = "confirmed"
+	AccessHistoryEntryAnswerDenied    AccessHistoryEntryAnswer = "denied"
+)
+
+// Valid indicates whether the value is a known member of the AccessHistoryEntryAnswer enum.
+func (e AccessHistoryEntryAnswer) Valid() bool {
+	switch e {
+	case AccessHistoryEntryAnswerConfirmed:
+		return true
+	case AccessHistoryEntryAnswerDenied:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AccessHistoryEntryKind.
 const (
 	AccessHistoryEntryKindAnomaly AccessHistoryEntryKind = "anomaly"
 	AccessHistoryEntryKindLogin   AccessHistoryEntryKind = "login"
+	AccessHistoryEntryKindRisk    AccessHistoryEntryKind = "risk"
 	AccessHistoryEntryKindService AccessHistoryEntryKind = "service"
 )
 
@@ -33,7 +52,30 @@ func (e AccessHistoryEntryKind) Valid() bool {
 		return true
 	case AccessHistoryEntryKindLogin:
 		return true
+	case AccessHistoryEntryKindRisk:
+		return true
 	case AccessHistoryEntryKindService:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AccessHistoryEntryRiskLevel.
+const (
+	HIGH   AccessHistoryEntryRiskLevel = "HIGH"
+	LOW    AccessHistoryEntryRiskLevel = "LOW"
+	MEDIUM AccessHistoryEntryRiskLevel = "MEDIUM"
+)
+
+// Valid indicates whether the value is a known member of the AccessHistoryEntryRiskLevel enum.
+func (e AccessHistoryEntryRiskLevel) Valid() bool {
+	switch e {
+	case HIGH:
+		return true
+	case LOW:
+		return true
+	case MEDIUM:
 		return true
 	default:
 		return false
@@ -788,6 +830,7 @@ func (e DiscoverSSO200JSONResponseBodyEntriesType) Valid() bool {
 const (
 	ListMyAccessHistoryParamsKindAnomaly ListMyAccessHistoryParamsKind = "anomaly"
 	ListMyAccessHistoryParamsKindLogin   ListMyAccessHistoryParamsKind = "login"
+	ListMyAccessHistoryParamsKindRisk    ListMyAccessHistoryParamsKind = "risk"
 	ListMyAccessHistoryParamsKindService ListMyAccessHistoryParamsKind = "service"
 )
 
@@ -797,6 +840,8 @@ func (e ListMyAccessHistoryParamsKind) Valid() bool {
 	case ListMyAccessHistoryParamsKindAnomaly:
 		return true
 	case ListMyAccessHistoryParamsKindLogin:
+		return true
+	case ListMyAccessHistoryParamsKindRisk:
 		return true
 	case ListMyAccessHistoryParamsKindService:
 		return true
@@ -846,6 +891,12 @@ func (e InviteToOrgJSONBodyRole) Valid() bool {
 
 // AccessHistoryEntry defines model for AccessHistoryEntry.
 type AccessHistoryEntry struct {
+	// Answer 本人の答え（kind が risk の答えの行）
+	Answer *AccessHistoryEntryAnswer `json:"answer,omitempty"`
+
+	// AnswerFor 答えた兆候の行の id（kind が risk の答えの行）
+	AnswerFor *string `json:"answer_for,omitempty"`
+
 	// Asn 接続元の回線の ASN
 	Asn *int64 `json:"asn,omitempty"`
 
@@ -885,21 +936,36 @@ type AccessHistoryEntry struct {
 	// Region 接続元の地域（ISO 3166-2。例 JP-13）
 	Region *string `json:"region,omitempty"`
 
+	// RiskLevel 受けた兆候の水準（kind が risk の兆候の行）
+	RiskLevel *AccessHistoryEntryRiskLevel `json:"risk_level,omitempty"`
+
+	// RiskType リスクの種類（kind が risk のとき。例 usage.anomaly）
+	RiskType *string `json:"risk_type,omitempty"`
+
 	// SessionId その時の公開のセッション ID（ses_…）
 	SessionId *string `json:"session_id,omitempty"`
 
 	// Sid ログインの系列の ID（port の SID。セッションの ID を入れ替えても変わらない）。本人以外の操作には無い
 	Sid *string `json:"sid,omitempty"`
 
-	// Signal 兆候の種類（kind が anomaly のとき。ADR 0128）
+	// Signal 兆候の種類（kind が anomaly のとき。ADR 0128。kind が risk のときは送ってきたサービスの risk_reason）
 	Signal *string `json:"signal,omitempty"`
+
+	// Source 兆候を送ってきたサービスの名前（kind が risk の兆候の行）
+	Source *string `json:"source,omitempty"`
 
 	// Unusual 普段と違う使われ方か
 	Unusual bool `json:"unusual"`
 }
 
+// AccessHistoryEntryAnswer 本人の答え（kind が risk の答えの行）
+type AccessHistoryEntryAnswer string
+
 // AccessHistoryEntryKind defines model for AccessHistoryEntry.Kind.
 type AccessHistoryEntryKind string
+
+// AccessHistoryEntryRiskLevel 受けた兆候の水準（kind が risk の兆候の行）
+type AccessHistoryEntryRiskLevel string
 
 // AccessReview defines model for AccessReview.
 type AccessReview struct {
@@ -2959,6 +3025,12 @@ type ServerInterface interface {
 	// ListMyAccessHistory 本人のアクセス履歴（フィーチャー access_history。ADR 0132）
 	// (GET /v1/me/access-history)
 	ListMyAccessHistory(w http.ResponseWriter, r *http.Request, params ListMyAccessHistoryParams)
+	// ConfirmMyRisk ほかのサービスから受けた兆候を「自分だ」と答える（ADR 0150）
+	// (POST /v1/me/access-history/{id}:confirm)
+	ConfirmMyRisk(w http.ResponseWriter, r *http.Request, id string)
+	// DenyMyRisk ほかのサービスから受けた兆候を「自分ではない」と答える（ADR 0150）
+	// (POST /v1/me/access-history/{id}:deny)
+	DenyMyRisk(w http.ResponseWriter, r *http.Request, id string)
 	// CancelMyAccountDeletion アカウントの削除の予定を取り消す
 	// (POST /v1/me/account:cancel-deletion)
 	CancelMyAccountDeletion(w http.ResponseWriter, r *http.Request)
@@ -4095,6 +4167,58 @@ func (siw *ServerInterfaceWrapper) ListMyAccessHistory(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMyAccessHistory(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ConfirmMyRisk operation middleware
+func (siw *ServerInterfaceWrapper) ConfirmMyRisk(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ConfirmMyRisk(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DenyMyRisk operation middleware
+func (siw *ServerInterfaceWrapper) DenyMyRisk(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DenyMyRisk(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7790,6 +7914,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/devices", wrapper.ListMyDevices)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/devices/{id}", wrapper.ForgetMyDevice)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/access-history", wrapper.ListMyAccessHistory)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/access-history/{id}:confirm", wrapper.ConfirmMyRisk)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/access-history/{id}:deny", wrapper.DenyMyRisk)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/impersonation-requests", wrapper.ListMyImpersonationRequests)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/impersonation-requests/{id}:approve", wrapper.ApproveMyImpersonationRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/impersonation-requests/{id}:deny", wrapper.DenyMyImpersonationRequest)
@@ -9879,6 +10005,136 @@ func (response ListMyAccessHistory404JSONResponse) VisitListMyAccessHistoryRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMyRiskRequestObject struct {
+	Id string `json:"id"`
+}
+
+type ConfirmMyRiskResponseObject interface {
+	VisitConfirmMyRiskResponse(w http.ResponseWriter) error
+}
+
+type ConfirmMyRisk204Response struct {
+}
+
+func (response ConfirmMyRisk204Response) VisitConfirmMyRiskResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ConfirmMyRisk401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ConfirmMyRisk401JSONResponse) VisitConfirmMyRiskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMyRisk403JSONResponse struct{ DeniedJSONResponse }
+
+func (response ConfirmMyRisk403JSONResponse) VisitConfirmMyRiskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMyRisk404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ConfirmMyRisk404JSONResponse) VisitConfirmMyRiskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConfirmMyRisk409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ConfirmMyRisk409JSONResponse) VisitConfirmMyRiskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyMyRiskRequestObject struct {
+	Id string `json:"id"`
+}
+
+type DenyMyRiskResponseObject interface {
+	VisitDenyMyRiskResponse(w http.ResponseWriter) error
+}
+
+type DenyMyRisk204Response struct {
+}
+
+func (response DenyMyRisk204Response) VisitDenyMyRiskResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DenyMyRisk401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DenyMyRisk401JSONResponse) VisitDenyMyRiskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyMyRisk404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DenyMyRisk404JSONResponse) VisitDenyMyRiskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyMyRisk409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DenyMyRisk409JSONResponse) VisitDenyMyRiskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -19122,6 +19378,12 @@ type StrictServerInterface interface {
 	// ListMyAccessHistory 本人のアクセス履歴（フィーチャー access_history。ADR 0132）
 	// (GET /v1/me/access-history)
 	ListMyAccessHistory(ctx context.Context, request ListMyAccessHistoryRequestObject) (ListMyAccessHistoryResponseObject, error)
+	// ConfirmMyRisk ほかのサービスから受けた兆候を「自分だ」と答える（ADR 0150）
+	// (POST /v1/me/access-history/{id}:confirm)
+	ConfirmMyRisk(ctx context.Context, request ConfirmMyRiskRequestObject) (ConfirmMyRiskResponseObject, error)
+	// DenyMyRisk ほかのサービスから受けた兆候を「自分ではない」と答える（ADR 0150）
+	// (POST /v1/me/access-history/{id}:deny)
+	DenyMyRisk(ctx context.Context, request DenyMyRiskRequestObject) (DenyMyRiskResponseObject, error)
 	// CancelMyAccountDeletion アカウントの削除の予定を取り消す
 	// (POST /v1/me/account:cancel-deletion)
 	CancelMyAccountDeletion(ctx context.Context, request CancelMyAccountDeletionRequestObject) (CancelMyAccountDeletionResponseObject, error)
@@ -20425,6 +20687,58 @@ func (sh *strictHandler) ListMyAccessHistory(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMyAccessHistoryResponseObject); ok {
 		if err := validResponse.VisitListMyAccessHistoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ConfirmMyRisk operation middleware
+func (sh *strictHandler) ConfirmMyRisk(w http.ResponseWriter, r *http.Request, id string) {
+	var request ConfirmMyRiskRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ConfirmMyRisk(ctx, request.(ConfirmMyRiskRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConfirmMyRisk")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ConfirmMyRiskResponseObject); ok {
+		if err := validResponse.VisitConfirmMyRiskResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DenyMyRisk operation middleware
+func (sh *strictHandler) DenyMyRisk(w http.ResponseWriter, r *http.Request, id string) {
+	var request DenyMyRiskRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DenyMyRisk(ctx, request.(DenyMyRiskRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DenyMyRisk")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DenyMyRiskResponseObject); ok {
+		if err := validResponse.VisitDenyMyRiskResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

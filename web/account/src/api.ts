@@ -40,6 +40,8 @@ export const api = createClient(base + "/v1", {
     older_credential_required:
       "この操作には、そのログインより前から持っていた認証手段（passkey など）でログインし直す必要があります。",
     own_session: "今使っているブラウザのログインは「自分ではない」にできません。",
+    already_answered: "この知らせにはもう答えています。",
+    superseded: "同じサービスからもっと新しい知らせが届いています。新しい方に答えてください。",
   },
   onUnauthorized: toLogin,
   fetch: iamFetch,
@@ -53,7 +55,7 @@ export interface Me {
 /** GET /v1/me/access-history の 1 行（api/public.yaml の AccessHistoryEntry）。 */
 export interface AccessHistoryEntry {
   id: string;
-  kind: "login" | "service" | "anomaly";
+  kind: "login" | "service" | "anomaly" | "risk";
   occurred_at: string;
   sid?: string;
   session_id?: string;
@@ -69,6 +71,15 @@ export interface AccessHistoryEntry {
   asn?: number;
   asn_org?: string;
   location_inherited?: boolean;
+  /** 兆候の種類（anomaly）や、ほかのサービスが送ってきた理由（risk）。 */
+  signal?: string;
+  /** ほかのサービスから受けた兆候（kind が risk。ADR 0150）。 */
+  risk_type?: string;
+  risk_level?: "LOW" | "MEDIUM" | "HIGH";
+  source?: string;
+  /** 本人の答えの行なら、その答えと答えた兆候の行の id。 */
+  answer?: "confirmed" | "denied";
+  answer_for?: string;
 }
 
 /** 履歴の API は entries で返すので、部品（useCursorList）の形 items に詰め替える。 */

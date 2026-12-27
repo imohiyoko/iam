@@ -3481,6 +3481,7 @@ type SSFTransmitter struct {
 	RiskType          *string        `json:"risk_type,omitempty"`
 	SubjectConnection *string        `json:"subject_connection,omitempty"`
 	UpdatedAt         time.Time      `json:"updated_at"`
+	UserConfirmation  *bool          `json:"user_confirmation,omitempty"`
 }
 
 // SSFTransmitterInput defines model for SSFTransmitterInput.
@@ -3513,6 +3514,9 @@ type SSFTransmitterInput struct {
 
 	// SubjectConnection iss_sub の対象を外部 ID で引く connection の slug
 	SubjectConnection *string `json:"subject_connection,omitempty"`
+
+	// UserConfirmation set_risk で点数を上げたとき、本人のアクセス履歴に出して「自分だ」「自分ではない」を尋ねる。set_risk を許すなら使える（ADR 0150）
+	UserConfirmation *bool `json:"user_confirmation,omitempty"`
 }
 
 // SSFTransmitterInputAllowedActions defines model for SSFTransmitterInput.AllowedActions.
