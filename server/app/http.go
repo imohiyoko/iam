@@ -51,9 +51,15 @@ func newPublicHandler(a *App, login http.Handler) http.Handler {
 		h = withStepUp(h)
 	}
 	api := a.withLoginGuard(withNegotiate(a.withSession(h)))
+	account := newAccountUI(a)
 	csrf := http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isHosted(r.URL.Path) {
 			login.ServeHTTP(w, r)
+			return
+		}
+		// 本人の画面（ADR 0144）。画面そのものを返すだけで、判定は画面が呼ぶ API がする。
+		if isAccountUI(r.URL.Path) {
+			account.ServeHTTP(w, r)
 			return
 		}
 		api.ServeHTTP(w, r)

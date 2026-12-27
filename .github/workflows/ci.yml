@@ -101,6 +101,33 @@ jobs:
           docker build --build-arg BUILD_SPEC=build/minimal.yaml --build-arg VERSION=ci -t iam:minimal .
           docker run --rm iam:minimal version
 
+  web:
+    # 本人の画面（web/account。ADR 0144）を型を確かめてビルドし、埋め込んだバイナリで配れることを確かめる。
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/account/package-lock.json
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: "1.27.x"
+          cache-dependency-path: "**/go.sum"
+      - name: npm ci
+        working-directory: web/account
+        run: npm ci --no-audit --no-fund
+      - name: build
+        working-directory: web/account
+        run: npm run build
+      - name: serve the built screen
+        run: |
+          test -f server/app/accountweb/index.html
+          go test -count=1 -run 'TestAccountUI' ./server/app/
+
   lint:
     runs-on: ubuntu-latest
     steps:

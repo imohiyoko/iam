@@ -2,9 +2,19 @@
 #   全部入り: docker build -t iam .
 #   最小構成: docker build --build-arg BUILD_SPEC=build/minimal.yaml -t iam:minimal .
 # 自分の構成は build.yaml を置いて BUILD_SPEC に指定する。
+
+# 本人の画面（web/account。ADR 0144）をビルドする。出力は環境によらないので、ビルドする側の環境で 1 度だけ動かす。
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS web
+WORKDIR /src/web/account
+COPY web/account/package.json web/account/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY web/account/ ./
+RUN npm run build
+
 FROM golang:1.27@sha256:2920bb124f1a2e12a1d39f0cab756ae0068441ee1da7655dec7f5e374944095b AS build
 WORKDIR /src
 COPY . .
+COPY --from=web /src/server/app/accountweb/ ./server/app/accountweb/
 ARG BUILD_SPEC=""
 ARG VERSION=dev
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local

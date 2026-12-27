@@ -85,6 +85,13 @@ jobs:
         with:
           go-version: "1.27.x"
           cache-dependency-path: "**/go.sum"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: build the account screen
+        # 本人の画面（ADR 0144）。ビルドしたものをバイナリに埋め込む
+        working-directory: web/account
+        run: npm ci --no-audit --no-fund && npm run build
       - name: build
         env:
           CGO_ENABLED: "0"
