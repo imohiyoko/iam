@@ -39,9 +39,9 @@ func (q *Queries) CreateBenefitRule(ctx context.Context, arg CreateBenefitRulePa
 }
 
 const createEntitlement = `-- name: CreateEntitlement :exec
-INSERT INTO entitlements_entitlements (realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at,
-    status, suspend_reason, suspended_at, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO entitlements_entitlements (realm_id, id, org_id, plan_id, seats, machine_seats, source, source_ref, payer_org_id, starts_at,
+    ends_at, status, suspend_reason, suspended_at, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateEntitlementParams struct {
@@ -50,6 +50,7 @@ type CreateEntitlementParams struct {
 	OrgID         string
 	PlanID        string
 	Seats         int64
+	MachineSeats  int64
 	Source        string
 	SourceRef     string
 	PayerOrgID    string
@@ -68,6 +69,7 @@ func (q *Queries) CreateEntitlement(ctx context.Context, arg CreateEntitlementPa
 		arg.OrgID,
 		arg.PlanID,
 		arg.Seats,
+		arg.MachineSeats,
 		arg.Source,
 		arg.SourceRef,
 		arg.PayerOrgID,
@@ -107,14 +109,15 @@ func (q *Queries) CreateNotice(ctx context.Context, arg CreateNoticeParams) erro
 }
 
 const createSeat = `-- name: CreateSeat :exec
-INSERT INTO entitlements_seats (realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO entitlements_seats (realm_id, id, entitlement_id, holder_type, user_id, starts_at, ends_at, end_reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateSeatParams struct {
 	RealmID       string
 	ID            string
 	EntitlementID string
+	HolderType    string
 	UserID        string
 	StartsAt      string
 	EndsAt        sql.NullString
@@ -126,6 +129,7 @@ func (q *Queries) CreateSeat(ctx context.Context, arg CreateSeatParams) error {
 		arg.RealmID,
 		arg.ID,
 		arg.EntitlementID,
+		arg.HolderType,
 		arg.UserID,
 		arg.StartsAt,
 		arg.EndsAt,
@@ -184,7 +188,7 @@ func (q *Queries) GetCursor(ctx context.Context, name string) (int64, error) {
 }
 
 const getEntitlement = `-- name: GetEntitlement :one
-SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at FROM entitlements_entitlements WHERE realm_id = ? AND id = ?
+SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at, machine_seats FROM entitlements_entitlements WHERE realm_id = ? AND id = ?
 `
 
 type GetEntitlementParams struct {
@@ -210,6 +214,7 @@ func (q *Queries) GetEntitlement(ctx context.Context, arg GetEntitlementParams) 
 		&i.SuspendReason,
 		&i.CreatedAt,
 		&i.SuspendedAt,
+		&i.MachineSeats,
 	)
 	return i, err
 }
@@ -231,7 +236,7 @@ func (q *Queries) GetOrg(ctx context.Context, arg GetOrgParams) (EntitlementsOrg
 }
 
 const getPlan = `-- name: GetPlan :one
-SELECT realm_id, id, service, name, features, limits, org_kinds, seat_mode FROM entitlements_plans WHERE realm_id = ? AND id = ?
+SELECT realm_id, id, service, name, features, limits, org_kinds, seat_mode, machine_access, machine_features, machine_included FROM entitlements_plans WHERE realm_id = ? AND id = ?
 `
 
 type GetPlanParams struct {
@@ -251,12 +256,15 @@ func (q *Queries) GetPlan(ctx context.Context, arg GetPlanParams) (EntitlementsP
 		&i.Limits,
 		&i.OrgKinds,
 		&i.SeatMode,
+		&i.MachineAccess,
+		&i.MachineFeatures,
+		&i.MachineIncluded,
 	)
 	return i, err
 }
 
 const getSeat = `-- name: GetSeat :one
-SELECT realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason FROM entitlements_seats WHERE realm_id = ? AND id = ?
+SELECT realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason, holder_type FROM entitlements_seats WHERE realm_id = ? AND id = ?
 `
 
 type GetSeatParams struct {
@@ -275,6 +283,7 @@ func (q *Queries) GetSeat(ctx context.Context, arg GetSeatParams) (EntitlementsS
 		&i.StartsAt,
 		&i.EndsAt,
 		&i.EndReason,
+		&i.HolderType,
 	)
 	return i, err
 }
@@ -363,7 +372,7 @@ func (q *Queries) ListBenefitRulesByOrg(ctx context.Context, arg ListBenefitRule
 }
 
 const listDueEntitlements = `-- name: ListDueEntitlements :many
-SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at FROM entitlements_entitlements
+SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at, machine_seats FROM entitlements_entitlements
 WHERE status <> 'ended' AND (status = 'suspended' OR (ends_at IS NOT NULL AND ends_at <= ?1))
     AND (realm_id > ?2 OR (realm_id = ?2 AND id > ?3))
 ORDER BY realm_id, id LIMIT ?4
@@ -405,6 +414,7 @@ func (q *Queries) ListDueEntitlements(ctx context.Context, arg ListDueEntitlemen
 			&i.SuspendReason,
 			&i.CreatedAt,
 			&i.SuspendedAt,
+			&i.MachineSeats,
 		); err != nil {
 			return nil, err
 		}
@@ -420,7 +430,7 @@ func (q *Queries) ListDueEntitlements(ctx context.Context, arg ListDueEntitlemen
 }
 
 const listEntitlementsByOrg = `-- name: ListEntitlementsByOrg :many
-SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at FROM entitlements_entitlements WHERE realm_id = ? AND org_id = ? ORDER BY created_at, id
+SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at, machine_seats FROM entitlements_entitlements WHERE realm_id = ? AND org_id = ? ORDER BY created_at, id
 `
 
 type ListEntitlementsByOrgParams struct {
@@ -452,6 +462,7 @@ func (q *Queries) ListEntitlementsByOrg(ctx context.Context, arg ListEntitlement
 			&i.SuspendReason,
 			&i.CreatedAt,
 			&i.SuspendedAt,
+			&i.MachineSeats,
 		); err != nil {
 			return nil, err
 		}
@@ -467,7 +478,7 @@ func (q *Queries) ListEntitlementsByOrg(ctx context.Context, arg ListEntitlement
 }
 
 const listEntitlementsBySource = `-- name: ListEntitlementsBySource :many
-SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at FROM entitlements_entitlements WHERE realm_id = ? AND source = ? AND source_ref = ? ORDER BY created_at, id
+SELECT realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at, status, suspend_reason, created_at, suspended_at, machine_seats FROM entitlements_entitlements WHERE realm_id = ? AND source = ? AND source_ref = ? ORDER BY created_at, id
 `
 
 type ListEntitlementsBySourceParams struct {
@@ -500,6 +511,7 @@ func (q *Queries) ListEntitlementsBySource(ctx context.Context, arg ListEntitlem
 			&i.SuspendReason,
 			&i.CreatedAt,
 			&i.SuspendedAt,
+			&i.MachineSeats,
 		); err != nil {
 			return nil, err
 		}
@@ -549,7 +561,7 @@ func (q *Queries) ListNotices(ctx context.Context, lim int64) ([]EntitlementsNot
 }
 
 const listOpenSeats = `-- name: ListOpenSeats :many
-SELECT realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason FROM entitlements_seats
+SELECT realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason, holder_type FROM entitlements_seats
 WHERE ends_at IS NULL
     AND (realm_id > ?1 OR (realm_id = ?1 AND id > ?2))
 ORDER BY realm_id, id LIMIT ?3
@@ -578,6 +590,7 @@ func (q *Queries) ListOpenSeats(ctx context.Context, arg ListOpenSeatsParams) ([
 			&i.StartsAt,
 			&i.EndsAt,
 			&i.EndReason,
+			&i.HolderType,
 		); err != nil {
 			return nil, err
 		}
@@ -593,7 +606,7 @@ func (q *Queries) ListOpenSeats(ctx context.Context, arg ListOpenSeatsParams) ([
 }
 
 const listSeatsByEntitlement = `-- name: ListSeatsByEntitlement :many
-SELECT realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason FROM entitlements_seats WHERE realm_id = ? AND entitlement_id = ? ORDER BY starts_at, id
+SELECT realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason, holder_type FROM entitlements_seats WHERE realm_id = ? AND entitlement_id = ? ORDER BY starts_at, id
 `
 
 type ListSeatsByEntitlementParams struct {
@@ -618,6 +631,7 @@ func (q *Queries) ListSeatsByEntitlement(ctx context.Context, arg ListSeatsByEnt
 			&i.StartsAt,
 			&i.EndsAt,
 			&i.EndReason,
+			&i.HolderType,
 		); err != nil {
 			return nil, err
 		}
@@ -664,21 +678,26 @@ func (q *Queries) PutOrg(ctx context.Context, arg PutOrgParams) error {
 }
 
 const putPlan = `-- name: PutPlan :exec
-INSERT INTO entitlements_plans (realm_id, id, service, name, features, limits, org_kinds, seat_mode)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO entitlements_plans (realm_id, id, service, name, features, limits, org_kinds, seat_mode, machine_access, machine_features,
+    machine_included)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (realm_id, id) DO UPDATE SET service = excluded.service, name = excluded.name, features = excluded.features,
-    limits = excluded.limits, org_kinds = excluded.org_kinds, seat_mode = excluded.seat_mode
+    limits = excluded.limits, org_kinds = excluded.org_kinds, seat_mode = excluded.seat_mode, machine_access = excluded.machine_access,
+    machine_features = excluded.machine_features, machine_included = excluded.machine_included
 `
 
 type PutPlanParams struct {
-	RealmID  string
-	ID       string
-	Service  string
-	Name     string
-	Features string
-	Limits   string
-	OrgKinds string
-	SeatMode string
+	RealmID         string
+	ID              string
+	Service         string
+	Name            string
+	Features        string
+	Limits          string
+	OrgKinds        string
+	SeatMode        string
+	MachineAccess   string
+	MachineFeatures string
+	MachineIncluded sql.NullInt64
 }
 
 func (q *Queries) PutPlan(ctx context.Context, arg PutPlanParams) error {
@@ -691,6 +710,9 @@ func (q *Queries) PutPlan(ctx context.Context, arg PutPlanParams) error {
 		arg.Limits,
 		arg.OrgKinds,
 		arg.SeatMode,
+		arg.MachineAccess,
+		arg.MachineFeatures,
+		arg.MachineIncluded,
 	)
 	return err
 }
@@ -720,7 +742,7 @@ func (q *Queries) UpdateBenefitRule(ctx context.Context, arg UpdateBenefitRulePa
 }
 
 const updateEntitlement = `-- name: UpdateEntitlement :execrows
-UPDATE entitlements_entitlements SET org_id = ?, plan_id = ?, seats = ?, source = ?, source_ref = ?, payer_org_id = ?,
+UPDATE entitlements_entitlements SET org_id = ?, plan_id = ?, seats = ?, machine_seats = ?, source = ?, source_ref = ?, payer_org_id = ?,
     starts_at = ?, ends_at = ?, status = ?, suspend_reason = ?, suspended_at = ?, created_at = ?
 WHERE realm_id = ? AND id = ?
 `
@@ -729,6 +751,7 @@ type UpdateEntitlementParams struct {
 	OrgID         string
 	PlanID        string
 	Seats         int64
+	MachineSeats  int64
 	Source        string
 	SourceRef     string
 	PayerOrgID    string
@@ -747,6 +770,7 @@ func (q *Queries) UpdateEntitlement(ctx context.Context, arg UpdateEntitlementPa
 		arg.OrgID,
 		arg.PlanID,
 		arg.Seats,
+		arg.MachineSeats,
 		arg.Source,
 		arg.SourceRef,
 		arg.PayerOrgID,
@@ -766,12 +790,13 @@ func (q *Queries) UpdateEntitlement(ctx context.Context, arg UpdateEntitlementPa
 }
 
 const updateSeat = `-- name: UpdateSeat :execrows
-UPDATE entitlements_seats SET entitlement_id = ?, user_id = ?, starts_at = ?, ends_at = ?, end_reason = ?
+UPDATE entitlements_seats SET entitlement_id = ?, holder_type = ?, user_id = ?, starts_at = ?, ends_at = ?, end_reason = ?
 WHERE realm_id = ? AND id = ?
 `
 
 type UpdateSeatParams struct {
 	EntitlementID string
+	HolderType    string
 	UserID        string
 	StartsAt      string
 	EndsAt        sql.NullString
@@ -783,6 +808,7 @@ type UpdateSeatParams struct {
 func (q *Queries) UpdateSeat(ctx context.Context, arg UpdateSeatParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateSeat,
 		arg.EntitlementID,
+		arg.HolderType,
 		arg.UserID,
 		arg.StartsAt,
 		arg.EndsAt,

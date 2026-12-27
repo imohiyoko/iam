@@ -155,3 +155,4 @@
 | [0142](0142-authorization-org-parameter.md) | 認可要求の `org` は、出すトークンの Org だけを決め、ブラウザのセッションの active な Org は替えない。トークンは向けた Org の寿命でも切れる | 承認 |
 | [0143](0143-org-listing-for-clients.md) | 本人の入れる Org の一覧は、許した機密の連携先だけに、本人のアクセストークンと引き換えに専用の口で返す。UserInfo・ID トークン・イントロスペクションには載せない | 承認 |
 | [0144](0144-account-screens-with-shared-ui.md) | 本人と運営者の画面は共通の部品 imohiyoko-ui で作り、CI と Dockerfile でビルドしてバイナリに埋め込む。ログイン画面は今のまま | 承認 |
+| [0147](0147-service-account-seats.md) | サービスアカウントは人のシートと別の枠で数え、プランごとに開く機能を絞る。無料枠は連携先ごとの設定とプランで決める | 承認 |

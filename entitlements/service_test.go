@@ -67,7 +67,7 @@ func (f *fixture) grant(e entitlements.Entitlement) entitlements.Entitlement {
 
 func (f *fixture) seat(entID, user string) entitlements.SeatAssignment {
 	f.t.Helper()
-	a, err := f.svc.AssignSeat(f.ctx, realm, entID, user)
+	a, err := f.svc.AssignSeat(f.ctx, realm, entID, entitlements.HolderUser, user)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func (f *fixture) seat(entID, user string) entitlements.SeatAssignment {
 // want は判定の結果を確かめる。reason が空なら許すことを求める。
 func (f *fixture) want(org, user, feature, reason string) entitlements.Decision {
 	f.t.Helper()
-	d, err := f.svc.Check(f.ctx, realm, org, user, feature)
+	d, err := f.svc.Check(f.ctx, realm, org, entitlements.HolderUser, user, feature)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -166,9 +166,9 @@ func TestSeats(t *testing.T) {
 	e := f.grant(entitlements.Entitlement{OrgID: "org_a", PlanID: p.ID, Seats: 2})
 	s1 := f.seat(e.ID, "usr_1")
 	f.seat(e.ID, "usr_2")
-	_, err := f.svc.AssignSeat(f.ctx, realm, e.ID, "usr_2")
+	_, err := f.svc.AssignSeat(f.ctx, realm, e.ID, entitlements.HolderUser, "usr_2")
 	wantCode(t, err, entitlements.CodeSeatAssigned)
-	_, err = f.svc.AssignSeat(f.ctx, realm, e.ID, "usr_3")
+	_, err = f.svc.AssignSeat(f.ctx, realm, e.ID, entitlements.HolderUser, "usr_3")
 	wantCode(t, err, entitlements.CodeSeatsExhausted)
 	f.want("org_a", "usr_1", "crm.use", "")
 	f.want("org_a", "usr_3", "crm.use", entitlements.ReasonNoSeat)
@@ -182,9 +182,9 @@ func TestSeats(t *testing.T) {
 	f.want("org_a", "usr_3", "crm.use", "")
 
 	// 今の割り当てより減らせない。増やすのはすぐ効く
-	_, err = f.svc.SetSeats(f.ctx, realm, e.ID, 1)
+	_, err = f.svc.SetSeats(f.ctx, realm, e.ID, seatCount(1))
 	wantCode(t, err, entitlements.CodeSeatsExhausted)
-	if _, err := f.svc.SetSeats(f.ctx, realm, e.ID, 3); err != nil {
+	if _, err := f.svc.SetSeats(f.ctx, realm, e.ID, seatCount(3)); err != nil {
 		t.Fatal(err)
 	}
 	f.seat(e.ID, "usr_1")
@@ -197,7 +197,7 @@ func TestAllMembersHasNoSeats(t *testing.T) {
 	_, err := f.svc.Grant(f.ctx, entitlements.Entitlement{RealmID: realm, OrgID: "org_a", PlanID: p.ID, Seats: 3, Source: entitlements.SourceSubscription})
 	wantCode(t, err, entitlements.CodeInvalidEntitlement)
 	e := f.grant(entitlements.Entitlement{OrgID: "org_a", PlanID: p.ID})
-	_, err = f.svc.AssignSeat(f.ctx, realm, e.ID, "usr_1")
+	_, err = f.svc.AssignSeat(f.ctx, realm, e.ID, entitlements.HolderUser, "usr_1")
 	wantCode(t, err, entitlements.CodeNotSeatBased)
 	sp := f.plan(seatPlan)
 	_, err = f.svc.Grant(f.ctx, entitlements.Entitlement{RealmID: realm, OrgID: "org_a", PlanID: sp.ID, Source: entitlements.SourceSubscription})
@@ -250,7 +250,7 @@ func TestEnd(t *testing.T) {
 	f.want("org_a", "usr_1", "crm.use", entitlements.ReasonNotInPlan)
 	_, err := f.svc.Resume(f.ctx, realm, e.ID)
 	wantCode(t, err, entitlements.CodeEntitlementEnded)
-	_, err = f.svc.AssignSeat(f.ctx, realm, e.ID, "usr_2")
+	_, err = f.svc.AssignSeat(f.ctx, realm, e.ID, entitlements.HolderUser, "usr_2")
 	wantCode(t, err, entitlements.CodeEntitlementEnded)
 	// 終了でシートの割り当ても終わっている
 	err = f.svc.Store.Tx(f.ctx, func(ctx context.Context, tx entitlements.Tx) error {
@@ -291,23 +291,23 @@ func TestSeatTimeIsTakenInTx(t *testing.T) {
 	other := &entitlements.Service{Store: f.svc.Store, Clock: f.svc.Clock}
 	hooked := &entitlements.Service{Store: &hookStore{Store: f.svc.Store, before: func() {
 		f.clk.Advance(time.Second)
-		if _, err := other.AssignSeat(f.ctx, realm, e.ID, "usr_b"); err != nil {
+		if _, err := other.AssignSeat(f.ctx, realm, e.ID, entitlements.HolderUser, "usr_b"); err != nil {
 			t.Fatal(err)
 		}
 	}}, Clock: f.svc.Clock}
-	_, err := hooked.AssignSeat(f.ctx, realm, e.ID, "usr_a")
+	_, err := hooked.AssignSeat(f.ctx, realm, e.ID, entitlements.HolderUser, "usr_a")
 	wantCode(t, err, entitlements.CodeSeatsExhausted)
 
 	hooked.Store.(*hookStore).before = func() {
 		f.clk.Advance(time.Second)
-		if _, err := other.SetSeats(f.ctx, realm, e.ID, 2); err != nil {
+		if _, err := other.SetSeats(f.ctx, realm, e.ID, seatCount(2)); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := other.AssignSeat(f.ctx, realm, e.ID, "usr_c"); err != nil {
+		if _, err := other.AssignSeat(f.ctx, realm, e.ID, entitlements.HolderUser, "usr_c"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	_, err = hooked.SetSeats(f.ctx, realm, e.ID, 1)
+	_, err = hooked.SetSeats(f.ctx, realm, e.ID, seatCount(1))
 	wantCode(t, err, entitlements.CodeSeatsExhausted)
 }
 
@@ -342,7 +342,7 @@ func TestAssignSeatConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := f.svc.AssignSeat(f.ctx, realm, e.ID, "usr_"+string(rune('a'+i))); err == nil {
+			if _, err := f.svc.AssignSeat(f.ctx, realm, e.ID, entitlements.HolderUser, "usr_"+string(rune('a'+i))); err == nil {
 				mu.Lock()
 				ok++
 				mu.Unlock()
@@ -391,7 +391,7 @@ func TestSyncOrgKindIsFixed(t *testing.T) {
 
 func TestCheckInvalidFeature(t *testing.T) {
 	f := setup(t)
-	if _, err := f.svc.Check(f.ctx, realm, "org_a", "usr_1", "export"); !errors.Is(err, errs.Invalid) {
+	if _, err := f.svc.Check(f.ctx, realm, "org_a", entitlements.HolderUser, "usr_1", "export"); !errors.Is(err, errs.Invalid) {
 		t.Fatalf("err = %v", err)
 	}
 }

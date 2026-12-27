@@ -4,10 +4,12 @@
 SELECT * FROM entitlements_plans WHERE realm_id = $1 AND id = $2;
 
 -- name: PutPlan :exec
-INSERT INTO entitlements_plans (realm_id, id, service, name, features, limits, org_kinds, seat_mode)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO entitlements_plans (realm_id, id, service, name, features, limits, org_kinds, seat_mode, machine_access, machine_features,
+    machine_included)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 ON CONFLICT (realm_id, id) DO UPDATE SET service = excluded.service, name = excluded.name, features = excluded.features,
-    limits = excluded.limits, org_kinds = excluded.org_kinds, seat_mode = excluded.seat_mode;
+    limits = excluded.limits, org_kinds = excluded.org_kinds, seat_mode = excluded.seat_mode, machine_access = excluded.machine_access,
+    machine_features = excluded.machine_features, machine_included = excluded.machine_included;
 
 -- name: GetOrg :one
 SELECT * FROM entitlements_orgs WHERE realm_id = $1 AND id = $2;
@@ -20,14 +22,14 @@ ON CONFLICT (realm_id, id) DO UPDATE SET kind = excluded.kind;
 SELECT * FROM entitlements_entitlements WHERE realm_id = $1 AND id = $2;
 
 -- name: CreateEntitlement :exec
-INSERT INTO entitlements_entitlements (realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at,
-    status, suspend_reason, suspended_at, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
+INSERT INTO entitlements_entitlements (realm_id, id, org_id, plan_id, seats, machine_seats, source, source_ref, payer_org_id, starts_at,
+    ends_at, status, suspend_reason, suspended_at, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15);
 
 -- name: UpdateEntitlement :execrows
-UPDATE entitlements_entitlements SET org_id = $1, plan_id = $2, seats = $3, source = $4, source_ref = $5, payer_org_id = $6,
-    starts_at = $7, ends_at = $8, status = $9, suspend_reason = $10, suspended_at = $11, created_at = $12
-WHERE realm_id = $13 AND id = $14;
+UPDATE entitlements_entitlements SET org_id = $1, plan_id = $2, seats = $3, machine_seats = $4, source = $5, source_ref = $6, payer_org_id = $7,
+    starts_at = $8, ends_at = $9, status = $10, suspend_reason = $11, suspended_at = $12, created_at = $13
+WHERE realm_id = $14 AND id = $15;
 
 -- name: ListEntitlementsByOrg :many
 SELECT * FROM entitlements_entitlements WHERE realm_id = $1 AND org_id = $2 ORDER BY created_at, id;
@@ -36,12 +38,12 @@ SELECT * FROM entitlements_entitlements WHERE realm_id = $1 AND org_id = $2 ORDE
 SELECT * FROM entitlements_seats WHERE realm_id = $1 AND id = $2;
 
 -- name: CreateSeat :exec
-INSERT INTO entitlements_seats (realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO entitlements_seats (realm_id, id, entitlement_id, holder_type, user_id, starts_at, ends_at, end_reason)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: UpdateSeat :execrows
-UPDATE entitlements_seats SET entitlement_id = $1, user_id = $2, starts_at = $3, ends_at = $4, end_reason = $5
-WHERE realm_id = $6 AND id = $7;
+UPDATE entitlements_seats SET entitlement_id = $1, holder_type = $2, user_id = $3, starts_at = $4, ends_at = $5, end_reason = $6
+WHERE realm_id = $7 AND id = $8;
 
 -- name: ListSeatsByEntitlement :many
 SELECT * FROM entitlements_seats WHERE realm_id = $1 AND entitlement_id = $2 ORDER BY starts_at, id;

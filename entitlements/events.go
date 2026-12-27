@@ -29,7 +29,7 @@ func (s *Service) ReleaseMemberSeats(ctx context.Context, realmID, orgID, userID
 				return err
 			}
 			for _, a := range seats {
-				if a.UserID != userID || !a.Active(now) {
+				if a.Holder() != HolderUser || a.UserID != userID || !a.Active(now) {
 					continue
 				}
 				a.EndsAt, a.EndReason = &now, reason
@@ -64,7 +64,7 @@ func (s *Service) TransferMemberSeats(ctx context.Context, realmID, orgID, from,
 			}
 			moved, has := false, false
 			for _, a := range seats {
-				if !a.Active(now) {
+				if a.Holder() != HolderUser || !a.Active(now) {
 					continue
 				}
 				switch a.UserID {
@@ -81,7 +81,7 @@ func (s *Service) TransferMemberSeats(ctx context.Context, realmID, orgID, from,
 			}
 			if moved && !has && e.InEffect(now) {
 				if err := tx.CreateSeat(ctx, SeatAssignment{ID: id.NewExternal(id.SeatAssignment), RealmID: realmID, EntitlementID: e.ID,
-					UserID: into, StartsAt: now}); err != nil {
+					HolderType: HolderUser, UserID: into, StartsAt: now}); err != nil {
 					return err
 				}
 			}
@@ -125,8 +125,8 @@ func (s *Service) OpenSeats(ctx context.Context, afterRealm, afterID string, lim
 	return out, err
 }
 
-// ReleaseStaleSeat はシートの割り当てを今終え（理由 membership_ended）、同じトランザクションで知らせ（NoticeSeatReleased）を
-// 残す（所属の見直し）。既に終わっていれば何もせず、released は false。
+// ReleaseStaleSeat はシートの割り当てを今終え（理由は人なら membership_ended、サービスアカウントなら service_account_ended）、
+// 同じトランザクションで知らせ（NoticeSeatReleased）を残す（所属の見直し）。既に終わっていれば何もせず、released は false。
 func (s *Service) ReleaseStaleSeat(ctx context.Context, realmID, seatID string) (a SeatAssignment, released bool, err error) {
 	err = s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
 		released = false
@@ -139,6 +139,9 @@ func (s *Service) ReleaseStaleSeat(ctx context.Context, realmID, seatID string) 
 			return nil
 		}
 		a.EndsAt, a.EndReason = &now, SeatReleasedMembership
+		if a.Holder() == HolderServiceAccount {
+			a.EndReason = SeatReleasedServiceAccount
+		}
 		if err := tx.UpdateSeat(ctx, a); err != nil {
 			return err
 		}

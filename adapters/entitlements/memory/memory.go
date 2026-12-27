@@ -72,6 +72,11 @@ func clonePlan(p entitlements.Plan) entitlements.Plan {
 	p.Features = slices.Clone(p.Features)
 	p.Limits = maps.Clone(p.Limits)
 	p.OrgKinds = slices.Clone(p.OrgKinds)
+	p.MachineFeatures = slices.Clone(p.MachineFeatures)
+	if p.MachineIncluded != nil {
+		n := *p.MachineIncluded
+		p.MachineIncluded = &n
+	}
 	return p
 }
 

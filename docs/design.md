@@ -1361,6 +1361,14 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   連携先はそれまでデータを残す。判定の API は `stale_if_error`（連携先の、落ちたときに写しを使ってよい秒数）を返す
 - 日数は設定ファイルの `entitlements` に全体の値（`unpaid_suspension` 既定 7 日・`data_retention` 30 日・`stale_if_error` 24 時間）を置き、
   `entitlements.services.<service>` で連携先ごとに上書きする（引く順は連携先 → 全体 → 既定値）
+- サービスアカウントは人のシートと別の枠で数える（ADR 0147）。プランの `machine_access`（`none` 既定・`all`・`assigned`）と
+  `machine_features`（サービスアカウントが使える機能。`features` の一部）で開き方を決め、`assigned` ならシートの割り当てに
+  `service_account_id`（その Org に属し、削除・停止されていないもの）を渡して枠を割り当てる。枠は無料枠と利用権の `machine_seats`
+  （買い足した数。`:set-seats` で変える。0 にもできる）の和まで。無料枠はプランの `machine_included` → 連携先の
+  `entitlements.services.<service>.machine_included` → 全体の `machine_included` → 既定 3 の順で引く。判定の API は `user_id` が
+  `sva_` ならサービスアカウントとして判定し、機能を含むプランはあるがサービスアカウントに開いていなければ `not_for_service_accounts`。
+  今までのプランは `none` で、`all_members` のプランでもサービスアカウントは通らない。1 時間ごとの見直しで、削除・停止されたか
+  Org から外れたサービスアカウントの枠を空ける（理由 `service_account_ended`）
 - 監査ログは entitlements の変更をコミットした後で IAM の Storage に書く（`entitlement_plan.created`・`entitlement.granted`・
   `entitlement.suspended`・`entitlement.resumed`・`entitlement.ended`・`entitlement.seats_changed`・`entitlement_seat.assigned`・
   `entitlement_seat.released`）。書けなければ 500 を返すが、変更は残る

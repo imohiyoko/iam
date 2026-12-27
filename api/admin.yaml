@@ -3699,8 +3699,11 @@ paths:
         realm 全体の `authz:check` が要る（無ければ `403`。ADR 0121 と同じ）。フィーチャー `entitlements` が動いていなければ
         `404 entitlements_disabled`。`org_id` と `user_id` はトークンの `org_id` と `sub`。その人が Org の使えるメンバーであることは
         呼び出し元が IAM（トークン・`authz:check`）で確かめている前提で、ここではプランとシートだけを見る。
+        `user_id` がサービスアカウント（`sva_`）なら、プランの `machine_access`・`machine_features` とサービスアカウントの枠で
+        判定する（ADR 0147）。
         拒むときの `reason` は `not_in_plan`（どの利用権のプランにも無い。上位プランの案内）、`payment_required`（一時停止中。
-        支払いの案内）、`no_seat`（シートが無い。管理者への依頼）。`limits` はこの人が今使える同じ連携先の利用権の数の上限
+        支払いの案内）、`no_seat`（シートが無い。管理者への依頼）、`not_for_service_accounts`（機能を含むプランはあるが、
+        サービスアカウントに開いていない）。`limits` はこの人が今使える同じ連携先の利用権の数の上限
         （名前ごとに大きい方）で、今の数との比較は連携先がする。機能の名前の形が正しくなければ `400 invalid_feature`。
       requestBody:
         required: true
@@ -3821,8 +3824,10 @@ paths:
       operationId: setEntitlementSeats
       summary: 利用権のシート数を変える
       description: |
-        権限 `entitlements:manage`。増やすのも減らすのも呼んだ時点で効く（減らす日を決めるのは契約の側）。今の割り当ての数より
-        減らせない（`409 seats_exhausted`。先に外す人を選ぶ）。シート制でないプランは `409 not_seat_based`。
+        権限 `entitlements:manage`。`seats`（人のシート数）と `machine_seats`（買い足したサービスアカウントの枠の数。ADR 0147）の
+        少なくとも 1 つ。増やすのも減らすのも呼んだ時点で効く（減らす日を決めるのは契約の側）。今の割り当ての数より
+        減らせない（`409 seats_exhausted`。先に外すものを選ぶ。枠は無料枠を足した数で比べる）。`seats` は人のシート制でないプラン、
+        `machine_seats` は `machine_access` が `assigned` でないプランでは `409 not_seat_based`。
         `entitlement.seats_changed` を監査ログに残す。
       parameters:
         - { name: entitlement_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
@@ -3863,9 +3868,12 @@ paths:
       operationId: assignSeat
       summary: シートを割り当てる
       description: |
-        権限 `entitlements:manage`。`user_id` はユーザーの ID。シート数までで、足りなければ `409 seats_exhausted`（待機列は無い）。
-        同じ人にはもう割り当てていれば `409 seat_already_assigned`、シート制でないプランは `409 not_seat_based`、
-        使えない利用権は `409 entitlement_ended`。`entitlement_seat.assigned` を監査ログに残す。
+        権限 `entitlements:manage`。`user_id`（人のシート）か `service_account_id`（サービスアカウントの枠。ADR 0147）のどちらか
+        1 つ。人は Org の使えるメンバー、サービスアカウントはその Org に属し、削除・停止されていないものだけ（`409 not_a_member`）。
+        人はシート数まで、サービスアカウントは無料枠と `machine_seats` の和までで、足りなければ `409 seats_exhausted`（待機列は無い）。
+        同じ相手にもう割り当てていれば `409 seat_already_assigned`、人のシート制でない（サービスアカウントでは `machine_access` が
+        `assigned` でない）プランは `409 not_seat_based`、使えない利用権は `409 entitlement_ended`。`entitlement_seat.assigned` を
+        監査ログに残す。
       parameters:
         - { name: entitlement_id, in: path, required: true, schema: { type: string, maxLength: 64 } }
       requestBody:
@@ -6191,9 +6199,23 @@ components:
           minItems: 1
           items: { type: string, enum: [personal, shared] }
         seat_mode: { type: string, enum: [all_members, assigned] }
+        machine_access:
+          type: string
+          enum: [none, all, assigned]
+          description: サービスアカウントへの開き方（ADR 0147）。省けば none（使えない）。all は Org のサービスアカウントすべて、assigned は枠を割り当てたものだけ
+        machine_features:
+          type: array
+          maxItems: 500
+          items: { type: string, maxLength: 162 }
+          description: サービスアカウントが使える機能（features の一部）。machine_access が none なら省く、それ以外は 1 つ以上
+        machine_included:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: 無料のサービスアカウントの枠の数（machine_access が assigned のとき）。省けば連携先の設定（entitlements.services.<連携先>.machine_included、既定 3）
     EntitlementPlan:
       type: object
-      required: [id, service, name, features, limits, org_kinds, seat_mode]
+      required: [id, service, name, features, limits, org_kinds, seat_mode, machine_access, machine_features]
       properties:
         id: { type: string }
         service: { type: string }
@@ -6208,6 +6230,13 @@ components:
           type: array
           items: { type: string, enum: [personal, shared] }
         seat_mode: { type: string, enum: [all_members, assigned] }
+        machine_access: { type: string, enum: [none, all, assigned] }
+        machine_features:
+          type: array
+          items: { type: string }
+        machine_included:
+          type: integer
+          description: プランで決めた無料のサービスアカウントの枠の数。無ければ連携先の設定に従う
     EntitlementInput:
       type: object
       required: [org_id, plan_id, source]
@@ -6215,6 +6244,11 @@ components:
         org_id: { type: string, maxLength: 64 }
         plan_id: { type: string, maxLength: 64 }
         seats: { type: integer, minimum: 0, maximum: 1000000 }
+        machine_seats:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: 買い足したサービスアカウントの枠の数（プランの machine_access が assigned のとき。既定 0）。使える枠は無料枠とこの数の和
         source: { type: string, enum: [subscription, benefit, trial, manual], description: 出どころ（契約・福利厚生・試用・手動） }
         source_ref: { type: string, maxLength: 256, description: 出どころの記録の参照（外部の決済の契約など） }
         payer_org_id: { type: string, maxLength: 64 }
@@ -6222,12 +6256,16 @@ components:
         ends_at: { type: string, format: date-time }
     Entitlement:
       type: object
-      required: [id, org_id, plan_id, seats, source, payer_org_id, starts_at, status, created_at]
+      required: [id, org_id, plan_id, seats, machine_seats, source, payer_org_id, starts_at, status, created_at]
       properties:
         id: { type: string }
         org_id: { type: string }
         plan_id: { type: string }
         seats: { type: integer }
+        machine_seats: { type: integer, description: 買い足したサービスアカウントの枠の数 }
+        machine_capacity:
+          type: integer
+          description: サービスアカウントの枠の数（無料枠と machine_seats の和）。プランの machine_access が assigned のときだけ
         source: { type: string, enum: [subscription, benefit, trial, manual] }
         source_ref: { type: string }
         payer_org_id: { type: string }
@@ -6255,24 +6293,32 @@ components:
         reason: { type: string, minLength: 1, maxLength: 64, description: "停止の理由（未払いは `unpaid`）" }
     EntitlementSeatsInput:
       type: object
-      required: [seats]
+      description: seats と machine_seats の少なくとも 1 つ。省いた方は変えない
       properties:
-        seats: { type: integer, minimum: 1, maximum: 1000000 }
+        seats: { type: integer, minimum: 1, maximum: 1000000, description: 人のシート数（プランの seat_mode が assigned のとき） }
+        machine_seats:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          description: 買い足したサービスアカウントの枠の数（プランの machine_access が assigned のとき。0 にもできる）
     SeatAssignmentInput:
       type: object
-      required: [user_id]
+      description: user_id と service_account_id のどちらか 1 つ
       properties:
-        user_id: { type: string, maxLength: 64 }
+        user_id: { type: string, maxLength: 64, description: 人のシートを割り当てるユーザー }
+        service_account_id: { type: string, maxLength: 64, description: 枠を割り当てる、その Org に属するサービスアカウント（ADR 0147） }
     SeatAssignment:
       type: object
-      required: [id, entitlement_id, user_id, starts_at]
+      required: [id, entitlement_id, holder_type, starts_at]
       properties:
         id: { type: string }
         entitlement_id: { type: string }
-        user_id: { type: string }
+        holder_type: { type: string, enum: [user, service_account], description: 人のシートか、サービスアカウントの枠か }
+        user_id: { type: string, description: holder_type が user のとき }
+        service_account_id: { type: string, description: holder_type が service_account のとき }
         starts_at: { type: string, format: date-time }
         ends_at: { type: string, format: date-time }
-        end_reason: { type: string, enum: [released, membership_ended, entitlement_ended, merged] }
+        end_reason: { type: string, enum: [released, membership_ended, entitlement_ended, merged, service_account_ended] }
     SeatAssignments:
       type: object
       required: [seats]
@@ -6285,14 +6331,17 @@ components:
       required: [org_id, user_id, feature]
       properties:
         org_id: { type: string, maxLength: 64 }
-        user_id: { type: string, maxLength: 64 }
+        user_id:
+          type: string
+          maxLength: 64
+          description: 判定する主体。サービスアカウント（sva_）ならサービスアカウントとして判定する（ADR 0147）。人の代わりに動くトークンでは借りた人（sub）
         feature: { type: string, maxLength: 162 }
     EntitlementCheckResult:
       type: object
       required: [allowed, entitlement_ids, limits, stale_if_error]
       properties:
         allowed: { type: boolean }
-        reason: { type: string, enum: [not_in_plan, payment_required, no_seat] }
+        reason: { type: string, enum: [not_in_plan, payment_required, no_seat, not_for_service_accounts] }
         entitlement_ids:
           type: array
           items: { type: string }

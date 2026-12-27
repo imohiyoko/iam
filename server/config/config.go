@@ -843,21 +843,26 @@ type Entitlements struct {
 	// Storage は entitlements の表を置く場所。項目ごと省略すると IAM の storage と同じ設定（同じ DB の entitlements_ の表）。
 	// 別の DB を指せば、IAM の DB と別に運べる。
 	Storage Adapter `yaml:"storage"`
-	// 日数の全体の値（0 なら既定値：未払いの一時停止から終了まで 7 日、終了後のデータの保持 30 日、落ちたときに写しを使う長さ 24 時間）。
+	// 日数の全体の値（0 なら既定値：未払いの一時停止から終了まで 7 日、終了後のデータの保持 30 日、落ちたときに写しを使う長さ 24 時間）
+	// と、無料のサービスアカウントの枠の全体の値（省けば 3。ADR 0147）。
 	EntitlementsTiming `yaml:",inline"`
 	// Services は連携先（プランの service）ごとの上書き。0 の項目は全体の値を使う。
 	Services map[string]EntitlementsTiming `yaml:"services"`
 }
 
-// EntitlementsTiming は entitlements の日数（ADR 0131 の「日数の設定」）。
+// EntitlementsTiming は entitlements の日数（ADR 0131 の「日数の設定」）と無料のサービスアカウントの枠（ADR 0147）。
 type EntitlementsTiming struct {
 	UnpaidSuspension Duration `yaml:"unpaid_suspension"`
 	DataRetention    Duration `yaml:"data_retention"`
 	StaleIfError     Duration `yaml:"stale_if_error"`
+	// MachineIncluded は無料のサービスアカウントの枠の数。省けば上の段（全体の値、無ければ 3）。0 は無料枠なし。
+	// プランの machine_included で上書きできる。
+	MachineIncluded *int `yaml:"machine_included"`
 }
 
 func (t EntitlementsTiming) timing() entitlements.Timing {
-	return entitlements.Timing{UnpaidSuspension: t.UnpaidSuspension.D(), DataRetention: t.DataRetention.D(), StaleIfError: t.StaleIfError.D()}
+	return entitlements.Timing{UnpaidSuspension: t.UnpaidSuspension.D(), DataRetention: t.DataRetention.D(), StaleIfError: t.StaleIfError.D(),
+		MachineIncluded: t.MachineIncluded}
 }
 
 // EntitlementsSettings は entitlements の日数の設定を返す。
@@ -874,6 +879,9 @@ func (c Config) validateEntitlements() []string {
 	check := func(where string, t EntitlementsTiming) {
 		if t.UnpaidSuspension < 0 || t.DataRetention < 0 || t.StaleIfError < 0 {
 			problems = append(problems, where+": durations must not be negative")
+		}
+		if t.MachineIncluded != nil && (*t.MachineIncluded < 0 || *t.MachineIncluded > entitlements.MaxSeats) {
+			problems = append(problems, where+": machine_included must be between 0 and 1000000")
 		}
 	}
 	check("entitlements", c.Entitlements.EntitlementsTiming)

@@ -38,6 +38,7 @@ type EntitlementsEntitlement struct {
 	SuspendReason string
 	CreatedAt     string
 	SuspendedAt   sql.NullString
+	MachineSeats  int64
 }
 
 type EntitlementsNotice struct {
@@ -56,14 +57,17 @@ type EntitlementsOrg struct {
 }
 
 type EntitlementsPlan struct {
-	RealmID  string
-	ID       string
-	Service  string
-	Name     string
-	Features string
-	Limits   string
-	OrgKinds string
-	SeatMode string
+	RealmID         string
+	ID              string
+	Service         string
+	Name            string
+	Features        string
+	Limits          string
+	OrgKinds        string
+	SeatMode        string
+	MachineAccess   string
+	MachineFeatures string
+	MachineIncluded sql.NullInt64
 }
 
 type EntitlementsSeat struct {
@@ -74,4 +78,5 @@ type EntitlementsSeat struct {
 	StartsAt      string
 	EndsAt        sql.NullString
 	EndReason     string
+	HolderType    string
 }
