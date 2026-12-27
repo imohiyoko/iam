@@ -3267,6 +3267,279 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /v1/me/orgs/{id}/service-accounts:
+    get:
+      operationId: listMyOrgServiceAccounts
+      summary: Org のサービスアカウントの一覧（ADR 0141）
+      description: |
+        Org の権限 `org:service_accounts`（組み込みのロールでは owner と admin。以下のサービスアカウントの操作も同じ）。削除したものは出ない。
+        フィーチャー `org_service_accounts` が動いていなければ 404。個人 Org は `409 personal_org`。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: after, in: query, schema: { type: string }, description: 前の応答の next_cursor }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 100 } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrgServiceAccounts" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    post:
+      operationId: createMyOrgServiceAccount
+      summary: Org のサービスアカウントを作る
+      description: |
+        認証情報は別に足す。直近の本人確認が要る（`max_auth_age` と名前空間 `me` の要件 `me:org_service_accounts`。満たさなければ
+        `401 reauthentication_required`。以下の変更の操作も同じ）。1 つの Org が持てる数には上限がある（`service_accounts.max_per_org`。
+        `409 too_many_service_accounts`）。ロールは `/v1/me/orgs/{id}/role-bindings` で付ける。`service_account.created` を監査ログに残す。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrgServiceAccountInput" }
+      responses:
+        "201":
+          description: 作った
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrgServiceAccount" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/orgs/{id}/service-accounts/{service_account_id}:
+    get:
+      operationId: getMyOrgServiceAccount
+      summary: Org のサービスアカウントの1件
+      description: |
+        ほかの Org のもの、realm のもの、削除したものは 404。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: service_account_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrgServiceAccount" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      operationId: deleteMyOrgServiceAccount
+      summary: Org のサービスアカウントを削除する
+      description: |
+        サービスアカウントの権限を、自分がすべて持っていなければならない（`403 permission_denied`。以下の変更の操作も同じ）。
+        発行済みのトークンも次の検証から使えない。戻せない。`service_account.deleted` を監査ログに残す。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: service_account_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: 削除した
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials:
+    get:
+      operationId: listMyOrgServiceAccountCredentials
+      summary: サービスアカウントの認証情報の一覧（無効化したものも含む）
+      description: |
+        作成の順。秘密は返さない。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: service_account_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrgServiceAccountCredentials" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    post:
+      operationId: createMyOrgServiceAccountCredential
+      summary: サービスアカウントに認証情報を足す
+      description: |
+        `api_key` と `client_secret` は応答の `secret` を1度だけ返す。`private_key_jwt` は公開鍵の JWK（`public_key`）と `alg` が要る。
+        使える認証情報は 10 個まで（`409 too_many_credentials`）。`service_account.credential_created` を監査ログに残す。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: service_account_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrgServiceAccountCredentialInput" }
+      responses:
+        "201":
+          description: 足した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrgServiceAccountCredential" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials/{credential_id}:revoke:
+    post:
+      operationId: revokeMyOrgServiceAccountCredential
+      summary: サービスアカウントの認証情報を無効化する
+      description: |
+        その認証情報で発行したトークンも次の検証から使えない。無効化済みならそのまま。`service_account.credential_revoked` を監査ログに残す。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: service_account_id, in: path, required: true, schema: { type: string } }
+        - { name: credential_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 無効化した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrgServiceAccountCredential" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions:
+    get:
+      operationId: listMyOrgServiceAccountSuspensions
+      summary: サービスアカウントの停止の一覧
+      description: |
+        Org の管理者による停止（`customer_request`）だけ。運営者による停止は出ない（サービスアカウントの `available` は false になる）。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: service_account_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrgServiceAccountSuspensions" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    post:
+      operationId: suspendMyOrgServiceAccount
+      summary: サービスアカウントを停止する（種別は customer_request。4.7）
+      description: |
+        `starts_at` を省略か過去なら今から、未来なら予約。`ends_at` を省略で無期限。停止中は発行済みのトークンも使えず、解除すれば戻る。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: service_account_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrgServiceAccountSuspendInput" }
+      responses:
+        "201":
+          description: 停止した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrgServiceAccountSuspension" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions/{suspension_id}:lift:
+    post:
+      operationId: liftMyOrgServiceAccountSuspension
+      summary: サービスアカウントの停止を解除する（customer_request だけ）
+      description: |
+        既に解除・終了していれば何もせず 200。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: service_account_id, in: path, required: true, schema: { type: string } }
+        - { name: suspension_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrgServiceAccountLiftInput" }
+      responses:
+        "200":
+          description: 解除した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrgServiceAccountSuspension" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/orgs/{id}/service-account-resources:
+    get:
+      operationId: listMyOrgServiceAccountResources
+      summary: Org のサービスアカウントが resource に指定できる API の一覧
+      description: |
+        運営者が Org のサービスアカウントに開いたリソース（RFC 8707。ADR 0112・0141）だけ。フィーチャー `resource_indicators` が動いていなければ空。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 成功
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrgServiceAccountResources" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Denied" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /v1/me/orgs/{id}/access-reviews:
     get:
       operationId: listMyOrgAccessReviews
@@ -4412,6 +4685,106 @@ components:
               type: object
               description: すべての警告のコードのアクション（フィーチャー warnings が動いていなければ空）
               additionalProperties: { type: string, enum: [ignore, warn, deny] }
+    OrgServiceAccount:
+      type: object
+      required: [id, name, available, created_at]
+      properties:
+        id: { type: string, description: client credentials の client_id にもなる }
+        name: { type: string }
+        valid_from: { type: string, format: date-time }
+        valid_until: { type: string, format: date-time }
+        available: { type: boolean, description: 今使えるか（停止・有効期間・Org の状態） }
+        created_by: { type: string }
+        created_at: { type: string, format: date-time }
+    OrgServiceAccountInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        valid_from: { type: string, format: date-time }
+        valid_until: { type: string, format: date-time }
+    OrgServiceAccountCredential:
+      type: object
+      required: [id, type, created_at, active]
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [api_key, client_secret, private_key_jwt] }
+        alg: { type: string }
+        public_key: { type: object, additionalProperties: true, description: private_key_jwt の公開鍵（JWK） }
+        secret: { type: string, description: api_key と client_secret を作ったときだけ、1度だけ返す }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
+        active: { type: boolean, description: 今使えるか }
+    OrgServiceAccountCredentialInput:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [api_key, client_secret, private_key_jwt] }
+        public_key: { type: object, additionalProperties: true, description: private_key_jwt の公開鍵（JWK） }
+        alg: { type: string, enum: [ES256, EdDSA, ML-DSA-65] }
+        expires_at: { type: string, format: date-time }
+    OrgServiceAccountSuspension:
+      type: object
+      required: [id, service_account_id, category, reason, starts_at, active, created_at]
+      properties:
+        id: { type: string }
+        service_account_id: { type: string }
+        category: { type: string }
+        reason: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        active: { type: boolean, description: 今停止中か }
+        created_at: { type: string, format: date-time }
+        lifted_at: { type: string, format: date-time }
+    OrgServiceAccountSuspendInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 1000 }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+    OrgServiceAccountLiftInput:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, maxLength: 1000 }
+    OrgServiceAccountResource:
+      type: object
+      required: [uri, name, scopes]
+      properties:
+        uri: { type: string, description: "`resource` の値（aud になる）" }
+        name: { type: string }
+        scopes: { type: array, items: { type: string } }
+    OrgServiceAccounts:
+      type: object
+      required: [service_accounts]
+      properties:
+        service_accounts:
+          type: array
+          items: { $ref: "#/components/schemas/OrgServiceAccount" }
+        next_cursor: { type: string, description: 続きがあるときだけ }
+    OrgServiceAccountCredentials:
+      type: object
+      required: [credentials]
+      properties:
+        credentials:
+          type: array
+          items: { $ref: "#/components/schemas/OrgServiceAccountCredential" }
+    OrgServiceAccountSuspensions:
+      type: object
+      required: [suspensions]
+      properties:
+        suspensions:
+          type: array
+          items: { $ref: "#/components/schemas/OrgServiceAccountSuspension" }
+    OrgServiceAccountResources:
+      type: object
+      required: [resources]
+      properties:
+        resources:
+          type: array
+          items: { $ref: "#/components/schemas/OrgServiceAccountResource" }
     OrgSuspension:
       type: object
       required: [id, membership_id, category, reason, starts_at, active, created_at]

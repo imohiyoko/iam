@@ -592,6 +592,23 @@ func (c *Checker) Grants(ctx context.Context, tx port.Tx, realmID string, p Prin
 	return out, nil
 }
 
+// Assigned は主体に置いてある、期限の過ぎていない付与（Group から効くものを含む）を、今その所属が使えるかを見ずに集める。
+// 主体を操作してよいかの検査に使う：停止中・有効期間の外の主体も、また使えるようになればこの権限を持つ（ADR 0141）。
+func (c *Checker) Assigned(ctx context.Context, tx port.Tx, realmID string, p Principal) ([]Grant, error) {
+	bs, err := tx.RoleBindings().ListEffective(ctx, realmID, p.Type, p.ID, c.NestedGroups)
+	if err != nil {
+		return nil, err
+	}
+	now := c.Clock.Now()
+	var out []Grant
+	for _, b := range bs {
+		if perms := permissionsOf(b); len(perms) > 0 && !b.Valid.Expired(now) {
+			out = append(out, Grant{ResourceType: b.ResourceType, ResourceID: b.ResourceID, Permissions: perms, Role: b.Role, Valid: b.Valid})
+		}
+	}
+	return out, nil
+}
+
 // permissionsOf は付与のロールの権限を返す。組み込みの Org のロールは付与では効かせない（org_role から効く）。
 // 独自のロールは、その付与の範囲（realm 共通か、同じ Org）のものだけが効く。消えたロールは権限を持たない。
 func permissionsOf(b port.EffectiveBinding) []string {

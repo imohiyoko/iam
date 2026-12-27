@@ -26,8 +26,10 @@ var (
 	ErrInvalidName = errs.WithCode(errs.KindInvalid, "invalid_name", "name is required and at most 100 characters")
 	ErrInvalidType = errs.WithCode(errs.KindInvalid, "invalid_credential_type", "unknown credential type")
 	// ErrInvalidExpiry は期限が過去。
-	ErrInvalidExpiry      = errs.WithCode(errs.KindInvalid, "invalid_expires_at", "expires_at must be in the future")
-	ErrTooMany            = errs.WithCode(errs.KindConflict, "too_many_credentials", "too many active credentials")
+	ErrInvalidExpiry = errs.WithCode(errs.KindInvalid, "invalid_expires_at", "expires_at must be in the future")
+	ErrTooMany       = errs.WithCode(errs.KindConflict, "too_many_credentials", "too many active credentials")
+	// ErrTooManyAccounts は Org が持てるサービスアカウントの数の上限（ADR 0141）。
+	ErrTooManyAccounts    = errs.WithCode(errs.KindConflict, "too_many_service_accounts", "too many service accounts in the org")
 	ErrAccountDeleted     = errs.WithCode(errs.KindConflict, "service_account_deleted", "service account is deleted")
 	ErrCredentialNotFound = errs.New(errs.KindNotFound, "credential")
 )
@@ -52,9 +54,18 @@ type Input struct {
 	ValidUntil *time.Time
 }
 
-func (s *Service) record(ctx context.Context, tx port.Tx, realmID, typ string, actor audit.Actor, requestID string, details map[string]any) error {
+// record はサービスアカウント a の出来事を監査ログに残す。Org に属するものは、その Org の出来事にする（Org の監査ログに出る。ADR 0100）。
+func (s *Service) record(ctx context.Context, tx port.Tx, a port.ServiceAccount, typ string, actor audit.Actor, requestID string, details map[string]any) error {
+	var orgID string
+	if a.OrgID != "" {
+		o, err := tx.Orgs().Get(ctx, a.RealmID, a.OrgID)
+		if err != nil {
+			return err
+		}
+		orgID = o.PublicID
+	}
 	_, err := eventlog.Record(ctx, tx, s.Clock, audit.Event{
-		Type: typ, Result: audit.ResultSuccess, RealmID: realmID, Actor: actor, RequestID: requestID, Details: details,
+		Type: typ, Result: audit.ResultSuccess, RealmID: a.RealmID, OrgID: orgID, Actor: actor, RequestID: requestID, Details: details,
 	})
 	return err
 }
@@ -78,7 +89,21 @@ func (s *Service) Create(ctx context.Context, tx port.Tx, realmID string, in Inp
 	if err := tx.ServiceAccounts().Create(ctx, a); err != nil {
 		return port.ServiceAccount{}, err
 	}
-	return a, s.record(ctx, tx, realmID, "service_account.created", actor, requestID, details)
+	return a, s.record(ctx, tx, a, "service_account.created", actor, requestID, details)
+}
+
+// CreateInOrg は Org の管理者の操作として、Org に属するサービスアカウントを作る（ADR 0141）。削除していないものが limit 件あれば
+// ErrTooManyAccounts。数えるのと作るのは同じトランザクションなので、同時に作っても上限を越えない（Storage が書き込みを直列にする）。
+func (s *Service) CreateInOrg(ctx context.Context, tx port.Tx, o port.Org, in Input, limit int, actor audit.Actor, requestID string) (port.ServiceAccount, error) {
+	n, err := tx.ServiceAccounts().CountByOrg(ctx, o.RealmID, o.ID)
+	if err != nil {
+		return port.ServiceAccount{}, err
+	}
+	if n >= limit {
+		return port.ServiceAccount{}, ErrTooManyAccounts
+	}
+	in.Org = &o
+	return s.Create(ctx, tx, o.RealmID, in, actor, requestID)
 }
 
 // Delete はサービスアカウントを論理削除する。以後は認証できず、発行済みのトークンも使えない。既に削除していれば何もしない。
@@ -91,7 +116,7 @@ func (s *Service) Delete(ctx context.Context, tx port.Tx, a port.ServiceAccount,
 		return port.ServiceAccount{}, err
 	}
 	a.DeletedAt = &now
-	return a, s.record(ctx, tx, a.RealmID, "service_account.deleted", actor, requestID, map[string]any{"service_account_id": a.ID})
+	return a, s.record(ctx, tx, a, "service_account.deleted", actor, requestID, map[string]any{"service_account_id": a.ID})
 }
 
 // CredentialInput は足す認証情報。PublicKey と Alg は private_key_jwt だけ。
@@ -151,7 +176,7 @@ func (s *Service) AddCredential(ctx context.Context, tx port.Tx, a port.ServiceA
 	if c.Alg != "" {
 		details["alg"] = c.Alg
 	}
-	return c, secret, s.record(ctx, tx, a.RealmID, "service_account.credential_created", actor, requestID, details)
+	return c, secret, s.record(ctx, tx, a, "service_account.credential_created", actor, requestID, details)
 }
 
 // RevokeCredential はサービスアカウント a の認証情報を無効化する。発行済みのトークンも使えなくなる。
@@ -171,7 +196,7 @@ func (s *Service) RevokeCredential(ctx context.Context, tx port.Tx, a port.Servi
 		return port.ServiceAccountCredential{}, err
 	}
 	c.RevokedAt = &now
-	return c, s.record(ctx, tx, a.RealmID, "service_account.credential_revoked", actor, requestID,
+	return c, s.record(ctx, tx, a, "service_account.credential_revoked", actor, requestID,
 		map[string]any{"service_account_id": a.ID, "credential_id": c.ID})
 }
 

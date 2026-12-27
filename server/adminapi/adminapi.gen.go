@@ -2593,6 +2593,7 @@ type OAuthResource struct {
 	Id                   string    `json:"id"`
 	IntrospectionClients []string  `json:"introspection_clients"`
 	Name                 string    `json:"name"`
+	OrgServiceAccounts   bool      `json:"org_service_accounts"`
 	Scopes               []string  `json:"scopes"`
 	ServiceAccounts      []string  `json:"service_accounts"`
 	UpdatedAt            time.Time `json:"updated_at"`
@@ -2607,7 +2608,11 @@ type OAuthResourceInput struct {
 	// IntrospectionClients このリソースに向けたトークンをイントロスペクションしてよい連携先の client_id。空か省けばどの連携先でもよい（ADR 0120）
 	IntrospectionClients *[]string `json:"introspection_clients,omitempty"`
 	Name                 string    `json:"name"`
-	Scopes               []string  `json:"scopes"`
+
+	// OrgServiceAccounts Org に属するサービスアカウントなら、`service_accounts` に載せなくても `resource` に指定できるようにする（ADR 0141）。Org の管理者が自分で作った
+	// ものも含む。リソースサーバーは、イントロスペクションの `org_id` の範囲だけを許すこと
+	OrgServiceAccounts *bool    `json:"org_service_accounts,omitempty"`
+	Scopes             []string `json:"scopes"`
 
 	// ServiceAccounts client credentials で `resource` に指定してよいサービスアカウントの ID
 	ServiceAccounts *[]string `json:"service_accounts,omitempty"`

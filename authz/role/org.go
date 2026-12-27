@@ -26,11 +26,13 @@ const (
 	PermOrgAuditRead = "org:audit.read"
 	// PermOrgProvision は SCIM での従業員の入社・異動・退職の反映（フィーチャー scim。ADR 0137）。
 	PermOrgProvision = "org:provision"
+	// PermOrgServiceAccounts は Org のサービスアカウントの管理（フィーチャー org_service_accounts。ADR 0141）。
+	PermOrgServiceAccounts = "org:service_accounts"
 )
 
 var orgBuiltin = map[port.OrgRole][]string{
-	port.OrgOwner:  {PermOrgRead, PermOrgInvite, PermOrgRemove, PermOrgSuspend, PermOrgSettings, PermOrgTransfer, PermOrgDelete, PermOrgRoles, PermOrgGroups, PermOrgGroupsRead, PermOrgAuditRead, PermOrgProvision},
-	port.OrgAdmin:  {PermOrgRead, PermOrgInvite, PermOrgRemove, PermOrgSuspend, PermOrgRoles, PermOrgGroups, PermOrgGroupsRead, PermOrgAuditRead},
+	port.OrgOwner:  {PermOrgRead, PermOrgInvite, PermOrgRemove, PermOrgSuspend, PermOrgSettings, PermOrgTransfer, PermOrgDelete, PermOrgRoles, PermOrgGroups, PermOrgGroupsRead, PermOrgAuditRead, PermOrgProvision, PermOrgServiceAccounts},
+	port.OrgAdmin:  {PermOrgRead, PermOrgInvite, PermOrgRemove, PermOrgSuspend, PermOrgRoles, PermOrgGroups, PermOrgGroupsRead, PermOrgAuditRead, PermOrgServiceAccounts},
 	port.OrgMember: {PermOrgRead},
 }
 

@@ -285,7 +285,15 @@ func (a *App) outranks(ctx context.Context, tx port.Tx, p adminPrincipal, target
 func (a *App) outranksPrincipal(ctx context.Context, tx port.Tx, p adminPrincipal, target check.Principal, orgID string) error {
 	// 対象の範囲全体の権限を集め、呼び出し側がすべて持つかを確かめる（Group から効く権限も含む）。リソースを限った付与は、
 	// 呼び出し側が同じリソースでその権限を持つか（範囲全体の付与でもよい）を確かめる。
-	gs, err := a.authz.Grants(ctx, tx, a.realm.ID, target, orgID)
+	var gs []check.Grant
+	var err error
+	if target.Type == port.PrincipalServiceAccount {
+		// サービスアカウントは、停止中や有効期間の外でも置いてある付与で確かめる（止まっている間に鍵を足し、戻ったときに
+		// 強い権限を得る道を塞ぐ。ADR 0141）。
+		gs, err = a.authz.Assigned(ctx, tx, a.realm.ID, target)
+	} else {
+		gs, err = a.authz.Grants(ctx, tx, a.realm.ID, target, orgID)
+	}
 	if err != nil {
 		return err
 	}

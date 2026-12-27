@@ -494,6 +494,10 @@ type ServiceAccountRepo interface {
 	Get(ctx context.Context, realmID, id string) (ServiceAccount, error)
 	// List は realm のサービスアカウント（削除済みを含む）を ID の順に、afterID の次から最大 limit 件返す。
 	List(ctx context.Context, realmID, afterID string, limit int) ([]ServiceAccount, error)
+	// ListByOrg は Org に属するサービスアカウント（削除済みを除く）を ID の順に、afterID の次から最大 limit 件返す（ADR 0141）。
+	ListByOrg(ctx context.Context, realmID, orgID, afterID string, limit int) ([]ServiceAccount, error)
+	// CountByOrg は Org に属するサービスアカウント（削除済みを除く）の数を返す。
+	CountByOrg(ctx context.Context, realmID, orgID string) (int, error)
 	// SetDeleted は at に削除する。既に削除していれば何もしない。無ければ errs.NotFound。
 	SetDeleted(ctx context.Context, realmID, id string, at time.Time) error
 	CreateCredential(ctx context.Context, c ServiceAccountCredential) error

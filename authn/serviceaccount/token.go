@@ -156,7 +156,7 @@ func (s *Service) exchange(ctx context.Context, tx port.Tx, realmID string, req 
 func (s *Service) issue(ctx context.Context, tx port.Tx, realmID string, a port.ServiceAccount, credentialID string, req TokenRequest,
 	requestID string, details map[string]any) (Issued, error) {
 	now := s.Clock.Now()
-	audience, scopes, err := s.target(ctx, tx, realmID, a.ID, req)
+	audience, scopes, err := s.target(ctx, tx, realmID, a, req)
 	if err != nil {
 		return Issued{}, err
 	}
@@ -178,7 +178,7 @@ func (s *Service) issue(ctx context.Context, tx port.Tx, realmID string, a port.
 	if audience != "" {
 		details["resource"], details["scopes"] = audience, scopes
 	}
-	if err := s.record(ctx, tx, realmID, "service_account.token_issued", actor, requestID, details); err != nil {
+	if err := s.record(ctx, tx, a, "service_account.token_issued", actor, requestID, details); err != nil {
 		return Issued{}, err
 	}
 	return Issued{Token: t.ID + "." + secret, ExpiresIn: s.TokenTTL, Account: a, Audience: audience, Scopes: scopes}, nil
@@ -186,14 +186,14 @@ func (s *Service) issue(ctx context.Context, tx port.Tx, realmID string, a port.
 
 // target は resource と scope から、自前の API に向けたトークンの aud とスコープを決める（RFC 8707、ADR 0112）。resource が
 // 無ければ管理 API 向け（空）。フィーチャーが止まっているときの resource は、管理 API 向けのトークンを渡さないよう invalid_target。
-func (s *Service) target(ctx context.Context, tx port.Tx, realmID, accountID string, req TokenRequest) (string, []string, error) {
+func (s *Service) target(ctx context.Context, tx port.Tx, realmID string, a port.ServiceAccount, req TokenRequest) (string, []string, error) {
 	if len(req.Resources) == 0 {
 		return "", nil, nil
 	}
 	if s.Resource == nil || len(req.Resources) != 1 {
 		return "", nil, ErrInvalidTarget
 	}
-	x, err := s.Resource(ctx, tx, realmID, req.Resources[0], accountID)
+	x, err := s.Resource(ctx, tx, realmID, req.Resources[0], a)
 	if errors.Is(err, errs.Invalid) {
 		return "", nil, ErrInvalidTarget
 	}

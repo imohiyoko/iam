@@ -32,6 +32,10 @@ var Feature = feature.Feature{Name: feature.ServiceAccounts, DataVersion: 1}
 // 持つデータは無い。
 var IntrospectionFeature = feature.Feature{Name: feature.APIKeyIntrospection, DataVersion: 1, Requires: []string{feature.ServiceAccounts}}
 
+// OrgFeature は Org の管理者が公開 API で、その Org のサービスアカウントを扱えるようにする（ADR 0141）。持つデータは無い
+// （作ったサービスアカウントは service_accounts のもの）。
+var OrgFeature = feature.Feature{Name: feature.OrgServiceAccounts, DataVersion: 1, Requires: []string{feature.Org, feature.ServiceAccounts}}
+
 // 認証情報の種類。
 const (
 	TypeAPIKey         = "api_key"
@@ -97,10 +101,10 @@ type Authenticator struct {
 	Enabled bool
 	// DeliveryOnly は通知の配信用か（ロールの付与で決まる。authn は authz を import しないため、組み立てる側が渡す）。
 	DeliveryOnly func(ctx context.Context, tx port.Tx, a port.ServiceAccount) (bool, error)
-	// Resource は、サービスアカウント accountID が resource（RFC 8707）に指定してよい自前の API を返す（使えなければ
+	// Resource は、サービスアカウント a が resource（RFC 8707）に指定してよい自前の API を返す（使えなければ
 	// errs.Invalid の invalid_target）。フィーチャー resource_indicators が動いていなければ nil で、resource は受け付けず、
 	// aud を持つトークンも使えない（ADR 0112）。
-	Resource func(ctx context.Context, tx port.Tx, realmID, uri, accountID string) (port.OAuthResource, error)
+	Resource func(ctx context.Context, tx port.Tx, realmID, uri string, a port.ServiceAccount) (port.OAuthResource, error)
 	// Federation は Workload Identity Federation の結び付け（ADR 0116）。フィーチャー workload_identity が動いていなければ nil で、
 	// 結び付けで発行したトークンは使えない。
 	Federation Federation
@@ -244,7 +248,7 @@ func (au Authenticator) tokenAccount(ctx context.Context, tx port.Tx, realmID st
 	if t.Audience == "" {
 		return a, nil
 	}
-	if _, err := au.Resource(ctx, tx, realmID, t.Audience, a.ID); err != nil {
+	if _, err := au.Resource(ctx, tx, realmID, t.Audience, a); err != nil {
 		if errors.Is(err, errs.Invalid) {
 			return port.ServiceAccount{}, ErrInvalid
 		}

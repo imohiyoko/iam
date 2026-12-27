@@ -143,6 +143,12 @@ SELECT * FROM authn_service_accounts WHERE realm_id = ? AND id = ?;
 -- name: ListServiceAccounts :many
 SELECT * FROM authn_service_accounts WHERE realm_id = ? AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim);
 
+-- name: ListOrgServiceAccounts :many
+SELECT * FROM authn_service_accounts WHERE realm_id = ? AND org_id = ? AND deleted_at IS NULL AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim);
+
+-- name: CountOrgServiceAccounts :one
+SELECT count(*) FROM authn_service_accounts WHERE realm_id = ? AND org_id = ? AND deleted_at IS NULL;
+
 -- name: DeleteServiceAccount :execrows
 UPDATE authn_service_accounts SET deleted_at = coalesce(deleted_at, sqlc.arg(at)) WHERE realm_id = sqlc.arg(realm_id) AND id = sqlc.arg(id);
 

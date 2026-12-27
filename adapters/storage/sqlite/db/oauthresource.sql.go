@@ -21,8 +21,8 @@ func (q *Queries) CountOAuthResources(ctx context.Context) (int64, error) {
 }
 
 const createOAuthResource = `-- name: CreateOAuthResource :exec
-INSERT INTO authn_oauth_resources (id, realm_id, uri, name, scopes, clients, service_accounts, introspection_clients, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO authn_oauth_resources (id, realm_id, uri, name, scopes, clients, service_accounts, introspection_clients, org_service_accounts, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateOAuthResourceParams struct {
@@ -34,6 +34,7 @@ type CreateOAuthResourceParams struct {
 	Clients              string
 	ServiceAccounts      string
 	IntrospectionClients string
+	OrgServiceAccounts   int64
 	CreatedAt            string
 	UpdatedAt            string
 }
@@ -48,6 +49,7 @@ func (q *Queries) CreateOAuthResource(ctx context.Context, arg CreateOAuthResour
 		arg.Clients,
 		arg.ServiceAccounts,
 		arg.IntrospectionClients,
+		arg.OrgServiceAccounts,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -72,7 +74,7 @@ func (q *Queries) DeleteOAuthResource(ctx context.Context, arg DeleteOAuthResour
 }
 
 const getOAuthResource = `-- name: GetOAuthResource :one
-SELECT id, realm_id, uri, name, scopes, clients, service_accounts, created_at, updated_at, introspection_clients FROM authn_oauth_resources WHERE realm_id = ? AND id = ?
+SELECT id, realm_id, uri, name, scopes, clients, service_accounts, created_at, updated_at, introspection_clients, org_service_accounts FROM authn_oauth_resources WHERE realm_id = ? AND id = ?
 `
 
 type GetOAuthResourceParams struct {
@@ -94,12 +96,13 @@ func (q *Queries) GetOAuthResource(ctx context.Context, arg GetOAuthResourcePara
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IntrospectionClients,
+		&i.OrgServiceAccounts,
 	)
 	return i, err
 }
 
 const getOAuthResourceByURI = `-- name: GetOAuthResourceByURI :one
-SELECT id, realm_id, uri, name, scopes, clients, service_accounts, created_at, updated_at, introspection_clients FROM authn_oauth_resources WHERE realm_id = ? AND uri = ?
+SELECT id, realm_id, uri, name, scopes, clients, service_accounts, created_at, updated_at, introspection_clients, org_service_accounts FROM authn_oauth_resources WHERE realm_id = ? AND uri = ?
 `
 
 type GetOAuthResourceByURIParams struct {
@@ -121,12 +124,13 @@ func (q *Queries) GetOAuthResourceByURI(ctx context.Context, arg GetOAuthResourc
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.IntrospectionClients,
+		&i.OrgServiceAccounts,
 	)
 	return i, err
 }
 
 const listOAuthResources = `-- name: ListOAuthResources :many
-SELECT id, realm_id, uri, name, scopes, clients, service_accounts, created_at, updated_at, introspection_clients FROM authn_oauth_resources WHERE realm_id = ? ORDER BY created_at, id
+SELECT id, realm_id, uri, name, scopes, clients, service_accounts, created_at, updated_at, introspection_clients, org_service_accounts FROM authn_oauth_resources WHERE realm_id = ? ORDER BY created_at, id
 `
 
 func (q *Queries) ListOAuthResources(ctx context.Context, realmID string) ([]AuthnOauthResource, error) {
@@ -149,6 +153,7 @@ func (q *Queries) ListOAuthResources(ctx context.Context, realmID string) ([]Aut
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.IntrospectionClients,
+			&i.OrgServiceAccounts,
 		); err != nil {
 			return nil, err
 		}
@@ -176,7 +181,7 @@ func (q *Queries) PurgeOAuthResources(ctx context.Context, lim int64) (int64, er
 }
 
 const updateOAuthResource = `-- name: UpdateOAuthResource :execrows
-UPDATE authn_oauth_resources SET uri = ?, name = ?, scopes = ?, clients = ?, service_accounts = ?, introspection_clients = ?, updated_at = ?
+UPDATE authn_oauth_resources SET uri = ?, name = ?, scopes = ?, clients = ?, service_accounts = ?, introspection_clients = ?, org_service_accounts = ?, updated_at = ?
 WHERE realm_id = ? AND id = ?
 `
 
@@ -187,6 +192,7 @@ type UpdateOAuthResourceParams struct {
 	Clients              string
 	ServiceAccounts      string
 	IntrospectionClients string
+	OrgServiceAccounts   int64
 	UpdatedAt            string
 	RealmID              string
 	ID                   string
@@ -200,6 +206,7 @@ func (q *Queries) UpdateOAuthResource(ctx context.Context, arg UpdateOAuthResour
 		arg.Clients,
 		arg.ServiceAccounts,
 		arg.IntrospectionClients,
+		arg.OrgServiceAccounts,
 		arg.UpdatedAt,
 		arg.RealmID,
 		arg.ID,

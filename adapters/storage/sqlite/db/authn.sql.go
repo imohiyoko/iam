@@ -84,6 +84,22 @@ func (q *Queries) CountManagedUsers(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countOrgServiceAccounts = `-- name: CountOrgServiceAccounts :one
+SELECT count(*) FROM authn_service_accounts WHERE realm_id = ? AND org_id = ? AND deleted_at IS NULL
+`
+
+type CountOrgServiceAccountsParams struct {
+	RealmID string
+	OrgID   string
+}
+
+func (q *Queries) CountOrgServiceAccounts(ctx context.Context, arg CountOrgServiceAccountsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOrgServiceAccounts, arg.RealmID, arg.OrgID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countOwnedConnections = `-- name: CountOwnedConnections :one
 SELECT COUNT(*) FROM authn_connections WHERE realm_id = ? AND owner_org_id <> ''
 `
@@ -1373,6 +1389,55 @@ func (q *Queries) ListIdentitiesByUser(ctx context.Context, arg ListIdentitiesBy
 			&i.CreatedAt,
 			&i.RevokedAt,
 			&i.RevokeReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOrgServiceAccounts = `-- name: ListOrgServiceAccounts :many
+SELECT id, realm_id, name, created_at, org_id, valid_from, valid_until, deleted_at, created_by FROM authn_service_accounts WHERE realm_id = ? AND org_id = ? AND deleted_at IS NULL AND id > ?3 ORDER BY id LIMIT ?4
+`
+
+type ListOrgServiceAccountsParams struct {
+	RealmID string
+	OrgID   string
+	After   string
+	Lim     int64
+}
+
+func (q *Queries) ListOrgServiceAccounts(ctx context.Context, arg ListOrgServiceAccountsParams) ([]AuthnServiceAccount, error) {
+	rows, err := q.db.QueryContext(ctx, listOrgServiceAccounts,
+		arg.RealmID,
+		arg.OrgID,
+		arg.After,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuthnServiceAccount
+	for rows.Next() {
+		var i AuthnServiceAccount
+		if err := rows.Scan(
+			&i.ID,
+			&i.RealmID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.OrgID,
+			&i.ValidFrom,
+			&i.ValidUntil,
+			&i.DeletedAt,
+			&i.CreatedBy,
 		); err != nil {
 			return nil, err
 		}

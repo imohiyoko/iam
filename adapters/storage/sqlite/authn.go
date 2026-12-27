@@ -458,6 +458,16 @@ func (r accounts) List(ctx context.Context, realmID, afterID string, limit int) 
 	return rows(rs, err, toServiceAccount)
 }
 
+func (r accounts) ListByOrg(ctx context.Context, realmID, orgID, afterID string, limit int) ([]port.ServiceAccount, error) {
+	rs, err := r.q.ListOrgServiceAccounts(ctx, db.ListOrgServiceAccountsParams{RealmID: realmID, OrgID: orgID, After: afterID, Lim: int64(limit)})
+	return rows(rs, err, toServiceAccount)
+}
+
+func (r accounts) CountByOrg(ctx context.Context, realmID, orgID string) (int, error) {
+	n, err := r.q.CountOrgServiceAccounts(ctx, db.CountOrgServiceAccountsParams{RealmID: realmID, OrgID: orgID})
+	return int(n), mapErr(err)
+}
+
 func (r accounts) SetDeleted(ctx context.Context, realmID, id string, at time.Time) error {
 	n, err := r.q.DeleteServiceAccount(ctx, db.DeleteServiceAccountParams{At: nullTime(&at), RealmID: realmID, ID: id})
 	return affected(n, err, "service account")

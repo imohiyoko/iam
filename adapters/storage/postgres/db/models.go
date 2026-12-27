@@ -185,6 +185,7 @@ type AuthnOauthResource struct {
 	CreatedAt            string
 	UpdatedAt            string
 	IntrospectionClients string
+	OrgServiceAccounts   int64
 }
 
 type AuthnOidcGrant struct {

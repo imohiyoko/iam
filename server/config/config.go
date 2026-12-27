@@ -134,6 +134,9 @@ type Hook struct {
 type ServiceAccounts struct {
 	// TokenTTL は client credentials で発行するアクセストークンの寿命（1 時間以下）。
 	TokenTTL Duration `yaml:"token_ttl"`
+	// MaxPerOrg は Org の管理者が、1 つの Org に作れるサービスアカウントの数の上限（1〜1000。フィーチャー org_service_accounts。ADR 0141）。
+	// 数えるのは削除していないものすべて。運営者は管理 API でこれを越えて作れる。
+	MaxPerOrg int `yaml:"max_per_org"`
 }
 
 // Authz は認可の判定の API の設定。
@@ -991,7 +994,7 @@ func Default() Config {
 			RefreshTokenTTL: Duration(30 * day), RetiredKeyTTL: Duration(7 * day), OfflineIdleTTL: Duration(30 * day), OfflineMaxTTL: Duration(365 * day),
 			DeviceCodeTTL: Duration(10 * time.Minute), DevicePollInterval: Duration(5 * time.Second),
 			CIBATTL: Duration(5 * time.Minute), CIBAPollInterval: Duration(5 * time.Second), PARRequestURITTL: Duration(time.Minute)},
-		ServiceAccounts:      ServiceAccounts{TokenTTL: Duration(10 * time.Minute)},
+		ServiceAccounts:      ServiceAccounts{TokenTTL: Duration(10 * time.Minute), MaxPerOrg: 20},
 		PersonalAccessTokens: PersonalAccessTokens{MaxPerUser: 50},
 		Authz:                Authz{BatchCheckMax: 100},
 	}
@@ -1235,6 +1238,9 @@ func (c Config) Validate() error {
 	}
 	if t := c.ServiceAccounts.TokenTTL; t <= 0 || t > Duration(time.Hour) {
 		problems = append(problems, "service_accounts.token_ttl must be positive and at most 1h")
+	}
+	if n := c.ServiceAccounts.MaxPerOrg; n < 1 || n > 1000 {
+		problems = append(problems, "service_accounts.max_per_org must be between 1 and 1000")
 	}
 	if p := c.PersonalAccessTokens; p.MaxPerUser < 1 || p.MaxPerUser > 1000 || p.MaxLifetime < 0 {
 		problems = append(problems, "personal_access_tokens: max_per_user must be between 1 and 1000 and max_lifetime must not be negative")

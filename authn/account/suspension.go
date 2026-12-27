@@ -89,6 +89,8 @@ type Target struct {
 	Type     port.SuspensionTarget
 	ID       string // 内部 ID
 	PublicID string // 監査ログに出す公開 ID
+	// OrgPublicID は、停止を Org の出来事にする（その Org の監査ログに出す）ときの、Org の公開 ID。Org の管理者による停止だけ。
+	OrgPublicID string
 }
 
 // UserTarget はユーザーの停止の対象。
@@ -165,6 +167,9 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 	}
 	key := t.label() + "_id"
 	boundary := map[string]any{key: t.PublicID, "suspension_id": sp.PublicID, "category": sp.Category}
+	if t.OrgPublicID != "" {
+		boundary["org_id"] = t.OrgPublicID
+	}
 	// ログインを止めない停止は、境界のイベントで連携先に知らせない（SSF の account-disabled など。ADR 0130）。
 	if !sp.BlocksLogin() {
 		boundary["blocks_login"] = false
@@ -199,7 +204,7 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 	if !sp.BlocksLogin() {
 		details["blocks_login"] = false
 	}
-	return sp, true, s.record(ctx, tx, realmID, t.label()+".suspended", actor, requestID, details)
+	return sp, true, s.recordOrg(ctx, tx, realmID, t.OrgPublicID, t.label()+".suspended", actor, requestID, details)
 }
 
 func dedupe(xs []string) []string {
@@ -248,6 +253,11 @@ func byExternalRef(ctx context.Context, tx port.Tx, realmID string, t Target, ca
 // LiftSuspension は停止を解除する。既に解除・終了していれば何もせずそのまま返す。予約した境界のイベントは取り消す。
 // reason は解除の理由（停止の行に保存し、監査ログに出す。ADR 0130）。本人が自分の停止を解除できないことと、種別ごとの権限は呼び出し側で確かめる（4.7、4.11）。
 func (s *Service) LiftSuspension(ctx context.Context, tx port.Tx, realmID string, sp port.Suspension, reason string, actor audit.Actor, requestID string) (port.Suspension, error) {
+	return s.LiftOrgSuspension(ctx, tx, realmID, "", sp, reason, actor, requestID)
+}
+
+// LiftOrgSuspension は LiftSuspension と同じで、解除を Org orgPublicID の出来事にする（Target.OrgPublicID と同じ扱い。空なら realm）。
+func (s *Service) LiftOrgSuspension(ctx context.Context, tx port.Tx, realmID, orgPublicID string, sp port.Suspension, reason string, actor audit.Actor, requestID string) (port.Suspension, error) {
 	if !validReason(reason) {
 		return port.Suspension{}, ErrReason
 	}
@@ -268,7 +278,7 @@ func (s *Service) LiftSuspension(ctx context.Context, tx port.Tx, realmID string
 		return port.Suspension{}, err
 	}
 	details[string(sp.TargetType)+"_id"] = publicID
-	return sp, s.record(ctx, tx, realmID, string(sp.TargetType)+".suspension_lifted", actor, requestID, details)
+	return sp, s.recordOrg(ctx, tx, realmID, orgPublicID, string(sp.TargetType)+".suspension_lifted", actor, requestID, details)
 }
 
 // TargetPublicID は停止の対象の公開 ID を返す。

@@ -581,6 +581,27 @@ func (r accounts) List(_ context.Context, realmID, afterID string, limit int) ([
 	return out[:min(limit, len(out))], nil
 }
 
+func (r accounts) ListByOrg(_ context.Context, realmID, orgID, afterID string, limit int) ([]port.ServiceAccount, error) {
+	var out []port.ServiceAccount
+	for _, a := range r.t.s.accounts {
+		if a.RealmID == realmID && a.OrgID == orgID && a.DeletedAt == nil && a.ID > afterID {
+			out = append(out, cloneAccount(a))
+		}
+	}
+	slices.SortFunc(out, func(a, b port.ServiceAccount) int { return strings.Compare(a.ID, b.ID) })
+	return out[:min(limit, len(out))], nil
+}
+
+func (r accounts) CountByOrg(_ context.Context, realmID, orgID string) (int, error) {
+	n := 0
+	for _, a := range r.t.s.accounts {
+		if a.RealmID == realmID && a.OrgID == orgID && a.DeletedAt == nil {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (r accounts) SetDeleted(_ context.Context, realmID, id string, at time.Time) error {
 	a, err := r.Get(context.Background(), realmID, id)
 	if err != nil {
