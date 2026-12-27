@@ -45,6 +45,7 @@ import (
 //	GET  /oauth2/end_session                RP-Initiated Logout（POST も可。フィーチャー oidc_logout。endsession.go）
 //	POST /oauth2/bc-authorize               CIBA の開始（フィーチャー ciba。ciba.go）
 //	POST /oauth2/par                        Pushed Authorization Requests（RFC 9126。フィーチャー par。par.go）
+//	POST /oauth2/orgs                       本人の入れる Org の一覧（許した機密の連携先だけ。フィーチャー org。orglisting.go）
 //	GET  /.well-known/oauth-authorization-server  OAuth 2.0 Authorization Server Metadata（RFC 8414。Discovery と同じ内容）
 //	GET  /.well-known/oauth-protected-resource    Protected Resource Metadata（RFC 9728。IAM 自身の API）
 
@@ -121,6 +122,9 @@ func newOIDCHandler(a *App) http.Handler {
 	mux.HandleFunc(wellKnownResource, srv.protectedResourceMetadata)
 	if a.par {
 		mux.Handle(oidcPAR, a.withDPoPNonce(http.HandlerFunc(srv.pushAuthorization)))
+	}
+	if a.orgs != nil {
+		mux.HandleFunc(oidcOrgs, srv.orgListing)
 	}
 	if a.device != nil {
 		mux.Handle(oidcDeviceAuth, ops)

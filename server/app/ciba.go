@@ -51,9 +51,9 @@ const (
 // cibaNotifyTimeout は ping の通知の打ち切り。
 const cibaNotifyTimeout = 5 * time.Second
 
-// writeCIBAError は CIBA のエラーの応答（CIBA Core 11、13、RFC 6749 5.2）。invalid_client は 401、それ以外は op の
+// writeOAuthError は、op.Server を通さない口（CIBA・Org の一覧）のエラーの応答（CIBA Core 11、13、RFC 6749 5.2）。invalid_client は 401、それ以外は op の
 // StatusError の状態か 400（token エンドポイントの access_denied も 400）。
-func (s *oidcServer) writeCIBAError(w http.ResponseWriter, r *http.Request, err error) {
+func (s *oidcServer) writeOAuthError(w http.ResponseWriter, r *http.Request, err error) {
 	if e, ok := errors.AsType[*oidc.Error](err); ok && e.ErrorType == oidc.InvalidClient {
 		err = op.NewStatusError(e, http.StatusUnauthorized)
 	}
@@ -119,7 +119,7 @@ func (s *oidcServer) backchannelAuthorize(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if err := r.ParseForm(); err != nil {
-		s.writeCIBAError(w, r, oidc.ErrInvalidRequest().WithDescription("error parsing form"))
+		s.writeOAuthError(w, r, oidc.ErrInvalidRequest().WithDescription("error parsing form"))
 		return
 	}
 	ctx := r.Context()
@@ -130,7 +130,7 @@ func (s *oidcServer) backchannelAuthorize(w http.ResponseWriter, r *http.Request
 	}
 	cl, err := s.cibaClient(r, []string{s.endpoint(oidcBackchannel), s.a.issuer})
 	if err != nil {
-		s.writeCIBAError(w, r, err)
+		s.writeOAuthError(w, r, err)
 		return
 	}
 	if !s.allowCIBA(w, r, "ciba:client:"+s.a.realm.ID+":"+cl.ID, "client") {
@@ -138,23 +138,23 @@ func (s *oidcServer) backchannelAuthorize(w http.ResponseWriter, r *http.Request
 	}
 	req, hint, err := s.backchannelRequest(r.PostForm, cl)
 	if err != nil {
-		s.writeCIBAError(w, r, err)
+		s.writeOAuthError(w, r, err)
 		return
 	}
 	u, err := s.backchannelUser(ctx, cl, hint)
 	if err != nil {
-		s.writeCIBAError(w, r, err)
+		s.writeOAuthError(w, r, err)
 		return
 	}
 	req.UserID = u.ID
 	st, err := s.a.ciba.Start(ctx, req)
 	if ex, ok := errors.AsType[*ratelimit.ExceededError](err); ok {
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfter(ex)))
-		s.writeCIBAError(w, r, op.NewStatusError(oidc.ErrInvalidRequest().WithDescription("too many pending requests for the user"), http.StatusTooManyRequests))
+		s.writeOAuthError(w, r, op.NewStatusError(oidc.ErrInvalidRequest().WithDescription("too many pending requests for the user"), http.StatusTooManyRequests))
 		return
 	}
 	if err != nil {
-		s.writeCIBAError(w, r, err)
+		s.writeOAuthError(w, r, err)
 		return
 	}
 	channel := s.a.startBackchannelChannel(ctx, st, cl)
@@ -173,11 +173,11 @@ func (s *oidcServer) allowCIBA(w http.ResponseWriter, r *http.Request, key, scop
 			s.a.recordRateLimit(r.Context(), scope, oidcBackchannel)
 		}
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfter(ex)))
-		s.writeCIBAError(w, r, op.NewStatusError(oidc.ErrInvalidRequest().WithDescription("too many requests"), http.StatusTooManyRequests))
+		s.writeOAuthError(w, r, op.NewStatusError(oidc.ErrInvalidRequest().WithDescription("too many requests"), http.StatusTooManyRequests))
 		return false
 	}
 	if err != nil {
-		s.writeCIBAError(w, r, err)
+		s.writeOAuthError(w, r, err)
 		return false
 	}
 	return true
@@ -329,18 +329,18 @@ func (s *oidcServer) cibaToken(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	cl, err := s.cibaClient(r, []string{s.endpoint(oidcToken), s.a.issuer})
 	if err != nil {
-		s.writeCIBAError(w, r, err)
+		s.writeOAuthError(w, r, err)
 		return
 	}
 	id := r.PostForm.Get("auth_req_id")
 	if id == "" {
-		s.writeCIBAError(w, r, oidc.ErrInvalidRequest().WithDescription("auth_req_id is required"))
+		s.writeOAuthError(w, r, oidc.ErrInvalidRequest().WithDescription("auth_req_id is required"))
 		return
 	}
 	// 送信者制約（ADR 0113）。証明の誤りでポーリングの間隔を数えないよう、Poll の前に確かめる。
 	b, err := s.tokenBinding(ctx, r.Method, r.URL.Path, r.Header, cl)
 	if err != nil {
-		s.writeCIBAError(w, r, err)
+		s.writeOAuthError(w, r, err)
 		return
 	}
 	c, req, err := s.a.ciba.Poll(ctx, s.a.realm.ID, cl.PublicID, id)
@@ -362,7 +362,7 @@ func (s *oidcServer) cibaToken(w http.ResponseWriter, r *http.Request) {
 		err = oidc.ErrInvalidGrant()
 	}
 	if err != nil {
-		s.writeCIBAError(w, r, err)
+		s.writeOAuthError(w, r, err)
 		return
 	}
 	var out provider.Issued
@@ -375,7 +375,7 @@ func (s *oidcServer) cibaToken(w http.ResponseWriter, r *http.Request) {
 		err = oidc.ErrInvalidGrant()
 	}
 	if err != nil {
-		s.writeCIBAError(w, r, err)
+		s.writeOAuthError(w, r, err)
 		return
 	}
 	w.Header().Set("Pragma", "no-cache")

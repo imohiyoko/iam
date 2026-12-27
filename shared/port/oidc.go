@@ -90,6 +90,8 @@ type Client struct {
 	JWTAccessTokens bool
 	// OfflineAccess は offline_access のスコープを受ける（ログインの系列から切り離した認可。フィーチャー offline_access。ADR 0126）。
 	OfflineAccess bool
+	// OrgListing は本人の入れる Org の一覧（POST /oauth2/orgs）を読める（org_listing。フィーチャー org。ADR 0143）。
+	OrgListing bool
 }
 
 // CIBA のトークンの受け取り方（ADR 0114）。push は持たない。
