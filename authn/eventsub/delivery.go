@@ -18,6 +18,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/imohiyoko/imohiyoko-go/webhook"
+
 	"github.com/imohiyoko/iam/authn/oauth"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
@@ -241,11 +243,7 @@ func (d *Deliverer) Send(ctx context.Context, sub port.EventSubscription, secret
 
 // Sign は署名のヘッダーの値（t=<UNIX 秒>,v1=<hex(HMAC-SHA-256(鍵, "<t>." + 本文))>）。
 func Sign(secret []byte, t time.Time, body []byte) string {
-	ts := strconv.FormatInt(t.Unix(), 10)
-	m := hmac.New(sha256.New, secret)
-	m.Write([]byte(ts + "."))
-	m.Write(body)
-	return "t=" + ts + ",v1=" + hex.EncodeToString(m.Sum(nil))
+	return webhook.SignV1(secret, t, body) // imohiyoko-go の共通の形
 }
 
 // redact は全文の暗号文を外し、切り詰めた IP と User-Agent の大分類を購読の設定に従って出さないか仮名にする。
