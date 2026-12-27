@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"time"
 
@@ -11,18 +12,25 @@ import (
 
 // 認可側（design.md 3.2、ADR 0064）。
 
+func (p *times) period(from, until sql.NullString) port.Period {
+	return port.Period{From: p.null(from), Until: p.null(until)}
+}
+
 type roleBindings struct{ q *db.Queries }
 
 func toRoleBinding(r db.AuthzRoleBinding) (port.RoleBinding, error) {
-	t, err := parseTime(r.CreatedAt)
-	return port.RoleBinding{ID: r.ID, PublicID: r.PublicID, RealmID: r.RealmID, Role: r.Role, PrincipalType: port.PrincipalType(r.PrincipalType),
-		PrincipalID: r.PrincipalID, OrgID: r.OrgID, ResourceType: r.ResourceType, ResourceID: r.ResourceID, CreatedAt: t, Condition: emptyNil(r.Condition)}, err
+	var p times
+	b := port.RoleBinding{ID: r.ID, PublicID: r.PublicID, RealmID: r.RealmID, Role: r.Role, PrincipalType: port.PrincipalType(r.PrincipalType),
+		PrincipalID: r.PrincipalID, OrgID: r.OrgID, ResourceType: r.ResourceType, ResourceID: r.ResourceID, CreatedAt: p.at(r.CreatedAt), Condition: emptyNil(r.Condition),
+		Valid: p.period(r.ValidFrom, r.ValidUntil)}
+	return b, p.err
 }
 
 func (r roleBindings) Create(ctx context.Context, b port.RoleBinding) error {
 	return mapErr(r.q.CreateRoleBinding(ctx, db.CreateRoleBindingParams{ID: b.ID, PublicID: b.PublicID, RealmID: b.RealmID, Role: b.Role,
 		PrincipalType: string(b.PrincipalType), PrincipalID: b.PrincipalID, OrgID: b.OrgID, ResourceType: b.ResourceType,
-		ResourceID: b.ResourceID, CreatedAt: formatTime(b.CreatedAt), Condition: nonNil(b.Condition)}))
+		ResourceID: b.ResourceID, CreatedAt: formatTime(b.CreatedAt), Condition: nonNil(b.Condition),
+		ValidFrom: nullTime(b.Valid.From), ValidUntil: nullTime(b.Valid.Until)}))
 }
 
 func (r roleBindings) GetByPublicID(ctx context.Context, realmID, publicID string) (port.RoleBinding, error) {
@@ -71,9 +79,15 @@ func (r roleBindings) ListEffective(ctx context.Context, realmID string, t port.
 
 func toEffective(x db.ListEffectiveRoleBindingsRow) (port.EffectiveBinding, error) {
 	b, err := toRoleBinding(db.AuthzRoleBinding{ID: x.ID, PublicID: x.PublicID, RealmID: x.RealmID, Role: x.Role, PrincipalType: x.PrincipalType,
-		PrincipalID: x.PrincipalID, OrgID: x.OrgID, ResourceType: x.ResourceType, ResourceID: x.ResourceID, CreatedAt: x.CreatedAt, Condition: x.Condition})
+		PrincipalID: x.PrincipalID, OrgID: x.OrgID, ResourceType: x.ResourceType, ResourceID: x.ResourceID, CreatedAt: x.CreatedAt, Condition: x.Condition,
+		ValidFrom: x.ValidFrom, ValidUntil: x.ValidUntil})
 	if err != nil {
 		return port.EffectiveBinding{}, err
+	}
+	var p times
+	b.Valid = b.Valid.Intersect(p.period(x.MemberFrom, x.MemberUntil))
+	if p.err != nil {
+		return port.EffectiveBinding{}, p.err
 	}
 	e := port.EffectiveBinding{RoleBinding: b}
 	if x.PrincipalType == string(port.PrincipalGroup) {
@@ -161,8 +175,10 @@ func toGroup(r db.AuthzGroup) (port.Group, error) {
 }
 
 func toGroupMember(r db.AuthzGroupMember) (port.GroupMember, error) {
-	t, err := parseTime(r.CreatedAt)
-	return port.GroupMember{GroupID: r.GroupID, MemberType: port.PrincipalType(r.MemberType), MemberID: r.MemberID, CreatedAt: t}, err
+	var p times
+	m := port.GroupMember{GroupID: r.GroupID, MemberType: port.PrincipalType(r.MemberType), MemberID: r.MemberID, CreatedAt: p.at(r.CreatedAt),
+		Valid: p.period(r.ValidFrom, r.ValidUntil)}
+	return m, p.err
 }
 
 func (r groups) Create(ctx context.Context, g port.Group) error {
@@ -212,7 +228,7 @@ func (r groups) AddMember(ctx context.Context, realmID string, m port.GroupMembe
 		return err
 	}
 	return mapErr(r.q.AddGroupMember(ctx, db.AddGroupMemberParams{GroupID: m.GroupID, MemberType: string(m.MemberType), MemberID: m.MemberID,
-		CreatedAt: formatTime(m.CreatedAt)}))
+		CreatedAt: formatTime(m.CreatedAt), ValidFrom: nullTime(m.Valid.From), ValidUntil: nullTime(m.Valid.Until)}))
 }
 
 func (r groups) RemoveMember(ctx context.Context, realmID, groupID string, t port.PrincipalType, memberID string) error {
@@ -231,9 +247,18 @@ func (r groups) ListMembers(ctx context.Context, realmID, groupID string) ([]por
 	return rows(rs, err, toGroupMember)
 }
 
-func (r groups) ListByMember(ctx context.Context, realmID string, t port.PrincipalType, memberID string) ([]port.Group, error) {
+func (r groups) ListByMember(ctx context.Context, realmID string, t port.PrincipalType, memberID string) ([]port.MemberGroup, error) {
 	rs, err := r.q.ListGroupsByMember(ctx, db.ListGroupsByMemberParams{RealmID: realmID, MemberType: string(t), MemberID: memberID})
-	return rows(rs, err, toGroup)
+	return rows(rs, err, func(x db.ListGroupsByMemberRow) (port.MemberGroup, error) {
+		g, err := toGroup(db.AuthzGroup{ID: x.ID, PublicID: x.PublicID, RealmID: x.RealmID, OrgID: x.OrgID, Name: x.Name, CreatedAt: x.CreatedAt,
+			UpdatedAt: x.UpdatedAt})
+		if err != nil {
+			return port.MemberGroup{}, err
+		}
+		var p times
+		m := port.MemberGroup{Group: g, Valid: p.period(x.ValidFrom, x.ValidUntil)}
+		return m, p.err
+	})
 }
 
 func (r groups) Ancestors(ctx context.Context, realmID, groupID string) ([]port.GroupLink, error) {

@@ -52,7 +52,39 @@ type RoleBinding struct {
 	ResourceID   string
 	// Condition は付与の条件（authz/check の条件の言語の JSON。ADR 0084）。nil なら条件なし。
 	Condition []byte
+	// Valid は付与の有効期間（ADR 0138）。
+	Valid     Period
 	CreatedAt time.Time
+}
+
+// Period は付与と Group の所属の有効期間（ADR 0138）。From を含み Until を含まない。nil の側には制限が無い。
+type Period struct {
+	From  *time.Time
+	Until *time.Time
+}
+
+// Contains は now が期間の内か。
+func (p Period) Contains(now time.Time) bool {
+	return (p.From == nil || !now.Before(*p.From)) && !p.Expired(now)
+}
+
+// Expired は期間が now までに終わったか。
+func (p Period) Expired(now time.Time) bool { return p.Until != nil && !now.Before(*p.Until) }
+
+// Lasts は、期間が now の内で、until（nil なら無期限）まで続くか。
+func (p Period) Lasts(now time.Time, until *time.Time) bool {
+	return p.Contains(now) && (p.Until == nil || (until != nil && !p.Until.Before(*until)))
+}
+
+// Intersect は両方の期間に入る期間。重ならなければ、どの時刻も入らない期間になる。
+func (p Period) Intersect(o Period) Period {
+	if p.From == nil || (o.From != nil && o.From.After(*p.From)) {
+		p.From = o.From
+	}
+	if p.Until == nil || (o.Until != nil && o.Until.Before(*p.Until)) {
+		p.Until = o.Until
+	}
+	return p
 }
 
 // RoleBindingRepo は role_bindings の Repository。
@@ -71,10 +103,11 @@ type RoleBindingRepo interface {
 	ListConditional(ctx context.Context, realmID string) ([]RoleBinding, error)
 	// ListEffective は判定のために、主体の直接の付与と、主体が所属する Group の付与を、独自のロールの中身とともに
 	// 1回で返す（作成時刻の順、同時刻は ID の順）。nested なら、所属する Group を含む Group（閉包、design.md 11.5）の付与も返す。
+	// 有効期間の外の付与も返す。有効期間の違う複数の所属から同じ付与が効くときは、所属の期間ごとに返す。
 	ListEffective(ctx context.Context, realmID string, t PrincipalType, principalID string, nested bool) ([]EffectiveBinding, error)
 }
 
-// EffectiveBinding は判定に使う付与（ListEffective）。
+// EffectiveBinding は判定に使う付与（ListEffective）。Group の付与の Valid は、付与と Group の所属の両方が有効な期間。
 type EffectiveBinding struct {
 	RoleBinding
 	// GroupOrgID は Group の付与のときの、その Group の Org（空なら realm 全体）。
@@ -99,7 +132,15 @@ type GroupMember struct {
 	GroupID    string
 	MemberType PrincipalType
 	MemberID   string
-	CreatedAt  time.Time
+	// Valid は所属の有効期間（ADR 0138）。Group としての所属には付けない。
+	Valid     Period
+	CreatedAt time.Time
+}
+
+// MemberGroup は主体が所属する Group と、その所属の有効期間。
+type MemberGroup struct {
+	Group
+	Valid Period
 }
 
 // GroupLink は Group のネストの閉包の1行（design.md 11.5）。Depth は最も長い経路の段数（1 が直接）。
@@ -127,8 +168,8 @@ type GroupRepo interface {
 	RemoveMember(ctx context.Context, realmID, groupID string, t PrincipalType, memberID string) error
 	// ListMembers は所属を作成時刻の順に返す。
 	ListMembers(ctx context.Context, realmID, groupID string) ([]GroupMember, error)
-	// ListByMember は主体が所属する Group を作成時刻の順に返す。
-	ListByMember(ctx context.Context, realmID string, t PrincipalType, memberID string) ([]Group, error)
+	// ListByMember は主体が所属する Group を作成時刻の順に返す（有効期間の外の所属も返す）。
+	ListByMember(ctx context.Context, realmID string, t PrincipalType, memberID string) ([]MemberGroup, error)
 
 	// Ancestors は Group を（推移的に）含む Group を、Depth の順（同じなら ID の順）に返す。
 	Ancestors(ctx context.Context, realmID, groupID string) ([]GroupLink, error)

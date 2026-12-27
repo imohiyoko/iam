@@ -514,12 +514,16 @@ func (s adminServer) effectiveBindings(ctx context.Context, t port.PrincipalType
 		if err != nil {
 			return err
 		}
+		now := s.a.deps.Clock.Now()
 		for _, b := range bs {
+			if b.Valid.Expired(now) {
+				continue
+			}
 			name, err := manage.DisplayRole(ctx, tx, b.RealmID, b.Role)
 			if err != nil && !errors.Is(err, errs.NotFound) {
 				return err
 			}
-			principal, err := principalPublicID(ctx, tx, b.RealmID, b.PrincipalType, b.PrincipalID)
+			principal, err := manage.PrincipalPublicID(ctx, tx, b.RealmID, b.PrincipalType, b.PrincipalID)
 			if err != nil {
 				return err
 			}
@@ -529,7 +533,7 @@ func (s adminServer) effectiveBindings(ctx context.Context, t port.PrincipalType
 			}
 			v := adminapi.EffectiveRoleBinding{Id: b.PublicID, Role: name, PrincipalType: string(b.PrincipalType), PrincipalId: principal,
 				OrgId: optString(orgID), ResourceType: optString(b.ResourceType), ResourceId: optString(b.ResourceID),
-				Condition: conditionOut(b.Condition), CreatedAt: b.CreatedAt}
+				Condition: conditionOut(b.Condition), ValidFrom: b.Valid.From, ValidUntil: b.Valid.Until, CreatedAt: b.CreatedAt}
 			if b.PrincipalType == port.PrincipalGroup {
 				v.ViaGroupId = optString(principal)
 			}
@@ -560,19 +564,22 @@ func (s adminServer) principalGroups(ctx context.Context, t port.PrincipalType, 
 		if err != nil {
 			return err
 		}
+		now := s.a.deps.Clock.Now()
+		gs = slices.DeleteFunc(gs, func(g port.MemberGroup) bool { return g.Valid.Expired(now) })
 		seen := map[string]bool{}
-		add := func(g port.Group, direct bool) error {
+		add := func(g port.Group, valid port.Period, direct bool) error {
 			seen[g.ID] = true
 			orgID, err := s.orgPublicID(ctx, tx, g.OrgID)
 			if err != nil {
 				return err
 			}
-			out = append(out, adminapi.PrincipalGroup{Id: g.PublicID, Name: g.Name, OrgId: optString(orgID), Direct: direct, CreatedAt: g.CreatedAt})
+			out = append(out, adminapi.PrincipalGroup{Id: g.PublicID, Name: g.Name, OrgId: optString(orgID), Direct: direct, CreatedAt: g.CreatedAt,
+				ValidFrom: valid.From, ValidUntil: valid.Until})
 			return nil
 		}
 		for _, g := range gs {
 			if !seen[g.ID] {
-				if err := add(g, true); err != nil {
+				if err := add(g.Group, g.Valid, true); err != nil {
 					return err
 				}
 			}
@@ -594,7 +601,7 @@ func (s adminServer) principalGroups(ctx context.Context, t port.PrincipalType, 
 					if err != nil {
 						return err
 					}
-					if err := add(a, false); err != nil {
+					if err := add(a, port.Period{}, false); err != nil {
 						return err
 					}
 				}

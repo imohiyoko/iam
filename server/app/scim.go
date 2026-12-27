@@ -480,8 +480,9 @@ func (s scimServer) withMembers(ctx context.Context, tx port.Tx, c scimCall, g s
 	if err != nil {
 		return scimGroup{}, err
 	}
+	now := s.a.deps.Clock.Now()
 	for _, m := range ms {
-		if m.MemberType != port.PrincipalUser {
+		if m.MemberType != port.PrincipalUser || m.Valid.Expired(now) {
 			continue
 		}
 		switch _, err := tx.SCIMResources().Get(ctx, c.org.RealmID, c.org.ID, port.SCIMUser, m.MemberID); {
@@ -666,7 +667,7 @@ func (s scimServer) setMembers(ctx context.Context, tx port.Tx, c scimCall, g sc
 		if err != nil {
 			return nil, err
 		}
-		err = s.a.manage.AddMember(ctx, tx, c.scope(), c.actor, g.Group, target(publicID, u.ID))
+		err = s.a.manage.AddMember(ctx, tx, c.scope(), c.actor, g.Group, target(publicID, u.ID), port.Period{})
 		if errors.Is(err, manage.ErrNotMember) {
 			return nil, scim.InvalidValue("member " + strconv.Quote(publicID) + " is not active")
 		}

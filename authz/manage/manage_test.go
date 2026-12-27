@@ -139,7 +139,7 @@ func TestRealmRolesAndEscalation(t *testing.T) {
 	var b port.RoleBinding
 	if err := e.run(func(ctx context.Context, tx port.Tx) error {
 		var err error
-		b, err = e.s.Bind(ctx, tx, e.realm(), actor("owner"), r.PublicID, target("admin"), check.Resource{}, nil)
+		b, err = e.s.Bind(ctx, tx, e.realm(), actor("owner"), r.PublicID, target("admin"), check.Resource{}, nil, port.Period{})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestRealmRolesAndEscalation(t *testing.T) {
 	// 組み込みの Org・システムのロールは付与できない。
 	for _, ref := range []string{role.OrgOwner, role.NotificationDelivery, "rol_none"} {
 		err = e.run(func(ctx context.Context, tx port.Tx) error {
-			_, err := e.s.Bind(ctx, tx, e.realm(), actor("owner"), ref, target("admin"), check.Resource{}, nil)
+			_, err := e.s.Bind(ctx, tx, e.realm(), actor("owner"), ref, target("admin"), check.Resource{}, nil, port.Period{})
 			return err
 		})
 		wantCode(t, err, "unknown_role")
@@ -255,31 +255,31 @@ func TestOrgScope(t *testing.T) {
 	}
 	// 所属の無い主体には付与できない。member は管理できない。別の Org のオーナーも。
 	err = e.run(func(ctx context.Context, tx port.Tx) error {
-		_, err := e.s.Bind(ctx, tx, sc, actor("alice"), inviter.PublicID, target("carol"), check.Resource{}, nil)
+		_, err := e.s.Bind(ctx, tx, sc, actor("alice"), inviter.PublicID, target("carol"), check.Resource{}, nil, port.Period{})
 		return err
 	})
 	wantCode(t, err, "not_member")
 	for _, who := range []string{"bob", "carol"} {
 		err = e.run(func(ctx context.Context, tx port.Tx) error {
-			_, err := e.s.Bind(ctx, tx, sc, actor(who), inviter.PublicID, target("bob"), check.Resource{}, nil)
+			_, err := e.s.Bind(ctx, tx, sc, actor(who), inviter.PublicID, target("bob"), check.Resource{}, nil, port.Period{})
 			return err
 		})
 		wantCode(t, err, errs.CodePermissionDenied)
 	}
 	// 運営者ロールは Org の範囲で付与できない。別の Org のロールも。
 	err = e.run(func(ctx context.Context, tx port.Tx) error {
-		_, err := e.s.Bind(ctx, tx, sc, actor("alice"), role.RealmAdmin, target("bob"), check.Resource{}, nil)
+		_, err := e.s.Bind(ctx, tx, sc, actor("alice"), role.RealmAdmin, target("bob"), check.Resource{}, nil, port.Period{})
 		return err
 	})
 	wantCode(t, err, "unknown_role")
 	err = e.run(func(ctx context.Context, tx port.Tx) error {
-		_, err := e.s.Bind(ctx, tx, e.org("o2"), actor("carol"), inviter.PublicID, target("carol"), check.Resource{}, nil)
+		_, err := e.s.Bind(ctx, tx, e.org("o2"), actor("carol"), inviter.PublicID, target("carol"), check.Resource{}, nil, port.Period{})
 		return err
 	})
 	wantCode(t, err, "unknown_role")
 
 	if err := e.run(func(ctx context.Context, tx port.Tx) error {
-		_, err := e.s.Bind(ctx, tx, sc, actor("alice"), inviter.PublicID, target("bob"), check.Resource{}, nil)
+		_, err := e.s.Bind(ctx, tx, sc, actor("alice"), inviter.PublicID, target("bob"), check.Resource{}, nil, port.Period{})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -307,18 +307,18 @@ func TestGroups(t *testing.T) {
 	}
 	gp := manage.Target{Principal: check.Principal{Type: port.PrincipalGroup, ID: g.ID}, PublicID: g.PublicID}
 	if err := e.run(func(ctx context.Context, tx port.Tx) error {
-		_, err := e.s.Bind(ctx, tx, sc, actor("alice"), role.RealmAdmin, gp, check.Resource{}, nil)
+		_, err := e.s.Bind(ctx, tx, sc, actor("alice"), role.RealmAdmin, gp, check.Resource{}, nil, port.Period{})
 		return err
 	}); err == nil {
 		t.Fatal("operator role bound to org group")
 	}
 	// Org の Group には、所属の無い主体を入れられない。
 	err := e.run(func(ctx context.Context, tx port.Tx) error {
-		return e.s.AddMember(ctx, tx, sc, actor("alice"), g, target("zed"))
+		return e.s.AddMember(ctx, tx, sc, actor("alice"), g, target("zed"), port.Period{})
 	})
 	wantCode(t, err, "not_member")
 	if err := e.run(func(ctx context.Context, tx port.Tx) error {
-		return e.s.AddMember(ctx, tx, sc, actor("alice"), g, target("bob"))
+		return e.s.AddMember(ctx, tx, sc, actor("alice"), g, target("bob"), port.Period{})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +338,7 @@ func TestGroups(t *testing.T) {
 			return err
 		}
 		_, err = e.s.Bind(ctx, tx, e.realm(), actor("owner"), role.RealmOwner,
-			manage.Target{Principal: check.Principal{Type: port.PrincipalGroup, ID: rg.ID}, PublicID: rg.PublicID}, check.Resource{}, nil)
+			manage.Target{Principal: check.Principal{Type: port.PrincipalGroup, ID: rg.ID}, PublicID: rg.PublicID}, check.Resource{}, nil, port.Period{})
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -350,12 +350,12 @@ func TestGroups(t *testing.T) {
 			return err
 		}
 		_, err = e.s.Bind(ctx, tx, sc, actor("alice"), inviter.PublicID,
-			manage.Target{Principal: check.Principal{Type: port.PrincipalGroup, ID: rg.ID}, PublicID: rg.PublicID}, check.Resource{}, nil)
+			manage.Target{Principal: check.Principal{Type: port.PrincipalGroup, ID: rg.ID}, PublicID: rg.PublicID}, check.Resource{}, nil, port.Period{})
 		return err
 	})
 	wantCode(t, err, "invalid_principal")
 	err = e.run(func(ctx context.Context, tx port.Tx) error {
-		return e.s.AddMember(ctx, tx, e.realm(), actor("admin"), rg, target("admin"))
+		return e.s.AddMember(ctx, tx, e.realm(), actor("admin"), rg, target("admin"), port.Period{})
 	})
 	wantCode(t, err, errs.CodePermissionDenied)
 	err = e.run(func(ctx context.Context, tx port.Tx) error {
@@ -382,7 +382,7 @@ func TestNestedGroups(t *testing.T) {
 	}
 	nest := func(a string, parent, child string) error {
 		return e.run(func(ctx context.Context, tx port.Tx) error {
-			return e.s.AddMember(ctx, tx, sc, actor(a), gs[parent], asTarget(gs[child]))
+			return e.s.AddMember(ctx, tx, sc, actor(a), gs[parent], asTarget(gs[child]), port.Period{})
 		})
 	}
 	unnest := func(parent, child string) {
@@ -417,7 +417,7 @@ func TestNestedGroups(t *testing.T) {
 			}
 			gs[n] = g
 		}
-		_, err := e.s.Bind(ctx, tx, sc, actor("owner"), role.RealmOwner, asTarget(gs["owners"]), check.Resource{}, nil)
+		_, err := e.s.Bind(ctx, tx, sc, actor("owner"), role.RealmOwner, asTarget(gs["owners"]), check.Resource{}, nil, port.Period{})
 		return err
 	})
 	// a ⊃ b ⊃ d、a ⊃ c ⊃ d、b ⊃ c（d まで最も長い経路は a→b→c→d の 3）。

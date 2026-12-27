@@ -461,21 +461,22 @@ func (s *Service) reconcile(ctx context.Context, tx port.Tx, c port.Connection, 
 	if err != nil {
 		return 0, 0, err
 	}
+	now := s.Clock.Now()
 	have := map[string]bool{}
 	var added, removed []string
 	for _, m := range cur {
 		if m.MemberType != port.PrincipalUser {
 			continue
 		}
-		have[m.MemberID] = true
-		if !want[m.MemberID] {
+		// 期限の来た所属（ADR 0138）は、後始末を待たずに外し、ディレクトリにあれば足し直す。
+		have[m.MemberID] = !m.Valid.Expired(now)
+		if !want[m.MemberID] || !have[m.MemberID] {
 			if err := tx.Groups().RemoveMember(ctx, c.RealmID, g.ID, port.PrincipalUser, m.MemberID); err != nil {
 				return 0, 0, err
 			}
 			removed = append(removed, m.MemberID)
 		}
 	}
-	now := s.Clock.Now()
 	for _, uid := range slices.Sorted(maps.Keys(want)) {
 		if have[uid] {
 			continue

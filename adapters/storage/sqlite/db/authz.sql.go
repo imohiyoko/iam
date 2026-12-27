@@ -11,7 +11,7 @@ import (
 )
 
 const addGroupMember = `-- name: AddGroupMember :exec
-INSERT INTO authz_group_members (group_id, member_type, member_id, created_at) VALUES (?, ?, ?, ?)
+INSERT INTO authz_group_members (group_id, member_type, member_id, created_at, valid_from, valid_until) VALUES (?, ?, ?, ?, ?, ?)
 `
 
 type AddGroupMemberParams struct {
@@ -19,6 +19,8 @@ type AddGroupMemberParams struct {
 	MemberType string
 	MemberID   string
 	CreatedAt  string
+	ValidFrom  sql.NullString
+	ValidUntil sql.NullString
 }
 
 func (q *Queries) AddGroupMember(ctx context.Context, arg AddGroupMemberParams) error {
@@ -27,6 +29,8 @@ func (q *Queries) AddGroupMember(ctx context.Context, arg AddGroupMemberParams) 
 		arg.MemberType,
 		arg.MemberID,
 		arg.CreatedAt,
+		arg.ValidFrom,
+		arg.ValidUntil,
 	)
 	return err
 }
@@ -135,8 +139,9 @@ func (q *Queries) CreateRole(ctx context.Context, arg CreateRoleParams) error {
 }
 
 const createRoleBinding = `-- name: CreateRoleBinding :exec
-INSERT INTO authz_role_bindings (id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO authz_role_bindings (id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition,
+    valid_from, valid_until)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateRoleBindingParams struct {
@@ -151,6 +156,8 @@ type CreateRoleBindingParams struct {
 	ResourceID    string
 	CreatedAt     string
 	Condition     []byte
+	ValidFrom     sql.NullString
+	ValidUntil    sql.NullString
 }
 
 func (q *Queries) CreateRoleBinding(ctx context.Context, arg CreateRoleBindingParams) error {
@@ -166,6 +173,8 @@ func (q *Queries) CreateRoleBinding(ctx context.Context, arg CreateRoleBindingPa
 		arg.ResourceID,
 		arg.CreatedAt,
 		arg.Condition,
+		arg.ValidFrom,
+		arg.ValidUntil,
 	)
 	return err
 }
@@ -403,7 +412,7 @@ func (q *Queries) GetRole(ctx context.Context, arg GetRoleParams) (AuthzRole, er
 }
 
 const getRoleBindingByPublicID = `-- name: GetRoleBindingByPublicID :one
-SELECT id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition FROM authz_role_bindings WHERE realm_id = ? AND public_id = ?
+SELECT id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition, valid_from, valid_until FROM authz_role_bindings WHERE realm_id = ? AND public_id = ?
 `
 
 type GetRoleBindingByPublicIDParams struct {
@@ -426,6 +435,8 @@ func (q *Queries) GetRoleBindingByPublicID(ctx context.Context, arg GetRoleBindi
 		&i.ResourceID,
 		&i.CreatedAt,
 		&i.Condition,
+		&i.ValidFrom,
+		&i.ValidUntil,
 	)
 	return i, err
 }
@@ -510,7 +521,7 @@ func (q *Queries) ListActionNamespaces(ctx context.Context, realmID string) ([]A
 }
 
 const listConditionalRoleBindings = `-- name: ListConditionalRoleBindings :many
-SELECT id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition FROM authz_role_bindings WHERE realm_id = ? AND length(condition) > 0 ORDER BY created_at, id
+SELECT id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition, valid_from, valid_until FROM authz_role_bindings WHERE realm_id = ? AND length(condition) > 0 ORDER BY created_at, id
 `
 
 func (q *Queries) ListConditionalRoleBindings(ctx context.Context, realmID string) ([]AuthzRoleBinding, error) {
@@ -534,6 +545,8 @@ func (q *Queries) ListConditionalRoleBindings(ctx context.Context, realmID strin
 			&i.ResourceID,
 			&i.CreatedAt,
 			&i.Condition,
+			&i.ValidFrom,
+			&i.ValidUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -550,16 +563,19 @@ func (q *Queries) ListConditionalRoleBindings(ctx context.Context, realmID strin
 
 const listEffectiveRoleBindings = `-- name: ListEffectiveRoleBindings :many
 SELECT b.id, b.public_id, b.realm_id, b.role, b.principal_type, b.principal_id, b.org_id, b.resource_type, b.resource_id, b.created_at, b.condition,
+       b.valid_from, b.valid_until, e.valid_from AS member_from, e.valid_until AS member_until,
        COALESCE(g.org_id, '') AS group_org_id, r.public_id AS custom_public_id, r.org_id AS custom_org_id, r.name AS custom_name,
        r.permissions AS custom_permissions, r.created_at AS custom_created_at, r.updated_at AS custom_updated_at
-FROM authz_role_bindings b
+FROM (
+    SELECT d.id, d.valid_from, d.valid_until FROM authz_role_bindings d
+    WHERE d.realm_id = ?1 AND d.principal_type = ?2 AND d.principal_id = ?3
+    UNION
+    SELECT x.id, m.valid_from, m.valid_until FROM authz_group_members m
+    JOIN authz_role_bindings x ON x.realm_id = ?1 AND x.principal_type = 'group' AND x.principal_id = m.group_id
+    WHERE m.member_type = ?2 AND m.member_id = ?3) e
+JOIN authz_role_bindings b ON b.id = e.id
 LEFT JOIN authz_groups g ON b.principal_type = 'group' AND g.id = b.principal_id
 LEFT JOIN authz_roles r ON r.realm_id = b.realm_id AND r.id = b.role
-WHERE b.realm_id = ?1 AND b.id IN (
-    SELECT d.id FROM authz_role_bindings d WHERE d.realm_id = ?1 AND d.principal_type = ?2 AND d.principal_id = ?3
-    UNION ALL
-    SELECT x.id FROM authz_group_members m JOIN authz_role_bindings x ON x.realm_id = ?1 AND x.principal_type = 'group' AND x.principal_id = m.group_id
-    WHERE m.member_type = ?2 AND m.member_id = ?3)
 ORDER BY b.created_at, b.id
 `
 
@@ -581,6 +597,10 @@ type ListEffectiveRoleBindingsRow struct {
 	ResourceID        string
 	CreatedAt         string
 	Condition         []byte
+	ValidFrom         sql.NullString
+	ValidUntil        sql.NullString
+	MemberFrom        sql.NullString
+	MemberUntil       sql.NullString
 	GroupOrgID        string
 	CustomPublicID    sql.NullString
 	CustomOrgID       sql.NullString
@@ -611,6 +631,10 @@ func (q *Queries) ListEffectiveRoleBindings(ctx context.Context, arg ListEffecti
 			&i.ResourceID,
 			&i.CreatedAt,
 			&i.Condition,
+			&i.ValidFrom,
+			&i.ValidUntil,
+			&i.MemberFrom,
+			&i.MemberUntil,
 			&i.GroupOrgID,
 			&i.CustomPublicID,
 			&i.CustomOrgID,
@@ -634,20 +658,24 @@ func (q *Queries) ListEffectiveRoleBindings(ctx context.Context, arg ListEffecti
 
 const listEffectiveRoleBindingsNested = `-- name: ListEffectiveRoleBindingsNested :many
 SELECT b.id, b.public_id, b.realm_id, b.role, b.principal_type, b.principal_id, b.org_id, b.resource_type, b.resource_id, b.created_at, b.condition,
+       b.valid_from, b.valid_until, e.valid_from AS member_from, e.valid_until AS member_until,
        COALESCE(g.org_id, '') AS group_org_id, r.public_id AS custom_public_id, r.org_id AS custom_org_id, r.name AS custom_name,
        r.permissions AS custom_permissions, r.created_at AS custom_created_at, r.updated_at AS custom_updated_at
-FROM authz_role_bindings b
+FROM (
+    SELECT d.id, d.valid_from, d.valid_until FROM authz_role_bindings d
+    WHERE d.realm_id = ?1 AND d.principal_type = ?2 AND d.principal_id = ?3
+    UNION
+    SELECT x.id, m.valid_from, m.valid_until FROM authz_group_members m
+    JOIN authz_role_bindings x ON x.realm_id = ?1 AND x.principal_type = 'group' AND x.principal_id = m.group_id
+    WHERE m.member_type = ?2 AND m.member_id = ?3
+    UNION
+    SELECT y.id, n.valid_from, n.valid_until FROM authz_group_members n
+    JOIN authz_group_closure c ON c.realm_id = ?1 AND c.group_id = n.group_id
+    JOIN authz_role_bindings y ON y.realm_id = ?1 AND y.principal_type = 'group' AND y.principal_id = c.ancestor_id
+    WHERE n.member_type = ?2 AND n.member_id = ?3) e
+JOIN authz_role_bindings b ON b.id = e.id
 LEFT JOIN authz_groups g ON b.principal_type = 'group' AND g.id = b.principal_id
 LEFT JOIN authz_roles r ON r.realm_id = b.realm_id AND r.id = b.role
-WHERE b.realm_id = ?1 AND b.id IN (
-    SELECT d.id FROM authz_role_bindings d WHERE d.realm_id = ?1 AND d.principal_type = ?2 AND d.principal_id = ?3
-    UNION ALL
-    SELECT x.id FROM authz_group_members m JOIN authz_role_bindings x ON x.realm_id = ?1 AND x.principal_type = 'group' AND x.principal_id = m.group_id
-    WHERE m.member_type = ?2 AND m.member_id = ?3
-    UNION ALL
-    SELECT y.id FROM authz_group_members n JOIN authz_group_closure c ON c.realm_id = ?1 AND c.group_id = n.group_id
-    JOIN authz_role_bindings y ON y.realm_id = ?1 AND y.principal_type = 'group' AND y.principal_id = c.ancestor_id
-    WHERE n.member_type = ?2 AND n.member_id = ?3)
 ORDER BY b.created_at, b.id
 `
 
@@ -669,6 +697,10 @@ type ListEffectiveRoleBindingsNestedRow struct {
 	ResourceID        string
 	CreatedAt         string
 	Condition         []byte
+	ValidFrom         sql.NullString
+	ValidUntil        sql.NullString
+	MemberFrom        sql.NullString
+	MemberUntil       sql.NullString
 	GroupOrgID        string
 	CustomPublicID    sql.NullString
 	CustomOrgID       sql.NullString
@@ -699,6 +731,10 @@ func (q *Queries) ListEffectiveRoleBindingsNested(ctx context.Context, arg ListE
 			&i.ResourceID,
 			&i.CreatedAt,
 			&i.Condition,
+			&i.ValidFrom,
+			&i.ValidUntil,
+			&i.MemberFrom,
+			&i.MemberUntil,
 			&i.GroupOrgID,
 			&i.CustomPublicID,
 			&i.CustomOrgID,
@@ -795,7 +831,7 @@ func (q *Queries) ListGroupDescendants(ctx context.Context, arg ListGroupDescend
 }
 
 const listGroupMembers = `-- name: ListGroupMembers :many
-SELECT group_id, member_type, member_id, created_at FROM authz_group_members WHERE group_id = ? ORDER BY created_at, member_type, member_id
+SELECT group_id, member_type, member_id, created_at, valid_from, valid_until FROM authz_group_members WHERE group_id = ? ORDER BY created_at, member_type, member_id
 `
 
 func (q *Queries) ListGroupMembers(ctx context.Context, groupID string) ([]AuthzGroupMember, error) {
@@ -812,6 +848,8 @@ func (q *Queries) ListGroupMembers(ctx context.Context, groupID string) ([]Authz
 			&i.MemberType,
 			&i.MemberID,
 			&i.CreatedAt,
+			&i.ValidFrom,
+			&i.ValidUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -827,7 +865,7 @@ func (q *Queries) ListGroupMembers(ctx context.Context, groupID string) ([]Authz
 }
 
 const listGroupsByMember = `-- name: ListGroupsByMember :many
-SELECT g.id, g.public_id, g.realm_id, g.org_id, g.name, g.created_at, g.updated_at FROM authz_groups g JOIN authz_group_members m ON m.group_id = g.id
+SELECT g.id, g.public_id, g.realm_id, g.org_id, g.name, g.created_at, g.updated_at, m.valid_from, m.valid_until FROM authz_groups g JOIN authz_group_members m ON m.group_id = g.id
 WHERE g.realm_id = ? AND m.member_type = ? AND m.member_id = ? ORDER BY m.created_at, g.id
 `
 
@@ -837,15 +875,27 @@ type ListGroupsByMemberParams struct {
 	MemberID   string
 }
 
-func (q *Queries) ListGroupsByMember(ctx context.Context, arg ListGroupsByMemberParams) ([]AuthzGroup, error) {
+type ListGroupsByMemberRow struct {
+	ID         string
+	PublicID   string
+	RealmID    string
+	OrgID      string
+	Name       string
+	CreatedAt  string
+	UpdatedAt  string
+	ValidFrom  sql.NullString
+	ValidUntil sql.NullString
+}
+
+func (q *Queries) ListGroupsByMember(ctx context.Context, arg ListGroupsByMemberParams) ([]ListGroupsByMemberRow, error) {
 	rows, err := q.db.QueryContext(ctx, listGroupsByMember, arg.RealmID, arg.MemberType, arg.MemberID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []AuthzGroup
+	var items []ListGroupsByMemberRow
 	for rows.Next() {
-		var i AuthzGroup
+		var i ListGroupsByMemberRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.PublicID,
@@ -854,6 +904,8 @@ func (q *Queries) ListGroupsByMember(ctx context.Context, arg ListGroupsByMember
 			&i.Name,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.ValidFrom,
+			&i.ValidUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -978,7 +1030,7 @@ func (q *Queries) ListRiskTypes(ctx context.Context, realmID string) ([]AuthzRis
 }
 
 const listRoleBindingsByOrg = `-- name: ListRoleBindingsByOrg :many
-SELECT id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition FROM authz_role_bindings WHERE realm_id = ? AND org_id = ? ORDER BY created_at, id
+SELECT id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition, valid_from, valid_until FROM authz_role_bindings WHERE realm_id = ? AND org_id = ? ORDER BY created_at, id
 `
 
 type ListRoleBindingsByOrgParams struct {
@@ -1007,6 +1059,8 @@ func (q *Queries) ListRoleBindingsByOrg(ctx context.Context, arg ListRoleBinding
 			&i.ResourceID,
 			&i.CreatedAt,
 			&i.Condition,
+			&i.ValidFrom,
+			&i.ValidUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -1022,7 +1076,7 @@ func (q *Queries) ListRoleBindingsByOrg(ctx context.Context, arg ListRoleBinding
 }
 
 const listRoleBindingsByPrincipal = `-- name: ListRoleBindingsByPrincipal :many
-SELECT id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition FROM authz_role_bindings WHERE realm_id = ? AND principal_type = ? AND principal_id = ? ORDER BY created_at, id
+SELECT id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition, valid_from, valid_until FROM authz_role_bindings WHERE realm_id = ? AND principal_type = ? AND principal_id = ? ORDER BY created_at, id
 `
 
 type ListRoleBindingsByPrincipalParams struct {
@@ -1052,6 +1106,8 @@ func (q *Queries) ListRoleBindingsByPrincipal(ctx context.Context, arg ListRoleB
 			&i.ResourceID,
 			&i.CreatedAt,
 			&i.Condition,
+			&i.ValidFrom,
+			&i.ValidUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -1067,7 +1123,7 @@ func (q *Queries) ListRoleBindingsByPrincipal(ctx context.Context, arg ListRoleB
 }
 
 const listRoleBindingsByRole = `-- name: ListRoleBindingsByRole :many
-SELECT id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition FROM authz_role_bindings WHERE realm_id = ? AND role = ? ORDER BY created_at, id
+SELECT id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition, valid_from, valid_until FROM authz_role_bindings WHERE realm_id = ? AND role = ? ORDER BY created_at, id
 `
 
 type ListRoleBindingsByRoleParams struct {
@@ -1096,6 +1152,8 @@ func (q *Queries) ListRoleBindingsByRole(ctx context.Context, arg ListRoleBindin
 			&i.ResourceID,
 			&i.CreatedAt,
 			&i.Condition,
+			&i.ValidFrom,
+			&i.ValidUntil,
 		); err != nil {
 			return nil, err
 		}

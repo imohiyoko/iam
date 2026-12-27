@@ -83,6 +83,21 @@ type Target struct {
 }
 
 func (s *Service) authorize(ctx context.Context, tx port.Tx, sc Scope, a Actor, realmPerm, orgPerm string, grants []string) error {
+	return s.authorizeWith(ctx, tx, sc, a, realmPerm, orgPerm, grants, func(perms []string) (bool, error) {
+		return s.Checker.Holds(ctx, tx, sc.RealmID, a.Principal, sc.OrgID, perms, a.Context)
+	})
+}
+
+// authorizeUntil は、grants を until（nil なら無期限）まで渡す操作の authorize。渡す側も、そのときまで続く付与で持っていなければ
+// ならない（ADR 0138）。
+func (s *Service) authorizeUntil(ctx context.Context, tx port.Tx, sc Scope, a Actor, realmPerm, orgPerm string, grants []string, until *time.Time) error {
+	return s.authorizeWith(ctx, tx, sc, a, realmPerm, orgPerm, grants, func(perms []string) (bool, error) {
+		return s.Checker.HoldsUntil(ctx, tx, sc.RealmID, a.Principal, sc.OrgID, perms, a.Context, until)
+	})
+}
+
+func (s *Service) authorizeWith(ctx context.Context, tx port.Tx, sc Scope, a Actor, realmPerm, orgPerm string, grants []string,
+	holds func(perms []string) (bool, error)) error {
 	perm := realmPerm
 	if sc.OrgID != "" {
 		perm = orgPerm
@@ -98,7 +113,7 @@ func (s *Service) authorize(ctx context.Context, tx port.Tx, sc Scope, a Actor, 
 	if len(grants) == 0 {
 		return nil
 	}
-	held, err := s.Checker.Holds(ctx, tx, sc.RealmID, a.Principal, sc.OrgID, grants, a.Context)
+	held, err := holds(grants)
 	if err != nil {
 		return err
 	}
@@ -171,7 +186,7 @@ func (s *Service) CreateRole(ctx context.Context, tx port.Tx, sc Scope, a Actor,
 	return r, s.record(ctx, tx, sc, a, "role.created", map[string]any{"role_id": r.PublicID, "name": r.Name, "permissions": r.Permissions})
 }
 
-// UpdateRole は独自のロールの名前と権限を置き換える。今の権限も新しい権限も、すべて持っていなければならない。
+// UpdateRole は独自のロールの名前と権限を置き換える。今の権限も新しい権限も、すべて（期限の無い付与で）持っていなければならない。
 func (s *Service) UpdateRole(ctx context.Context, tx port.Tx, sc Scope, a Actor, r port.Role, name string, perms []string) (port.Role, error) {
 	if r.OrgID != sc.OrgID {
 		return port.Role{}, errs.New(errs.KindNotFound, "role")
@@ -183,7 +198,7 @@ func (s *Service) UpdateRole(ctx context.Context, tx port.Tx, sc Scope, a Actor,
 	if perms, err = NormalizePermissions(perms, sc.OrgID); err != nil {
 		return port.Role{}, err
 	}
-	if err := s.authorize(ctx, tx, sc, a, role.PermRolesManage, role.PermOrgRoles, append(slices.Clone(r.Permissions), perms...)); err != nil {
+	if err := s.authorizeUntil(ctx, tx, sc, a, role.PermRolesManage, role.PermOrgRoles, append(slices.Clone(r.Permissions), perms...), nil); err != nil {
 		return port.Role{}, err
 	}
 	if err := permcatalog.Require(ctx, tx, sc.RealmID, perms); err != nil {
@@ -277,8 +292,11 @@ func (s *Service) requireMember(ctx context.Context, tx port.Tx, sc Scope, p che
 	return nil
 }
 
-// Bind はロールを付与する。res が空なら範囲全体。
-func (s *Service) Bind(ctx context.Context, tx port.Tx, sc Scope, a Actor, ref string, t Target, res check.Resource, cond *check.Condition) (port.RoleBinding, error) {
+// Bind はロールを付与する。res が空なら範囲全体。valid は付与の有効期間（ADR 0138）。
+func (s *Service) Bind(ctx context.Context, tx port.Tx, sc Scope, a Actor, ref string, t Target, res check.Resource, cond *check.Condition, valid port.Period) (port.RoleBinding, error) {
+	if err := validPeriod(valid, s.Clock.Now()); err != nil {
+		return port.RoleBinding{}, err
+	}
 	r, err := ResolveRole(ctx, tx, sc, ref)
 	if err != nil {
 		return port.RoleBinding{}, err
@@ -313,13 +331,19 @@ func (s *Service) Bind(ctx context.Context, tx port.Tx, sc Scope, a Actor, ref s
 	if err := s.requireMember(ctx, tx, sc, t.Principal); err != nil {
 		return port.RoleBinding{}, err
 	}
-	if err := s.authorize(ctx, tx, sc, a, role.PermRolesManage, role.PermOrgRoles, r.Permissions); err != nil {
+	if err := s.authorizeUntil(ctx, tx, sc, a, role.PermRolesManage, role.PermOrgRoles, r.Permissions, valid.Until); err != nil {
 		return port.RoleBinding{}, err
 	}
 	b := port.RoleBinding{ID: id.New(id.RoleBinding), PublicID: id.NewExternal(id.RoleBinding), RealmID: sc.RealmID, Role: r.Key,
 		PrincipalType: t.Principal.Type, PrincipalID: t.Principal.ID, OrgID: sc.OrgID, ResourceType: res.Type, ResourceID: res.ID,
-		Condition: condJSON, CreatedAt: s.Clock.Now()}
+		Condition: condJSON, Valid: valid, CreatedAt: s.Clock.Now()}
+	if err := s.clearExpiredBinding(ctx, tx, sc, b); err != nil {
+		return port.RoleBinding{}, err
+	}
 	if err := tx.RoleBindings().Create(ctx, b); err != nil {
+		return port.RoleBinding{}, err
+	}
+	if err := eventlog.ScheduleBindingExpiry(ctx, tx, s.Clock, b); err != nil {
 		return port.RoleBinding{}, err
 	}
 	details := map[string]any{"binding_id": b.PublicID, "role": r.Name, "principal_type": string(t.Principal.Type), "principal_id": t.PublicID}
@@ -329,6 +353,7 @@ func (s *Service) Bind(ctx context.Context, tx port.Tx, sc Scope, a Actor, ref s
 	if cond != nil {
 		details["condition"] = cond
 	}
+	periodDetails(details, valid)
 	return b, s.record(ctx, tx, sc, a, "role.granted", details)
 }
 
@@ -348,7 +373,7 @@ func (s *Service) Unbind(ctx context.Context, tx port.Tx, sc Scope, a Actor, b p
 	if err := s.authorize(ctx, tx, sc, a, role.PermRolesManage, role.PermOrgRoles, perms); err != nil {
 		return err
 	}
-	if b.Role == role.RealmOwner && b.ResourceType == "" && b.OrgID == "" && b.PrincipalType == port.PrincipalUser {
+	if b.Role == role.RealmOwner && b.ResourceType == "" && b.OrgID == "" && b.PrincipalType == port.PrincipalUser && standing(b, s.Clock.Now()) {
 		others, err := otherOwners(ctx, tx, sc.RealmID, b.PrincipalID, s.Clock.Now())
 		if err != nil {
 			return err
@@ -493,16 +518,22 @@ func (s *Service) DeleteGroup(ctx context.Context, tx port.Tx, sc Scope, a Actor
 
 // AddMember は Group に主体を入れる（ユーザーかサービスアカウント。Org の Group には、その Org の使える所属が要る。
 // Group のネストが有効なら、同じ範囲の Group も入れられる）。Group と、それを含む Group に付与されたロールの権限を
-// すべて持っていなければならない。
-func (s *Service) AddMember(ctx context.Context, tx port.Tx, sc Scope, a Actor, g port.Group, t Target) error {
+// すべて持っていなければならない。valid は所属の有効期間（ADR 0138）。Group の所属には付けられない。
+func (s *Service) AddMember(ctx context.Context, tx port.Tx, sc Scope, a Actor, g port.Group, t Target, valid port.Period) error {
 	if g.OrgID != sc.OrgID {
 		return errs.New(errs.KindNotFound, "group")
+	}
+	if err := validPeriod(valid, s.Clock.Now()); err != nil {
+		return err
 	}
 	switch t.Principal.Type {
 	case port.PrincipalUser, port.PrincipalServiceAccount:
 	case port.PrincipalGroup:
 		if !s.NestedGroups {
 			return ErrInvalidPrincipal
+		}
+		if valid != (port.Period{}) {
+			return ErrInvalidValidity
 		}
 		child, err := tx.Groups().Get(ctx, sc.RealmID, t.Principal.ID)
 		if errors.Is(err, errs.NotFound) {
@@ -524,18 +555,25 @@ func (s *Service) AddMember(ctx context.Context, tx port.Tx, sc Scope, a Actor, 
 	if err != nil {
 		return err
 	}
-	if err := s.authorize(ctx, tx, sc, a, role.PermGroupsManage, role.PermOrgGroups, perms); err != nil {
+	if err := s.authorizeUntil(ctx, tx, sc, a, role.PermGroupsManage, role.PermOrgGroups, perms, valid.Until); err != nil {
+		return err
+	}
+	if err := s.clearExpiredMember(ctx, tx, sc, g, t); err != nil {
 		return err
 	}
 	if err := tx.Groups().AddMember(ctx, sc.RealmID, port.GroupMember{GroupID: g.ID, MemberType: t.Principal.Type, MemberID: t.Principal.ID,
-		CreatedAt: s.Clock.Now()}); err != nil {
+		Valid: valid, CreatedAt: s.Clock.Now()}); err != nil {
+		return err
+	}
+	if err := eventlog.ScheduleMemberExpiry(ctx, tx, s.Clock, g, t.Principal.Type, t.PublicID, valid.Until); err != nil {
 		return err
 	}
 	if err := s.rebuildMember(ctx, tx, sc.RealmID, t); err != nil {
 		return err
 	}
-	return s.record(ctx, tx, sc, a, "group.member_added", map[string]any{"group_id": g.PublicID, "member_type": string(t.Principal.Type),
-		"member_id": t.PublicID})
+	details := map[string]any{"group_id": g.PublicID, "member_type": string(t.Principal.Type), "member_id": t.PublicID}
+	periodDetails(details, valid)
+	return s.record(ctx, tx, sc, a, "group.member_added", details)
 }
 
 // RemoveMember は Group から主体を外す。
@@ -568,7 +606,7 @@ func (s *Service) rebuildMember(ctx context.Context, tx port.Tx, realmID string,
 	return rebuild(ctx, tx, realmID, ids)
 }
 
-// otherOwners は userID 以外で、realm 全体の realm:owner を直接持ち、使えるユーザーの数を返す（Group 経由は数えない）。
+// otherOwners は userID 以外で、realm 全体の realm:owner を期限なしで直接持ち、使えるユーザーの数を返す（Group 経由は数えない）。
 // 削除済み・削除の予約中、now に有効期間の外か停止中のユーザーは realm を管理できないので数えない。
 func otherOwners(ctx context.Context, tx port.Tx, realmID, userID string, now time.Time) (int, error) {
 	bs, err := tx.RoleBindings().ListByRole(ctx, realmID, role.RealmOwner)
@@ -578,7 +616,8 @@ func otherOwners(ctx context.Context, tx port.Tx, realmID, userID string, now ti
 	seen := map[string]bool{}
 	n := 0
 	for _, b := range bs {
-		if b.OrgID != "" || b.ResourceType != "" || b.PrincipalType != port.PrincipalUser || b.PrincipalID == userID || seen[b.PrincipalID] {
+		if b.OrgID != "" || b.ResourceType != "" || b.PrincipalType != port.PrincipalUser || b.PrincipalID == userID || seen[b.PrincipalID] ||
+			!standing(b, now) {
 			continue
 		}
 		seen[b.PrincipalID] = true
@@ -624,7 +663,7 @@ func usableAt(ctx context.Context, tx port.Tx, u port.User, now time.Time) (bool
 	return true, nil
 }
 
-// IsLastOwner はユーザーが realm 全体の realm:owner を持ち、ほかに使える realm:owner がいないかを返す。
+// IsLastOwner はユーザーが realm 全体の realm:owner を期限なしで持ち、ほかに使える realm:owner がいないかを返す。
 // 消すと realm を管理できる人がいなくなる。
 func IsLastOwner(ctx context.Context, tx port.Tx, realmID, userID string, now time.Time) (bool, error) {
 	bs, err := tx.RoleBindings().ListByPrincipal(ctx, realmID, port.PrincipalUser, userID)
@@ -633,7 +672,7 @@ func IsLastOwner(ctx context.Context, tx port.Tx, realmID, userID string, now ti
 	}
 	owner := false
 	for _, b := range bs {
-		if b.Role == role.RealmOwner && b.OrgID == "" && b.ResourceType == "" {
+		if b.Role == role.RealmOwner && b.OrgID == "" && b.ResourceType == "" && standing(b, now) {
 			owner = true
 		}
 	}

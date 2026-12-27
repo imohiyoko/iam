@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -125,6 +126,66 @@ func TestAccountMerge(t *testing.T) {
 	if types["user.merged"] != 1 {
 		t.Fatalf("audit: %v", types)
 	}
+}
+
+// 同じ付与・所属が両方にあれば、長く続く方を残す（ADR 0138）。
+func TestAccountMergeKeepsLongerValidity(t *testing.T) {
+	l := mergeEnv(t, true)
+	_, alice := l.login(t, "alice@example.com")
+	_, bob := l.login(t, "bob@example.com")
+	from, into := l.internalUserID(t, l.userID(t, "bob@example.com")), l.internalUserID(t, l.userID(t, "alice@example.com"))
+	realm := l.a.realm.ID
+	now := l.a.deps.Clock.Now()
+	short, long := now.Add(time.Hour), now.Add(2*time.Hour)
+	g := port.Group{ID: "gr_1", PublicID: "grp_1", RealmID: realm, Name: "team", CreatedAt: now, UpdatedAt: now}
+	err := l.a.deps.Storage.Tx(t.Context(), func(ctx context.Context, tx port.Tx) error {
+		errs := []error{tx.Groups().Create(ctx, g)}
+		for i, x := range []struct {
+			user, role string
+			until      *time.Time
+		}{{into, role.RealmSupport, &short}, {from, role.RealmSupport, nil}, {into, role.RealmAdmin, &long}, {from, role.RealmAdmin, &short}} {
+			n := string(rune('a' + i))
+			errs = append(errs, tx.RoleBindings().Create(ctx, port.RoleBinding{ID: "rb_" + n, PublicID: "rbd_" + n, RealmID: realm, Role: x.role,
+				PrincipalType: port.PrincipalUser, PrincipalID: x.user, Valid: port.Period{Until: x.until}, CreatedAt: now}))
+		}
+		for u, until := range map[string]*time.Time{into: &short, from: &long} {
+			errs = append(errs, tx.Groups().AddMember(ctx, realm, port.GroupMember{GroupID: g.ID, MemberType: port.PrincipalUser, MemberID: u,
+				Valid: port.Period{Until: until}, CreatedAt: now}))
+		}
+		return errors.Join(errs...)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out := l.mePost(t, alice, "/v1/me/merges", map[string]string{"token": l.mergeToken(t, bob)}); code != 200 {
+		t.Fatalf("merge: %d %v", code, out)
+	}
+	// check は統合先の付与（ロールごとの期限）と所属の期限を確かめる。
+	check := func(roles map[string]*time.Time, member *time.Time, groups int) {
+		t.Helper()
+		if err := l.a.deps.Storage.Tx(t.Context(), func(ctx context.Context, tx port.Tx) error {
+			bs, err1 := tx.RoleBindings().ListByPrincipal(ctx, realm, port.PrincipalUser, into)
+			gs, err2 := tx.Groups().ListByMember(ctx, realm, port.PrincipalUser, into)
+			if len(bs) != len(roles) || len(gs) != groups || (groups == 1 && !gs[0].Valid.Until.Equal(*member)) {
+				t.Errorf("bindings = %+v, groups = %+v", bs, gs)
+			}
+			for _, b := range bs {
+				if want := roles[b.Role]; (want == nil) != (b.Valid.Until == nil) || (want != nil && !want.Equal(*b.Valid.Until)) {
+					t.Errorf("%s until %v, want %v", b.Role, b.Valid.Until, want)
+				}
+			}
+			return errors.Join(err1, err2)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(map[string]*time.Time{role.RealmSupport: nil, role.RealmAdmin: &long}, &long, 1)
+	// 移した所属の期限の後始末も予約されている。
+	l.advance(2 * time.Hour)
+	if _, err := l.a.scheduler.Fire(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	check(map[string]*time.Time{role.RealmSupport: nil, role.RealmAdmin: &long}, nil, 0)
 }
 
 func TestAccountMergeGuards(t *testing.T) {

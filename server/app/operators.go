@@ -64,7 +64,7 @@ func (a *App) createOperator(ctx context.Context, email, roleName string, ttl ti
 		default:
 			return err
 		}
-		has, err := hasRole(ctx, tx, a.realm.ID, u.ID, roleName)
+		has, err := hasRole(ctx, tx, a.realm.ID, u.ID, roleName, now)
 		if err != nil {
 			return err
 		}
@@ -90,14 +90,22 @@ func (a *App) createOperator(ctx context.Context, email, roleName string, ttl ti
 	return op, err
 }
 
-func hasRole(ctx context.Context, tx port.Tx, realmID, userID, roleName string) (bool, error) {
+// hasRole はユーザーが realm 全体のロール roleName を期限なしで持つかを返す。期限付きの付与（ADR 0138）なら消して false を返す
+// （CLI は期限の無い付与に置き換える）。
+func hasRole(ctx context.Context, tx port.Tx, realmID, userID, roleName string, now time.Time) (bool, error) {
 	bs, err := tx.RoleBindings().ListByPrincipal(ctx, realmID, port.PrincipalUser, userID)
+	if err != nil {
+		return false, err
+	}
 	for _, b := range bs {
-		if b.OrgID == "" && b.Role == roleName {
-			return true, err
+		if b.OrgID == "" && b.ResourceType == "" && b.Role == roleName {
+			if b.Valid.Lasts(now, nil) {
+				return true, nil
+			}
+			return false, tx.RoleBindings().Delete(ctx, realmID, b.ID)
 		}
 	}
-	return false, err
+	return false, nil
 }
 
 // recordLoginLink は発行を監査ログに残す（トークンは残さない）。

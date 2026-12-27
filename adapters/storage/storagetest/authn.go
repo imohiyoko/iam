@@ -62,6 +62,7 @@ var authnTests = []struct {
 	{"Roles", testRoles},
 	{"Groups", testGroups},
 	{"EffectiveBindings", testEffectiveBindings},
+	{"BindingValidity", testValidity},
 	{"NestedGroups", testNestedGroups},
 	{"Attributes", testAttributes},
 	{"RiskTypes", testRiskTypes},

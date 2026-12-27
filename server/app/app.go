@@ -380,6 +380,8 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 		account.EventSuspensionStarted: a.realmHandler(func(r *App) eventlog.Handler { return r.endOnSuspensionStart }),
 		account.EventValidityEnded:     a.realmHandler(func(r *App) eventlog.Handler { return r.endOnValidityEnd }),
 		session.EventEnded:             a.realmHandler(func(r *App) eventlog.Handler { return r.sessions.EndDue }),
+		eventlog.EventBindingExpired:   a.realmHandler(func(r *App) eventlog.Handler { return r.manage.ExpireBindingDue }),
+		eventlog.EventMemberExpired:    a.realmHandler(func(r *App) eventlog.Handler { return r.manage.ExpireMemberDue }),
 	}
 	// 本人への通知を保留した依頼の保留の終わり（ADR 0135）。フィーチャーが止まっていれば何もしない。
 	a.scheduler.Handlers[provider.EventImpersonationDisclosed] = a.realmHandler(func(r *App) eventlog.Handler { return r.tokens.DiscloseImpersonation })

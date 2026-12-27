@@ -578,6 +578,8 @@ type AuthzGroupMember struct {
 	MemberType string
 	MemberID   string
 	CreatedAt  string
+	ValidFrom  sql.NullString
+	ValidUntil sql.NullString
 }
 
 type AuthzPermissionCatalog struct {
@@ -622,6 +624,8 @@ type AuthzRoleBinding struct {
 	ResourceID    string
 	CreatedAt     string
 	Condition     []byte
+	ValidFrom     sql.NullString
+	ValidUntil    sql.NullString
 }
 
 type Invitation struct {

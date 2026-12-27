@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/imohiyoko/iam/authz/role"
 )
@@ -213,5 +214,87 @@ func TestRealmRoleBindingsAPI(t *testing.T) {
 	// realm の Group：realm:admin が作れる（groups:manage）。
 	if code, body := l.admin(t, "/v1/admin/groups", admin, map[string]any{"name": "Support"}); code != 201 {
 		t.Fatalf("create realm group: %d %v", code, body)
+	}
+}
+
+// 期限付きの付与と所属（ADR 0138）は、キャッシュの間でも期限で効かなくなり、後始末で消えて監査ログに残る。
+func TestBindingValidityAPI(t *testing.T) {
+	l := newOrgEnv(t, "code", "oauth_provider", "admin", "invitation")
+	_, owner := l.login(t, "boss@acme.example")
+	acme := l.sharedOrg(t, owner, "Acme")
+	l.join(t, owner, acme, "sam@acme.example", "member")
+	_, sam := l.login(t, "sam@acme.example")
+	samID := l.userID(t, "sam@acme.example")
+	base := "/v1/me/orgs/" + acme
+	invite := func(email string, want int) {
+		t.Helper()
+		if code, body := l.invite(t, sam, acme, email, "member"); code != want {
+			t.Fatalf("invite %s: %d %v, want %d", email, code, body, want)
+		}
+	}
+	list := func(path, key string) []any {
+		t.Helper()
+		code, body := l.meDo(t, "GET", owner, base+path, nil)
+		if code != 200 {
+			t.Fatalf("list %s: %d %v", path, code, body)
+		}
+		return body[key].([]any)
+	}
+	code, body := l.meDo(t, "POST", owner, base+"/roles", map[string]any{"name": "inviter", "permissions": []string{role.PermOrgInvite}})
+	if code != 201 {
+		t.Fatalf("create role: %d %v", code, body)
+	}
+	roleID := body["id"]
+	now := l.a.deps.Clock.Now()
+	until := now.Add(10 * time.Minute)
+	in := map[string]any{"role": roleID, "principal_type": "user", "principal_id": samID, "valid_until": now}
+	if code, body := l.meDo(t, "POST", owner, base+"/role-bindings", in); code != 400 || body["error"] != "invalid_validity" {
+		t.Fatalf("past valid_until: %d %v", code, body)
+	}
+	in["valid_until"] = until
+	if code, body := l.meDo(t, "POST", owner, base+"/role-bindings", in); code != 201 || body["valid_until"] != until.Format(time.RFC3339Nano) {
+		t.Fatalf("bind: %d %v", code, body)
+	}
+	invite("a@example.com", 201)
+	l.advance(10*time.Minute - time.Second)
+	invite("b@example.com", 201)
+	l.advance(time.Second)
+	invite("c@example.com", 403)
+
+	// Group の所属の期限も同じ。
+	code, body = l.meDo(t, "POST", owner, base+"/groups", map[string]any{"name": "Temps"})
+	if code != 201 {
+		t.Fatalf("create group: %d %v", code, body)
+	}
+	group := body["id"].(string)
+	if code, body := l.meDo(t, "POST", owner, base+"/role-bindings", map[string]any{"role": roleID, "principal_type": "group", "principal_id": group}); code != 201 {
+		t.Fatalf("bind group: %d %v", code, body)
+	}
+	now = l.a.deps.Clock.Now()
+	if code, body := l.meDo(t, "POST", owner, base+"/groups/"+group+"/members", map[string]any{"principal_type": "user", "principal_id": samID,
+		"valid_from": now.Add(time.Minute), "valid_until": now.Add(2 * time.Minute)}); code != 204 {
+		t.Fatalf("add member: %d %v", code, body)
+	}
+	invite("d@example.com", 403)
+	l.advance(time.Minute)
+	invite("e@example.com", 201)
+	l.advance(time.Minute)
+	invite("f@example.com", 403)
+
+	if _, err := l.a.scheduler.Fire(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if bs := list("/role-bindings", "bindings"); len(bs) != 1 {
+		t.Fatalf("bindings after expiry = %v", bs)
+	}
+	if ms := list("/groups/"+group+"/members", "members"); len(ms) != 0 {
+		t.Fatalf("members after expiry = %v", ms)
+	}
+	seen := map[string]int{}
+	for _, e := range l.auditTypes(t) {
+		seen[e.Type]++
+	}
+	if seen["role.binding_expired"] != 1 || seen["group.member_expired"] != 1 {
+		t.Fatalf("audit: %v", seen)
 	}
 }

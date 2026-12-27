@@ -594,3 +594,57 @@ func TestDecideMany(t *testing.T) {
 		t.Fatalf("empty: %v %v", got, err)
 	}
 }
+
+// 有効期間（ADR 0138）の境界は、判定の材料がキャッシュにあっても時刻どおりに効く。
+func TestValidity(t *testing.T) {
+	e := newEnv(t, nil)
+	e.c.TTL = 24 * time.Hour // 境界よりずっと長く持たせる
+	start := e.clk.Now()
+	from, until := start.Add(time.Hour), start.Add(3*time.Hour)
+	r, w := e.role("", "app.project:read"), e.role("", "app.project:write")
+	read := check.Request{Principal: alice, Action: "app.project:read"}
+	write := check.Request{Principal: alice, Action: "app.project:write"}
+	g := e.group("")
+	e.bind(w.ID, check.Principal{Type: port.PrincipalGroup, ID: g.ID}, "", "", "")
+	memberUntil := start.Add(2 * time.Hour)
+	e.tx(func(ctx context.Context, tx port.Tx) error {
+		if err := tx.RoleBindings().Create(ctx, port.RoleBinding{ID: "rb_v", PublicID: "rbd_v", RealmID: realm, Role: r.ID,
+			PrincipalType: alice.Type, PrincipalID: alice.ID, Valid: port.Period{From: &from, Until: &until}, CreatedAt: start}); err != nil {
+			return err
+		}
+		return tx.Groups().AddMember(ctx, realm, port.GroupMember{GroupID: g.ID, MemberType: alice.Type, MemberID: alice.ID,
+			Valid: port.Period{Until: &memberUntil}, CreatedAt: start})
+	})
+	// at は start からの時刻 d に進めて、判定と、渡せる権限（Holds・HoldsUntil）を確かめる。
+	at := func(d time.Duration, canRead, canWrite bool) {
+		t.Helper()
+		e.clk.Advance(start.Add(d).Sub(e.clk.Now()))
+		e.check(canRead, read)
+		e.check(canWrite, write)
+		ds, err := e.c.DecideMany(context.Background(), realm, check.Request{Principal: alice}, []check.Item{{Action: read.Action}, {Action: write.Action}})
+		if err != nil || ds[0].Allow != canRead || ds[1].Allow != canWrite {
+			t.Errorf("DecideMany at %v = %+v, %v", d, ds, err)
+		}
+		e.tx(func(ctx context.Context, tx port.Tx) error {
+			if ok, err := e.c.Holds(ctx, tx, realm, alice, "", []string{read.Action}, nil); err != nil || ok != canRead {
+				t.Errorf("Holds at %v = %v, %v", d, ok, err)
+			}
+			for _, x := range []struct {
+				until *time.Time
+				want  bool
+			}{{nil, false}, {new(until.Add(time.Second)), false}, {&until, canRead}, {&memberUntil, canRead}} {
+				if ok, err := e.c.HoldsUntil(ctx, tx, realm, alice, "", []string{read.Action}, nil, x.until); err != nil || ok != x.want {
+					t.Errorf("HoldsUntil(%v) at %v = %v, %v", x.until, d, ok, err)
+				}
+			}
+			return nil
+		})
+	}
+	at(0, false, true)
+	at(time.Hour-time.Nanosecond, false, true)
+	at(time.Hour, true, true)
+	at(2*time.Hour-time.Nanosecond, true, true)
+	at(2*time.Hour, true, false)
+	at(3*time.Hour-time.Nanosecond, true, false)
+	at(3*time.Hour, false, false)
+}

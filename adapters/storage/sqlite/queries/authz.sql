@@ -1,6 +1,7 @@
 -- name: CreateRoleBinding :exec
-INSERT INTO authz_role_bindings (id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO authz_role_bindings (id, public_id, realm_id, role, principal_type, principal_id, org_id, resource_type, resource_id, created_at, condition,
+    valid_from, valid_until)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetRoleBindingByPublicID :one
 SELECT * FROM authz_role_bindings WHERE realm_id = ? AND public_id = ?;
@@ -22,34 +23,41 @@ SELECT * FROM authz_role_bindings WHERE realm_id = ? AND length(condition) > 0 O
 
 -- name: ListEffectiveRoleBindings :many
 SELECT b.id, b.public_id, b.realm_id, b.role, b.principal_type, b.principal_id, b.org_id, b.resource_type, b.resource_id, b.created_at, b.condition,
+       b.valid_from, b.valid_until, e.valid_from AS member_from, e.valid_until AS member_until,
        COALESCE(g.org_id, '') AS group_org_id, r.public_id AS custom_public_id, r.org_id AS custom_org_id, r.name AS custom_name,
        r.permissions AS custom_permissions, r.created_at AS custom_created_at, r.updated_at AS custom_updated_at
-FROM authz_role_bindings b
+FROM (
+    SELECT d.id, d.valid_from, d.valid_until FROM authz_role_bindings d
+    WHERE d.realm_id = @realm_id AND d.principal_type = @principal_type AND d.principal_id = @principal_id
+    UNION
+    SELECT x.id, m.valid_from, m.valid_until FROM authz_group_members m
+    JOIN authz_role_bindings x ON x.realm_id = @realm_id AND x.principal_type = 'group' AND x.principal_id = m.group_id
+    WHERE m.member_type = @principal_type AND m.member_id = @principal_id) e
+JOIN authz_role_bindings b ON b.id = e.id
 LEFT JOIN authz_groups g ON b.principal_type = 'group' AND g.id = b.principal_id
 LEFT JOIN authz_roles r ON r.realm_id = b.realm_id AND r.id = b.role
-WHERE b.realm_id = @realm_id AND b.id IN (
-    SELECT d.id FROM authz_role_bindings d WHERE d.realm_id = @realm_id AND d.principal_type = @principal_type AND d.principal_id = @principal_id
-    UNION ALL
-    SELECT x.id FROM authz_group_members m JOIN authz_role_bindings x ON x.realm_id = @realm_id AND x.principal_type = 'group' AND x.principal_id = m.group_id
-    WHERE m.member_type = @principal_type AND m.member_id = @principal_id)
 ORDER BY b.created_at, b.id;
 
 -- name: ListEffectiveRoleBindingsNested :many
 SELECT b.id, b.public_id, b.realm_id, b.role, b.principal_type, b.principal_id, b.org_id, b.resource_type, b.resource_id, b.created_at, b.condition,
+       b.valid_from, b.valid_until, e.valid_from AS member_from, e.valid_until AS member_until,
        COALESCE(g.org_id, '') AS group_org_id, r.public_id AS custom_public_id, r.org_id AS custom_org_id, r.name AS custom_name,
        r.permissions AS custom_permissions, r.created_at AS custom_created_at, r.updated_at AS custom_updated_at
-FROM authz_role_bindings b
+FROM (
+    SELECT d.id, d.valid_from, d.valid_until FROM authz_role_bindings d
+    WHERE d.realm_id = @realm_id AND d.principal_type = @principal_type AND d.principal_id = @principal_id
+    UNION
+    SELECT x.id, m.valid_from, m.valid_until FROM authz_group_members m
+    JOIN authz_role_bindings x ON x.realm_id = @realm_id AND x.principal_type = 'group' AND x.principal_id = m.group_id
+    WHERE m.member_type = @principal_type AND m.member_id = @principal_id
+    UNION
+    SELECT y.id, n.valid_from, n.valid_until FROM authz_group_members n
+    JOIN authz_group_closure c ON c.realm_id = @realm_id AND c.group_id = n.group_id
+    JOIN authz_role_bindings y ON y.realm_id = @realm_id AND y.principal_type = 'group' AND y.principal_id = c.ancestor_id
+    WHERE n.member_type = @principal_type AND n.member_id = @principal_id) e
+JOIN authz_role_bindings b ON b.id = e.id
 LEFT JOIN authz_groups g ON b.principal_type = 'group' AND g.id = b.principal_id
 LEFT JOIN authz_roles r ON r.realm_id = b.realm_id AND r.id = b.role
-WHERE b.realm_id = @realm_id AND b.id IN (
-    SELECT d.id FROM authz_role_bindings d WHERE d.realm_id = @realm_id AND d.principal_type = @principal_type AND d.principal_id = @principal_id
-    UNION ALL
-    SELECT x.id FROM authz_group_members m JOIN authz_role_bindings x ON x.realm_id = @realm_id AND x.principal_type = 'group' AND x.principal_id = m.group_id
-    WHERE m.member_type = @principal_type AND m.member_id = @principal_id
-    UNION ALL
-    SELECT y.id FROM authz_group_members n JOIN authz_group_closure c ON c.realm_id = @realm_id AND c.group_id = n.group_id
-    JOIN authz_role_bindings y ON y.realm_id = @realm_id AND y.principal_type = 'group' AND y.principal_id = c.ancestor_id
-    WHERE n.member_type = @principal_type AND n.member_id = @principal_id)
 ORDER BY b.created_at, b.id;
 
 -- name: CreateRole :exec
@@ -92,7 +100,7 @@ DELETE FROM authz_groups WHERE realm_id = ? AND id = ?;
 DELETE FROM authz_group_members WHERE group_id = ?;
 
 -- name: AddGroupMember :exec
-INSERT INTO authz_group_members (group_id, member_type, member_id, created_at) VALUES (?, ?, ?, ?);
+INSERT INTO authz_group_members (group_id, member_type, member_id, created_at, valid_from, valid_until) VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: RemoveGroupMember :execrows
 DELETE FROM authz_group_members WHERE group_id = ? AND member_type = ? AND member_id = ?;
@@ -101,7 +109,7 @@ DELETE FROM authz_group_members WHERE group_id = ? AND member_type = ? AND membe
 SELECT * FROM authz_group_members WHERE group_id = ? ORDER BY created_at, member_type, member_id;
 
 -- name: ListGroupsByMember :many
-SELECT g.* FROM authz_groups g JOIN authz_group_members m ON m.group_id = g.id
+SELECT g.*, m.valid_from, m.valid_until FROM authz_groups g JOIN authz_group_members m ON m.group_id = g.id
 WHERE g.realm_id = ? AND m.member_type = ? AND m.member_id = ? ORDER BY m.created_at, g.id;
 
 -- name: DeleteGroupMemberships :exec
