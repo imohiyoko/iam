@@ -16,11 +16,33 @@ function toLogin(): Promise<never> {
   return new Promise<never>(() => {});
 }
 
+/**
+ * iam の失敗は { error, reasons } の形で、理由のコードが error だけに入ることがある。部品（createClient）は reasons の
+ * 先頭で言葉を引くので、reasons が無ければ error を reasons に写す（API は変えない）。
+ */
+async function iamFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const r = await fetch(input, init);
+  if (r.ok || r.status === 401) return r;
+  const body = (await r
+    .clone()
+    .json()
+    .catch(() => null)) as { error?: string; reasons?: string[] } | null;
+  if (!body?.error || body.reasons?.length) return r;
+  return new Response(JSON.stringify({ ...body, reasons: [body.error] }), {
+    status: r.status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 export const api = createClient(base + "/v1", {
   reasons: {
-    not_found: "この画面は今は使えません。",
+    not_found: "この操作は今は使えません。",
+    older_credential_required:
+      "この操作には、そのログインより前から持っていた認証手段（passkey など）でログインし直す必要があります。",
+    own_session: "今使っているブラウザのログインは「自分ではない」にできません。",
   },
   onUnauthorized: toLogin,
+  fetch: iamFetch,
 });
 
 export interface Me {
@@ -53,4 +75,19 @@ export interface AccessHistoryEntry {
 export async function listAccessHistory(params: string): Promise<Page<AccessHistoryEntry>> {
   const r = await api<{ entries: AccessHistoryEntry[]; next_cursor?: string }>("GET", "/me/access-history" + params);
   return { items: r.entries, next_cursor: r.next_cursor };
+}
+
+/** GET /v1/me/sessions の 1 件（api/public.yaml の Session）。 */
+export interface MySession {
+  id: string;
+  current: boolean;
+  sid?: string;
+}
+
+/** 締め出した端末（api/public.yaml の DeviceBlock）。 */
+export interface DeviceBlock {
+  id: string;
+  device_id?: string;
+  created_at: string;
+  expires_at: string;
 }

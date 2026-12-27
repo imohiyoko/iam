@@ -1,7 +1,9 @@
 import { DataTable, ErrorNotice, Panel, Select, Status, Tag, formatDayTime, query, useCursorList } from "@imohiyoko/ui";
 import type { DataColumn } from "@imohiyoko/ui";
-import { useState } from "react";
-import { listAccessHistory, type AccessHistoryEntry } from "./api";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { DeviceBlocks } from "./DeviceBlocks";
+import { RowActions } from "./RowActions";
+import { api, listAccessHistory, type AccessHistoryEntry, type MySession } from "./api";
 import { KIND_LABELS, networkText, placeText } from "./format";
 
 /** 絞り込みの選択肢と、API の問い合わせの対応。 */
@@ -41,39 +43,72 @@ const columns: DataColumn<AccessHistoryEntry>[] = [
   { id: "browser", name: "ブラウザ", render: (e) => e.browser ?? "" },
 ];
 
-/** 本人のアクセス履歴（ADR 0132）。新しい順に、地域・回線・ブラウザ付きで見せる。 */
+/**
+ * 本人のアクセス履歴（ADR 0132）。新しい順に、地域・回線・ブラウザ付きで見せる。
+ * 今も有効なログインの行からは、ログアウトさせるか「自分ではない」と報告できる（ADR 0133）。
+ */
 export function AccessHistory() {
   const [filter, setFilter] = useState("all");
+  // 操作の後に、履歴・セッション・締め出した端末を読み直すための値
+  const [version, setVersion] = useState(0);
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
   const list = useCursorList(
     (after) => listAccessHistory(query({ ...FILTERS[filter].params, limit: 50, after })),
-    [filter],
+    [filter, version],
+  );
+  // 系列（sid）ごとの今も有効なセッション。読めなければ操作を出さない（null）
+  const [sessions, setSessions] = useState<Map<string, MySession> | null>(null);
+  useEffect(() => {
+    api<{ sessions: MySession[] }>("GET", "/me/sessions").then(
+      (r) => setSessions(new Map(r.sessions.filter((s) => s.sid).map((s) => [s.sid!, s]))),
+      () => setSessions(null),
+    );
+  }, [version]);
+
+  const allColumns = useMemo<DataColumn<AccessHistoryEntry>[]>(
+    () =>
+      sessions
+        ? [
+            ...columns,
+            {
+              id: "actions",
+              name: "操作",
+              render: (e) => <RowActions entry={e} session={e.sid ? sessions.get(e.sid) : undefined} onDone={refresh} />,
+            },
+          ]
+        : columns,
+    [sessions, refresh],
   );
 
   return (
-    <Panel title="アクセス履歴">
-      <p>
-        いつ・どのサービスを・どこから使ったかを新しい順に出します。身に覚えのない行があれば、パスワードや passkey
-        を見直してください。履歴は数秒遅れて出ます。
-      </p>
-      <Select
-        label="表示する種類"
-        options={Object.entries(FILTERS).map(([value, f]) => ({ value, label: f.label }))}
-        value={filter}
-        onChange={setFilter}
-      />
-      {list.error ? (
-        <ErrorNotice error={list.error} onRetry={list.reload} />
-      ) : (
-        <DataTable
-          label="アクセス履歴"
-          columns={columns}
-          rows={list.items}
-          emptyText={list.isLoading ? "読み込んでいます…" : "まだ履歴がありません。"}
-          onLoadMore={list.hasMore ? list.loadMore : undefined}
-          isLoadingMore={list.isLoadingMore}
-          loadMoreLabel="もっと見る"
+    <>
+      <Panel title="アクセス履歴">
+        <p>
+          {"いつ・どのサービスを・どこから使ったかを新しい順に出します。" +
+            "身に覚えのないログインが今も続いていれば、その行の「自分ではない」で終わらせ、パスワードや passkey を見直してください。" +
+            "履歴は数秒遅れて出ます。"}
+        </p>
+        <Select
+          label="表示する種類"
+          options={Object.entries(FILTERS).map(([value, f]) => ({ value, label: f.label }))}
+          value={filter}
+          onChange={setFilter}
         />
-      )}
-    </Panel>
+        {list.error ? (
+          <ErrorNotice error={list.error} onRetry={list.reload} />
+        ) : (
+          <DataTable
+            label="アクセス履歴"
+            columns={allColumns}
+            rows={list.items}
+            emptyText={list.isLoading ? "読み込んでいます…" : "まだ履歴がありません。"}
+            onLoadMore={list.hasMore ? list.loadMore : undefined}
+            isLoadingMore={list.isLoadingMore}
+            loadMoreLabel="もっと見る"
+          />
+        )}
+      </Panel>
+      <DeviceBlocks version={version} onChange={refresh} />
+    </>
   );
 }
