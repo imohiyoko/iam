@@ -69,6 +69,8 @@ type Clients struct {
 	JWTAccess bool
 	// Offline はフィーチャー offline_access が動いているか（offline_access を受け付けるか。ADR 0126）。
 	Offline bool
+	// Orgs はフィーチャー org が動いているか（org_listing を受け付けるか。ADR 0143）。
+	Orgs bool
 }
 
 // ClientInput は登録・変更の内容。
@@ -103,6 +105,8 @@ type ClientInput struct {
 	JWTAccessTokens bool
 	// OfflineAccess は offline_access のスコープを受ける（フィーチャー offline_access。ADR 0126）。
 	OfflineAccess bool
+	// OrgListing は本人の入れる Org の一覧を読める（フィーチャー org。ADR 0143）。
+	OrgListing bool
 }
 
 // ValidRedirectURI は連携先の URI に使えるか（絶対 URL、https か loopback の http、フラグメントと userinfo なし）を返す。
@@ -308,6 +312,9 @@ func (c *Clients) record(ctx context.Context, tx port.Tx, realmID string, actor 
 	if cl.FAPI2 {
 		details["fapi2_security_profile"] = true
 	}
+	if cl.OrgListing {
+		details["org_listing"] = true
+	}
 	_, err := eventlog.Record(ctx, tx, c.Clock, audit.Event{Type: typ, Result: audit.ResultSuccess, RealmID: realmID, Actor: actor,
 		RequestID: requestID, Details: details})
 	return err
@@ -367,6 +374,14 @@ func (c *Clients) checkOffline(in ClientInput, prev port.Client) error {
 	return invalidClient("offline_access: the offline_access feature is not enabled")
 }
 
+// checkOrgListing は、フィーチャー org が動いていないときに org_listing を新たに置くのを拒む。今の値のままなら受け付ける。
+func (c *Clients) checkOrgListing(in ClientInput, prev port.Client) error {
+	if c.Orgs || !in.OrgListing || prev.OrgListing {
+		return nil
+	}
+	return invalidClient("org_listing: the org feature is not enabled")
+}
+
 // checkFAPI2 は FAPI 2.0 Security Profile の連携先（連携先の設定か realm の設定）の条件を確かめる（ADR 0117）。
 // 連携先に新しく入れるときは、フィーチャー fapi2・par と、dpop か mtls_client_auth が動いていなければ拒む（今の値のままの変更と
 // 外すのは受ける）。cl は保存する内容。
@@ -405,6 +420,9 @@ func (c *Clients) Create(ctx context.Context, tx port.Tx, realmID string, in Cli
 	if err := c.checkOffline(in, port.Client{}); err != nil {
 		return port.Client{}, "", err
 	}
+	if err := c.checkOrgListing(in, port.Client{}); err != nil {
+		return port.Client{}, "", err
+	}
 	if err := c.checkJWTAccess(in, port.Client{}); err != nil {
 		return port.Client{}, "", err
 	}
@@ -415,7 +433,7 @@ func (c *Clients) Create(ctx context.Context, tx port.Tx, realmID string, in Cli
 		FrontchannelLogoutURI: in.FrontchannelLogoutURI, FrontchannelLogoutSessionRequired: in.FrontchannelLogoutSessionRequired,
 		DPoPBoundAccessTokens: in.DPoPBoundAccessTokens, TLSBoundAccessTokens: in.TLSBoundAccessTokens, TLSAuthField: in.TLSAuthField,
 		TLSAuthValue: in.TLSAuthValue, CIBAMode: in.CIBAMode, CIBANotificationEndpoint: in.CIBANotificationEndpoint,
-		RequirePAR: in.RequirePAR, FAPI2: in.FAPI2, JWTAccessTokens: in.JWTAccessTokens, OfflineAccess: in.OfflineAccess, CreatedAt: now, UpdatedAt: now}
+		RequirePAR: in.RequirePAR, FAPI2: in.FAPI2, JWTAccessTokens: in.JWTAccessTokens, OfflineAccess: in.OfflineAccess, OrgListing: in.OrgListing, CreatedAt: now, UpdatedAt: now}
 	if err := c.checkFAPI2(cl, port.Client{}); err != nil {
 		return port.Client{}, "", err
 	}
@@ -449,6 +467,9 @@ func (c *Clients) Update(ctx context.Context, tx port.Tx, cl port.Client, in Cli
 	if err := c.checkOffline(in, cl); err != nil {
 		return port.Client{}, "", err
 	}
+	if err := c.checkOrgListing(in, cl); err != nil {
+		return port.Client{}, "", err
+	}
 	if err := c.checkJWTAccess(in, cl); err != nil {
 		return port.Client{}, "", err
 	}
@@ -469,7 +490,7 @@ func (c *Clients) Update(ctx context.Context, tx port.Tx, cl port.Client, in Cli
 	cl.DPoPBoundAccessTokens, cl.TLSBoundAccessTokens = in.DPoPBoundAccessTokens, in.TLSBoundAccessTokens
 	cl.TLSAuthField, cl.TLSAuthValue, cl.FAPI2 = in.TLSAuthField, in.TLSAuthValue, in.FAPI2
 	cl.JWTAccessTokens = in.JWTAccessTokens
-	cl.OfflineAccess = in.OfflineAccess
+	cl.OfflineAccess, cl.OrgListing = in.OfflineAccess, in.OrgListing
 	if cl.AuthMethod == port.ClientAuthNone {
 		// 公開クライアントには交換を許さない（ADR 0099）。
 		cl.TokenExchange = nil

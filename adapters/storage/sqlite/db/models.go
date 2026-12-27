@@ -72,6 +72,7 @@ type AuthnClient struct {
 	Fapi2SecurityProfile              int64
 	JwtAccessTokens                   int64
 	OfflineAccess                     int64
+	OrgListing                        int64
 }
 
 type AuthnConnection struct {

@@ -1878,7 +1878,10 @@ type Client struct {
 	Name            string `json:"name"`
 
 	// OfflineAccess offline_access を受ける連携先だけ true を返す（受けないなら省く）
-	OfflineAccess          *bool    `json:"offline_access,omitempty"`
+	OfflineAccess *bool `json:"offline_access,omitempty"`
+
+	// OrgListing 入れる Org の一覧を読める連携先だけ true を返す（読めないなら省く）
+	OrgListing             *bool    `json:"org_listing,omitempty"`
 	PostLogoutRedirectUris []string `json:"post_logout_redirect_uris"`
 	RedirectUris           []string `json:"redirect_uris"`
 
@@ -1946,7 +1949,12 @@ type ClientInput struct {
 	// OfflineAccess `offline_access` のスコープを受け、ログインの系列から切り離した認可（リフレッシュトークン）を出す（OIDC Core 11。ADR 0126）。
 	// フィーチャー `offline_access` が動いているときだけ true にできる。ログアウト・セッションの期限では失効せず、本人は
 	// `/v1/me/offline-access` で取り消せる。省けば false（`offline_access` を求めても、普通の認可にする）
-	OfflineAccess          *bool     `json:"offline_access,omitempty"`
+	OfflineAccess *bool `json:"offline_access,omitempty"`
+
+	// OrgListing 本人のアクセストークンを添えて `POST /oauth2/orgs` を呼び、本人が今入れる Org の一覧（`id`・`kind`・`name`）を読める（ADR 0143）。
+	// 会社の名前とほかの所属先を連携先に見せることになるので、Org を選ぶ画面を持つ連携先だけに許す。フィーチャー `org` が
+	// 動いているときだけ true にできる。認証の無い連携先（`none`）は呼べない。省けば false
+	OrgListing             *bool     `json:"org_listing,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
 	// RedirectUris 1 つ以上。`device_authorization_grant` を許すか `backchannel_token_delivery_mode` を登録した連携先だけは空でよい

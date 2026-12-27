@@ -96,6 +96,9 @@ func clientOutBase(c port.Client, secret string, deviceFlow, ciba bool) (adminap
 	if c.OfflineAccess {
 		out.OfflineAccess = &c.OfflineAccess
 	}
+	if c.OrgListing {
+		out.OrgListing = &c.OrgListing
+	}
 	return out, nil
 }
 
@@ -136,6 +139,9 @@ func clientIn(b adminapi.ClientInput) (provider.ClientInput, error) {
 	}
 	if b.OfflineAccess != nil {
 		in.OfflineAccess = *b.OfflineAccess
+	}
+	if b.OrgListing != nil {
+		in.OrgListing = *b.OrgListing
 	}
 	if b.DpopBoundAccessTokens != nil {
 		in.DPoPBoundAccessTokens = *b.DpopBoundAccessTokens

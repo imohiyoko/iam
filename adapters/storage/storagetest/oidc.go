@@ -37,6 +37,8 @@ func testClients(t *testing.T, h Harness) {
 	b.JWTAccessTokens = true
 	// offline_access（ADR 0126）。
 	b.OfflineAccess = true
+	// 入れる Org の一覧（ADR 0143）。
+	b.OrgListing = true
 	tx(t, s, func(ctx context.Context, tx port.Tx) error {
 		repo := tx.Clients()
 		for _, c := range []port.Client{a, b} {
@@ -66,7 +68,7 @@ func testClients(t *testing.T, h Harness) {
 		a.DeviceGrant, a.RequirePAR, a.FAPI2, a.JWTAccessTokens = true, true, true, true
 		a.TokenExchange = []byte(`{"impersonation":true}`)
 		a.FrontchannelLogoutURI, a.FrontchannelLogoutSessionRequired = "https://x.example.com/fcl", true
-		a.CIBAMode = port.CIBAPoll
+		a.CIBAMode, a.OrgListing = port.CIBAPoll, true
 		if err := repo.Update(ctx, a); err != nil {
 			return err
 		}

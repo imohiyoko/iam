@@ -536,7 +536,7 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	a.clients = &provider.Clients{Clock: d.Clock, DeviceFlow: plan.IsActive(feature.DeviceFlow), FrontChannel: plan.IsActive(feature.OIDCLogout),
 		CIBA: plan.IsActive(feature.CIBA), PAR: plan.IsActive(feature.PAR), DPoP: plan.IsActive(feature.DPoP), MTLS: plan.IsActive(feature.MTLSClientAuth),
 		RS256: plan.IsActive(feature.RS256), JWTAccess: plan.IsActive(feature.JWTAccessTokens),
-		Offline: plan.IsActive(feature.OfflineAccess)}
+		Offline: plan.IsActive(feature.OfflineAccess), Orgs: plan.IsActive(feature.Org)}
 	a.fapi2 = plan.IsActive(feature.FAPI2)
 	a.formPost = plan.IsActive(feature.FormPost)
 	a.clients.FAPI2, a.clients.RealmFAPI2 = a.fapi2, a.fapi2 && rs.FAPI2SecurityProfile
