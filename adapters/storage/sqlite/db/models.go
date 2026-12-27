@@ -185,6 +185,7 @@ type AuthnOauthResource struct {
 	CreatedAt            string
 	UpdatedAt            string
 	IntrospectionClients string
+	OrgServiceAccounts   int64
 }
 
 type AuthnOidcGrant struct {
@@ -447,6 +448,7 @@ type AuthnSuspension struct {
 	Scope       string
 	SelfRelease string
 	Effect      string
+	OrgID       string
 }
 
 type AuthnUser struct {

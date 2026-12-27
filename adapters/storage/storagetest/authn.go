@@ -862,6 +862,32 @@ func testServiceAccountsM7(t *testing.T, h Harness) {
 		if l, err = repo.List(ctx, r, a.ID, 10); err != nil || len(l) != 1 || !reflect.DeepEqual(l[0], b) {
 			return fmt.Errorf("serviceAccounts.List after = %+v, %v", l, err)
 		}
+		// Org ごとの一覧と数（ADR 0141）。realm に属するもの・ほかの Org・ほかの realm のものは出ない。
+		a2, elsewhere := a, a
+		a2.ID, elsewhere.ID, elsewhere.OrgID = "sva_00000000000000000000000003", "sva_00000000000000000000000004", id.New(id.Org)
+		for _, x := range []port.ServiceAccount{a2, elsewhere} {
+			if err := repo.Create(ctx, x); err != nil {
+				return err
+			}
+		}
+		if l, err = repo.ListByOrg(ctx, r, a.OrgID, "", 10); err != nil || !reflect.DeepEqual(l, []port.ServiceAccount{a, a2}) {
+			return fmt.Errorf("serviceAccounts.ListByOrg = %+v, %v", l, err)
+		}
+		if l, err = repo.ListByOrg(ctx, r, a.OrgID, "", 1); err != nil || len(l) != 1 || l[0].ID != a.ID {
+			return fmt.Errorf("serviceAccounts.ListByOrg limit = %+v, %v", l, err)
+		}
+		if l, err = repo.ListByOrg(ctx, r, a.OrgID, a.ID, 10); err != nil || len(l) != 1 || l[0].ID != a2.ID {
+			return fmt.Errorf("serviceAccounts.ListByOrg after = %+v, %v", l, err)
+		}
+		if l, err = repo.ListByOrg(ctx, id.New(id.Realm), a.OrgID, "", 10); err != nil || len(l) != 0 {
+			return fmt.Errorf("serviceAccounts.ListByOrg from another realm = %+v, %v", l, err)
+		}
+		if n, err := repo.CountByOrg(ctx, r, a.OrgID); err != nil || n != 2 {
+			return fmt.Errorf("serviceAccounts.CountByOrg = %d, %v", n, err)
+		}
+		if n, err := repo.CountByOrg(ctx, id.New(id.Realm), a.OrgID); err != nil || n != 0 {
+			return fmt.Errorf("serviceAccounts.CountByOrg from another realm = %d, %v", n, err)
+		}
 		cs, err := repo.ListCredentials(ctx, r, a.ID)
 		if err != nil || !reflect.DeepEqual(cs, []port.ServiceAccountCredential{c, k}) {
 			return fmt.Errorf("serviceAccounts.ListCredentials = %+v, %v", cs, err)
@@ -874,6 +900,13 @@ func testServiceAccountsM7(t *testing.T, h Harness) {
 		}
 		if got, _ := repo.Get(ctx, r, a.ID); got.DeletedAt == nil || !got.DeletedAt.Equal(T0.Add(time.Hour)) {
 			return fmt.Errorf("deleted_at = %v", got.DeletedAt)
+		}
+		// 削除したものは Org の一覧と数に入らない。
+		if l, err = repo.ListByOrg(ctx, r, a.OrgID, "", 10); err != nil || len(l) != 1 || l[0].ID != a2.ID {
+			return fmt.Errorf("serviceAccounts.ListByOrg after delete = %+v, %v", l, err)
+		}
+		if n, err := repo.CountByOrg(ctx, r, a.OrgID); err != nil || n != 1 {
+			return fmt.Errorf("serviceAccounts.CountByOrg after delete = %d, %v", n, err)
 		}
 		if err := notFound("SetDeleted missing", repo.SetDeleted(ctx, r, id.New(id.ServiceAccount), T0)); err != nil {
 			return err

@@ -515,7 +515,7 @@ check(principal, action, resource, context) -> allow / deny
 | `realm:billing` | Quota の付与、`billing` の停止・解除、課金のプラン・利用権・シートの管理（`entitlements:manage`。ADR 0131）（課金連携用のサービスアカウント向け） |
 
 - 運営者ロールは `org_id` が NULL のロール付与で表し、ホスト先が独自のロールを追加できる。停止の種別ごとの解除権限は、これらのロールの permission として定義する
-- Org のロール：`org_role` を Org 範囲の既定ロールに対応させる。`owner`（削除・譲渡・全設定、SCIM の `org:provision`）、`admin`（招待・除名・Group とロール、`customer_request` の停止）、`member`。Group と所属の参照だけは `org:groups.read`（ADR 0085）
+- Org のロール：`org_role` を Org 範囲の既定ロールに対応させる。`owner`（削除・譲渡・全設定、SCIM の `org:provision`）、`admin`（招待・除名・Group とロール、サービスアカウント、`customer_request` の停止）、`member`。Group と所属の参照だけは `org:groups.read`（ADR 0085）
 - アクセスの棚卸し（フィーチャー `access_review`。ADR 0139）：`org:roles` と `org:groups` を持つ人が、Org の範囲の付与と Group の所属の写しを 1 件ずつ見直し、残すか外すかを記録する。期限までに見直されなかったものは、始めるときに Org が選んだとおりに残すか外す
 - 個人情報の復号は独立した権限 `pii:read`。監査ログの IP・User-Agent の全文の復号も、照会（`audit:read`）とは別の権限 `audit:read_client_data`（ADR 0100）
 - 参照は読み取りの権限で渡す（ADR 0097）：`users:read`・`sessions:read`・`roles:read`・`groups:read` は admin・security・support、
@@ -1039,6 +1039,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 | SSF の受信側（5.15、ADR 0118） | オフ | ― | `/ssf/receiver/*` は 404、送信側の管理 API は `404 ssf_receiver_disabled`。無効化で送信側の登録と端末の準拠状態を消して完了 |
 | SCIM のサーバー（11.3、ADR 0137） | オフ | Org、Org 管理ユーザー、サービスアカウント | `/scim/v2` は 404。無効化で対応（`externalId` を含む）を消して完了。ユーザー・Group・SCIM による停止は残る |
 | アクセスの棚卸し（4.11、ADR 0139） | オフ | Org | `/v1/me/orgs/{id}/access-reviews` は 404。期限が来ても付与に触れない。無効化で棚卸しの記録を消して完了。付与・所属・監査ログは残る |
+| Org の管理者によるサービスアカウントの管理（11.2、ADR 0141） | オフ | Org、サービスアカウント | `/v1/me/orgs/{id}/service-accounts` と `service-account-resources` は 404。持つデータは無い。作ったサービスアカウントは残り、運営者が管理 API で扱う |
 | 課金のプラン・利用権・シート（11.20、ADR 0131） | オフ | Org | プラン・利用権・シートの管理と判定なし。entitlements の Storage を開かない。オンなら `entitlements.storage`（省略すると `storage` と同じ DB の `entitlements_` の表）を開き、開けなければ起動しない。無効化でデータは消さない（表は IAM の Storage の外で、再び有効にすれば戻る） |
 
 ### 11.1 複数 realm
@@ -1067,7 +1068,9 @@ Org に属する機械の主体。ロール付与・Group 所属はユーザー�
 - `resource`（と `scope`）を付ければ、管理 API ではなく登録した自前の API に向けたトークンになる（フィーチャー `resource_indicators`。5.10、ADR 0112）
 - 外部の基盤の JWT を RFC 8693 で同じエンドポイントでアクセストークンに替えられる（フィーチャー `workload_identity`。5.13、ADR 0116）
 - 配信用（2.4）は `iam service-account create` で作る。フィーチャーがオフでも作れ、認証できるのは配信用だけ
-- Org の管理者が公開 API で扱う口は後に回す
+- Org の管理者は公開 API の `/v1/me/orgs/{id}/service-accounts` で、自分の Org のものを扱える（フィーチャー `org_service_accounts`。権限 `org:service_accounts` と
+  直近の本人確認、数の上限は `service_accounts.max_per_org`。ADR 0141）。`resource` に指定できるのは、名前で許したものと、運営者が `org_service_accounts` で開いたリソースだけ
+- 認証情報・停止・削除を扱えるのは、対象に置いてある権限をすべて持つ人だけ。対象が停止中や有効期間の外でも同じ（ADR 0141）
 
 ### 11.3 Org 管理ユーザーと Org 専用 SSO
 

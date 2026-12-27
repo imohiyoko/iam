@@ -511,6 +511,69 @@ func (e OrgMemberStatus) Valid() bool {
 	}
 }
 
+// Defines values for OrgServiceAccountCredentialType.
+const (
+	OrgServiceAccountCredentialTypeApiKey        OrgServiceAccountCredentialType = "api_key"
+	OrgServiceAccountCredentialTypeClientSecret  OrgServiceAccountCredentialType = "client_secret"
+	OrgServiceAccountCredentialTypePrivateKeyJwt OrgServiceAccountCredentialType = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OrgServiceAccountCredentialType enum.
+func (e OrgServiceAccountCredentialType) Valid() bool {
+	switch e {
+	case OrgServiceAccountCredentialTypeApiKey:
+		return true
+	case OrgServiceAccountCredentialTypeClientSecret:
+		return true
+	case OrgServiceAccountCredentialTypePrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgServiceAccountCredentialInputAlg.
+const (
+	ES256   OrgServiceAccountCredentialInputAlg = "ES256"
+	EdDSA   OrgServiceAccountCredentialInputAlg = "EdDSA"
+	MLDSA65 OrgServiceAccountCredentialInputAlg = "ML-DSA-65"
+)
+
+// Valid indicates whether the value is a known member of the OrgServiceAccountCredentialInputAlg enum.
+func (e OrgServiceAccountCredentialInputAlg) Valid() bool {
+	switch e {
+	case ES256:
+		return true
+	case EdDSA:
+		return true
+	case MLDSA65:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrgServiceAccountCredentialInputType.
+const (
+	OrgServiceAccountCredentialInputTypeApiKey        OrgServiceAccountCredentialInputType = "api_key"
+	OrgServiceAccountCredentialInputTypeClientSecret  OrgServiceAccountCredentialInputType = "client_secret"
+	OrgServiceAccountCredentialInputTypePrivateKeyJwt OrgServiceAccountCredentialInputType = "private_key_jwt"
+)
+
+// Valid indicates whether the value is a known member of the OrgServiceAccountCredentialInputType enum.
+func (e OrgServiceAccountCredentialInputType) Valid() bool {
+	switch e {
+	case OrgServiceAccountCredentialInputTypeApiKey:
+		return true
+	case OrgServiceAccountCredentialInputTypeClientSecret:
+		return true
+	case OrgServiceAccountCredentialInputTypePrivateKeyJwt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OrgSettingsWarnings.
 const (
 	OrgSettingsWarningsDeny   OrgSettingsWarnings = "deny"
@@ -1632,6 +1695,124 @@ type OrgMemberRole string
 // OrgMemberStatus defines model for OrgMember.Status.
 type OrgMemberStatus string
 
+// OrgServiceAccount defines model for OrgServiceAccount.
+type OrgServiceAccount struct {
+	// Available 今使えるか（停止・有効期間・Org の状態）
+	Available bool      `json:"available"`
+	CreatedAt time.Time `json:"created_at"`
+	CreatedBy *string   `json:"created_by,omitempty"`
+
+	// Id client credentials の client_id にもなる
+	Id         string     `json:"id"`
+	Name       string     `json:"name"`
+	ValidFrom  *time.Time `json:"valid_from,omitempty"`
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
+}
+
+// OrgServiceAccountCredential defines model for OrgServiceAccountCredential.
+type OrgServiceAccountCredential struct {
+	// Active 今使えるか
+	Active    bool       `json:"active"`
+	Alg       *string    `json:"alg,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Id        string     `json:"id"`
+
+	// PublicKey private_key_jwt の公開鍵（JWK）
+	PublicKey *map[string]interface{} `json:"public_key,omitempty"`
+	RevokedAt *time.Time              `json:"revoked_at,omitempty"`
+
+	// Secret api_key と client_secret を作ったときだけ、1度だけ返す
+	Secret *string                         `json:"secret,omitempty"`
+	Type   OrgServiceAccountCredentialType `json:"type"`
+}
+
+// OrgServiceAccountCredentialType defines model for OrgServiceAccountCredential.Type.
+type OrgServiceAccountCredentialType string
+
+// OrgServiceAccountCredentialInput defines model for OrgServiceAccountCredentialInput.
+type OrgServiceAccountCredentialInput struct {
+	Alg       *OrgServiceAccountCredentialInputAlg `json:"alg,omitempty"`
+	ExpiresAt *time.Time                           `json:"expires_at,omitempty"`
+
+	// PublicKey private_key_jwt の公開鍵（JWK）
+	PublicKey *map[string]interface{}              `json:"public_key,omitempty"`
+	Type      OrgServiceAccountCredentialInputType `json:"type"`
+}
+
+// OrgServiceAccountCredentialInputAlg defines model for OrgServiceAccountCredentialInput.Alg.
+type OrgServiceAccountCredentialInputAlg string
+
+// OrgServiceAccountCredentialInputType defines model for OrgServiceAccountCredentialInput.Type.
+type OrgServiceAccountCredentialInputType string
+
+// OrgServiceAccountCredentials defines model for OrgServiceAccountCredentials.
+type OrgServiceAccountCredentials struct {
+	Credentials []OrgServiceAccountCredential `json:"credentials"`
+}
+
+// OrgServiceAccountInput defines model for OrgServiceAccountInput.
+type OrgServiceAccountInput struct {
+	Name       string     `json:"name"`
+	ValidFrom  *time.Time `json:"valid_from,omitempty"`
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
+}
+
+// OrgServiceAccountLiftInput defines model for OrgServiceAccountLiftInput.
+type OrgServiceAccountLiftInput struct {
+	// Reason 空白だけでない、UTF-8 で 1000 バイトまで
+	Reason string `json:"reason"`
+}
+
+// OrgServiceAccountResource defines model for OrgServiceAccountResource.
+type OrgServiceAccountResource struct {
+	Name   string   `json:"name"`
+	Scopes []string `json:"scopes"`
+
+	// Uri `resource` の値（aud になる）
+	Uri string `json:"uri"`
+}
+
+// OrgServiceAccountResources defines model for OrgServiceAccountResources.
+type OrgServiceAccountResources struct {
+	Resources []OrgServiceAccountResource `json:"resources"`
+}
+
+// OrgServiceAccountSuspendInput defines model for OrgServiceAccountSuspendInput.
+type OrgServiceAccountSuspendInput struct {
+	EndsAt *time.Time `json:"ends_at,omitempty"`
+
+	// Reason 空白だけでない、UTF-8 で 1000 バイトまで
+	Reason   string     `json:"reason"`
+	StartsAt *time.Time `json:"starts_at,omitempty"`
+}
+
+// OrgServiceAccountSuspension defines model for OrgServiceAccountSuspension.
+type OrgServiceAccountSuspension struct {
+	// Active 今停止中か
+	Active           bool       `json:"active"`
+	Category         string     `json:"category"`
+	CreatedAt        time.Time  `json:"created_at"`
+	EndsAt           *time.Time `json:"ends_at,omitempty"`
+	Id               string     `json:"id"`
+	LiftedAt         *time.Time `json:"lifted_at,omitempty"`
+	Reason           string     `json:"reason"`
+	ServiceAccountId string     `json:"service_account_id"`
+	StartsAt         time.Time  `json:"starts_at"`
+}
+
+// OrgServiceAccountSuspensions defines model for OrgServiceAccountSuspensions.
+type OrgServiceAccountSuspensions struct {
+	Suspensions []OrgServiceAccountSuspension `json:"suspensions"`
+}
+
+// OrgServiceAccounts defines model for OrgServiceAccounts.
+type OrgServiceAccounts struct {
+	// NextCursor 続きがあるときだけ
+	NextCursor      *string             `json:"next_cursor,omitempty"`
+	ServiceAccounts []OrgServiceAccount `json:"service_accounts"`
+}
+
 // OrgSettings Org の段の設定。省いた項目は realm に従う
 type OrgSettings struct {
 	// AbsoluteLifetimeSeconds 認証の時刻からのセッションの寿命
@@ -2338,6 +2519,13 @@ type SuspendOrgMemberJSONBody struct {
 	StartsAt *time.Time `json:"starts_at,omitempty"`
 }
 
+// ListMyOrgServiceAccountsParams defines parameters for ListMyOrgServiceAccounts.
+type ListMyOrgServiceAccountsParams struct {
+	// After 前の応答の next_cursor
+	After *string `form:"after,omitempty" json:"after,omitempty"`
+	Limit *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // LiftOrgSuspensionJSONBody defines parameters for LiftOrgSuspension.
 type LiftOrgSuspensionJSONBody struct {
 	Reason string `json:"reason"`
@@ -2609,6 +2797,18 @@ type CreateMyOrgRoleJSONRequestBody = RoleInput
 
 // UpdateMyOrgRoleJSONRequestBody defines body for UpdateMyOrgRole for application/json ContentType.
 type UpdateMyOrgRoleJSONRequestBody = RoleInput
+
+// CreateMyOrgServiceAccountJSONRequestBody defines body for CreateMyOrgServiceAccount for application/json ContentType.
+type CreateMyOrgServiceAccountJSONRequestBody = OrgServiceAccountInput
+
+// CreateMyOrgServiceAccountCredentialJSONRequestBody defines body for CreateMyOrgServiceAccountCredential for application/json ContentType.
+type CreateMyOrgServiceAccountCredentialJSONRequestBody = OrgServiceAccountCredentialInput
+
+// SuspendMyOrgServiceAccountJSONRequestBody defines body for SuspendMyOrgServiceAccount for application/json ContentType.
+type SuspendMyOrgServiceAccountJSONRequestBody = OrgServiceAccountSuspendInput
+
+// LiftMyOrgServiceAccountSuspensionJSONRequestBody defines body for LiftMyOrgServiceAccountSuspension for application/json ContentType.
+type LiftMyOrgServiceAccountSuspensionJSONRequestBody = OrgServiceAccountLiftInput
 
 // PutMyOrgSettingsJSONRequestBody defines body for PutMyOrgSettings for application/json ContentType.
 type PutMyOrgSettingsJSONRequestBody = OrgSettings
@@ -2993,6 +3193,39 @@ type ServerInterface interface {
 	// DeleteMyOrgRole 独自のロールと、その付与を消す
 	// (POST /v1/me/orgs/{id}/roles/{role_id}:delete)
 	DeleteMyOrgRole(w http.ResponseWriter, r *http.Request, id string, roleId string)
+	// ListMyOrgServiceAccountResources Org のサービスアカウントが resource に指定できる API の一覧
+	// (GET /v1/me/orgs/{id}/service-account-resources)
+	ListMyOrgServiceAccountResources(w http.ResponseWriter, r *http.Request, id string)
+	// ListMyOrgServiceAccounts Org のサービスアカウントの一覧（ADR 0141）
+	// (GET /v1/me/orgs/{id}/service-accounts)
+	ListMyOrgServiceAccounts(w http.ResponseWriter, r *http.Request, id string, params ListMyOrgServiceAccountsParams)
+	// CreateMyOrgServiceAccount Org のサービスアカウントを作る
+	// (POST /v1/me/orgs/{id}/service-accounts)
+	CreateMyOrgServiceAccount(w http.ResponseWriter, r *http.Request, id string)
+	// DeleteMyOrgServiceAccount Org のサービスアカウントを削除する
+	// (DELETE /v1/me/orgs/{id}/service-accounts/{service_account_id})
+	DeleteMyOrgServiceAccount(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string)
+	// GetMyOrgServiceAccount Org のサービスアカウントの1件
+	// (GET /v1/me/orgs/{id}/service-accounts/{service_account_id})
+	GetMyOrgServiceAccount(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string)
+	// ListMyOrgServiceAccountCredentials サービスアカウントの認証情報の一覧（無効化したものも含む）
+	// (GET /v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials)
+	ListMyOrgServiceAccountCredentials(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string)
+	// CreateMyOrgServiceAccountCredential サービスアカウントに認証情報を足す
+	// (POST /v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials)
+	CreateMyOrgServiceAccountCredential(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string)
+	// RevokeMyOrgServiceAccountCredential サービスアカウントの認証情報を無効化する
+	// (POST /v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials/{credential_id}:revoke)
+	RevokeMyOrgServiceAccountCredential(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string, credentialId string)
+	// ListMyOrgServiceAccountSuspensions サービスアカウントの停止の一覧
+	// (GET /v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions)
+	ListMyOrgServiceAccountSuspensions(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string)
+	// SuspendMyOrgServiceAccount サービスアカウントを停止する（種別は customer_request。4.7）
+	// (POST /v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions)
+	SuspendMyOrgServiceAccount(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string)
+	// LiftMyOrgServiceAccountSuspension サービスアカウントの停止を解除する（customer_request だけ）
+	// (POST /v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions/{suspension_id}:lift)
+	LiftMyOrgServiceAccountSuspension(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string, suspensionId string)
 	// GetMyOrgSettings Org の段のセキュリティ設定を返す（2.8）
 	// (GET /v1/me/orgs/{id}/settings)
 	GetMyOrgSettings(w http.ResponseWriter, r *http.Request, id string)
@@ -6103,6 +6336,411 @@ func (siw *ServerInterfaceWrapper) DeleteMyOrgRole(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyOrgServiceAccountResources operation middleware
+func (siw *ServerInterfaceWrapper) ListMyOrgServiceAccountResources(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyOrgServiceAccountResources(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyOrgServiceAccounts operation middleware
+func (siw *ServerInterfaceWrapper) ListMyOrgServiceAccounts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyOrgServiceAccountsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyOrgServiceAccounts(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMyOrgServiceAccount operation middleware
+func (siw *ServerInterfaceWrapper) CreateMyOrgServiceAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMyOrgServiceAccount(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyOrgServiceAccount operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyOrgServiceAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_account_id" -------------
+	var serviceAccountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_account_id", r.PathValue("service_account_id"), &serviceAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_account_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyOrgServiceAccount(w, r, id, serviceAccountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyOrgServiceAccount operation middleware
+func (siw *ServerInterfaceWrapper) GetMyOrgServiceAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_account_id" -------------
+	var serviceAccountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_account_id", r.PathValue("service_account_id"), &serviceAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_account_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyOrgServiceAccount(w, r, id, serviceAccountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyOrgServiceAccountCredentials operation middleware
+func (siw *ServerInterfaceWrapper) ListMyOrgServiceAccountCredentials(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_account_id" -------------
+	var serviceAccountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_account_id", r.PathValue("service_account_id"), &serviceAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_account_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyOrgServiceAccountCredentials(w, r, id, serviceAccountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateMyOrgServiceAccountCredential operation middleware
+func (siw *ServerInterfaceWrapper) CreateMyOrgServiceAccountCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_account_id" -------------
+	var serviceAccountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_account_id", r.PathValue("service_account_id"), &serviceAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_account_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateMyOrgServiceAccountCredential(w, r, id, serviceAccountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeMyOrgServiceAccountCredential operation middleware
+func (siw *ServerInterfaceWrapper) RevokeMyOrgServiceAccountCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_account_id" -------------
+	var serviceAccountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_account_id", r.PathValue("service_account_id"), &serviceAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_account_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "credential_id" -------------
+	var credentialId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "credential_id", r.PathValue("credential_id"), &credentialId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "credential_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeMyOrgServiceAccountCredential(w, r, id, serviceAccountId, credentialId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyOrgServiceAccountSuspensions operation middleware
+func (siw *ServerInterfaceWrapper) ListMyOrgServiceAccountSuspensions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_account_id" -------------
+	var serviceAccountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_account_id", r.PathValue("service_account_id"), &serviceAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_account_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyOrgServiceAccountSuspensions(w, r, id, serviceAccountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SuspendMyOrgServiceAccount operation middleware
+func (siw *ServerInterfaceWrapper) SuspendMyOrgServiceAccount(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_account_id" -------------
+	var serviceAccountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_account_id", r.PathValue("service_account_id"), &serviceAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_account_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SuspendMyOrgServiceAccount(w, r, id, serviceAccountId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LiftMyOrgServiceAccountSuspension operation middleware
+func (siw *ServerInterfaceWrapper) LiftMyOrgServiceAccountSuspension(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "service_account_id" -------------
+	var serviceAccountId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "service_account_id", r.PathValue("service_account_id"), &serviceAccountId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "service_account_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "suspension_id" -------------
+	var suspensionId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "suspension_id", r.PathValue("suspension_id"), &suspensionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "suspension_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LiftMyOrgServiceAccountSuspension(w, r, id, serviceAccountId, suspensionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMyOrgSettings operation middleware
 func (siw *ServerInterfaceWrapper) GetMyOrgSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -7226,6 +7864,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/role-bindings", wrapper.ListMyOrgRoleBindings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/role-bindings", wrapper.CreateMyOrgRoleBinding)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/role-bindings/{binding_id}:delete", wrapper.DeleteMyOrgRoleBinding)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/service-accounts", wrapper.ListMyOrgServiceAccounts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/service-accounts", wrapper.CreateMyOrgServiceAccount)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/orgs/{id}/service-accounts/{service_account_id}", wrapper.DeleteMyOrgServiceAccount)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/service-accounts/{service_account_id}", wrapper.GetMyOrgServiceAccount)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials", wrapper.ListMyOrgServiceAccountCredentials)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials", wrapper.CreateMyOrgServiceAccountCredential)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials/{credential_id}:revoke", wrapper.RevokeMyOrgServiceAccountCredential)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions", wrapper.ListMyOrgServiceAccountSuspensions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions", wrapper.SuspendMyOrgServiceAccount)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions/{suspension_id}:lift", wrapper.LiftMyOrgServiceAccountSuspension)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/service-account-resources", wrapper.ListMyOrgServiceAccountResources)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/access-reviews", wrapper.ListMyOrgAccessReviews)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/orgs/{id}/access-reviews", wrapper.StartMyOrgAccessReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/orgs/{id}/access-reviews/{review_id}", wrapper.GetMyOrgAccessReview)
@@ -14823,6 +15472,943 @@ func (response DeleteMyOrgRole404JSONResponse) VisitDeleteMyOrgRoleResponse(w ht
 	return err
 }
 
+type ListMyOrgServiceAccountResourcesRequestObject struct {
+	Id string `json:"id"`
+}
+
+type ListMyOrgServiceAccountResourcesResponseObject interface {
+	VisitListMyOrgServiceAccountResourcesResponse(w http.ResponseWriter) error
+}
+
+type ListMyOrgServiceAccountResources200JSONResponse OrgServiceAccountResources
+
+func (response ListMyOrgServiceAccountResources200JSONResponse) VisitListMyOrgServiceAccountResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountResources401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMyOrgServiceAccountResources401JSONResponse) VisitListMyOrgServiceAccountResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountResources403JSONResponse struct{ DeniedJSONResponse }
+
+func (response ListMyOrgServiceAccountResources403JSONResponse) VisitListMyOrgServiceAccountResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountResources404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMyOrgServiceAccountResources404JSONResponse) VisitListMyOrgServiceAccountResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountResources409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ListMyOrgServiceAccountResources409JSONResponse) VisitListMyOrgServiceAccountResourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountsRequestObject struct {
+	Id     string `json:"id"`
+	Params ListMyOrgServiceAccountsParams
+}
+
+type ListMyOrgServiceAccountsResponseObject interface {
+	VisitListMyOrgServiceAccountsResponse(w http.ResponseWriter) error
+}
+
+type ListMyOrgServiceAccounts200JSONResponse OrgServiceAccounts
+
+func (response ListMyOrgServiceAccounts200JSONResponse) VisitListMyOrgServiceAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccounts400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListMyOrgServiceAccounts400JSONResponse) VisitListMyOrgServiceAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccounts401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMyOrgServiceAccounts401JSONResponse) VisitListMyOrgServiceAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccounts403JSONResponse struct{ DeniedJSONResponse }
+
+func (response ListMyOrgServiceAccounts403JSONResponse) VisitListMyOrgServiceAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccounts404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMyOrgServiceAccounts404JSONResponse) VisitListMyOrgServiceAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccounts409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ListMyOrgServiceAccounts409JSONResponse) VisitListMyOrgServiceAccountsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccountRequestObject struct {
+	Id   string `json:"id"`
+	Body *CreateMyOrgServiceAccountJSONRequestBody
+}
+
+type CreateMyOrgServiceAccountResponseObject interface {
+	VisitCreateMyOrgServiceAccountResponse(w http.ResponseWriter) error
+}
+
+type CreateMyOrgServiceAccount201JSONResponse OrgServiceAccount
+
+func (response CreateMyOrgServiceAccount201JSONResponse) VisitCreateMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccount400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateMyOrgServiceAccount400JSONResponse) VisitCreateMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccount401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateMyOrgServiceAccount401JSONResponse) VisitCreateMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccount403JSONResponse struct{ DeniedJSONResponse }
+
+func (response CreateMyOrgServiceAccount403JSONResponse) VisitCreateMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccount404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateMyOrgServiceAccount404JSONResponse) VisitCreateMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccount409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateMyOrgServiceAccount409JSONResponse) VisitCreateMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyOrgServiceAccountRequestObject struct {
+	Id               string `json:"id"`
+	ServiceAccountId string `json:"service_account_id"`
+}
+
+type DeleteMyOrgServiceAccountResponseObject interface {
+	VisitDeleteMyOrgServiceAccountResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyOrgServiceAccount204Response struct {
+}
+
+func (response DeleteMyOrgServiceAccount204Response) VisitDeleteMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyOrgServiceAccount401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteMyOrgServiceAccount401JSONResponse) VisitDeleteMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyOrgServiceAccount403JSONResponse struct{ DeniedJSONResponse }
+
+func (response DeleteMyOrgServiceAccount403JSONResponse) VisitDeleteMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyOrgServiceAccount404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteMyOrgServiceAccount404JSONResponse) VisitDeleteMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyOrgServiceAccount409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DeleteMyOrgServiceAccount409JSONResponse) VisitDeleteMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyOrgServiceAccountRequestObject struct {
+	Id               string `json:"id"`
+	ServiceAccountId string `json:"service_account_id"`
+}
+
+type GetMyOrgServiceAccountResponseObject interface {
+	VisitGetMyOrgServiceAccountResponse(w http.ResponseWriter) error
+}
+
+type GetMyOrgServiceAccount200JSONResponse OrgServiceAccount
+
+func (response GetMyOrgServiceAccount200JSONResponse) VisitGetMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyOrgServiceAccount401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetMyOrgServiceAccount401JSONResponse) VisitGetMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyOrgServiceAccount403JSONResponse struct{ DeniedJSONResponse }
+
+func (response GetMyOrgServiceAccount403JSONResponse) VisitGetMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyOrgServiceAccount404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMyOrgServiceAccount404JSONResponse) VisitGetMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyOrgServiceAccount409JSONResponse struct{ ConflictJSONResponse }
+
+func (response GetMyOrgServiceAccount409JSONResponse) VisitGetMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountCredentialsRequestObject struct {
+	Id               string `json:"id"`
+	ServiceAccountId string `json:"service_account_id"`
+}
+
+type ListMyOrgServiceAccountCredentialsResponseObject interface {
+	VisitListMyOrgServiceAccountCredentialsResponse(w http.ResponseWriter) error
+}
+
+type ListMyOrgServiceAccountCredentials200JSONResponse OrgServiceAccountCredentials
+
+func (response ListMyOrgServiceAccountCredentials200JSONResponse) VisitListMyOrgServiceAccountCredentialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountCredentials401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMyOrgServiceAccountCredentials401JSONResponse) VisitListMyOrgServiceAccountCredentialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountCredentials403JSONResponse struct{ DeniedJSONResponse }
+
+func (response ListMyOrgServiceAccountCredentials403JSONResponse) VisitListMyOrgServiceAccountCredentialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountCredentials404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMyOrgServiceAccountCredentials404JSONResponse) VisitListMyOrgServiceAccountCredentialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountCredentials409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ListMyOrgServiceAccountCredentials409JSONResponse) VisitListMyOrgServiceAccountCredentialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccountCredentialRequestObject struct {
+	Id               string `json:"id"`
+	ServiceAccountId string `json:"service_account_id"`
+	Body             *CreateMyOrgServiceAccountCredentialJSONRequestBody
+}
+
+type CreateMyOrgServiceAccountCredentialResponseObject interface {
+	VisitCreateMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error
+}
+
+type CreateMyOrgServiceAccountCredential201JSONResponse OrgServiceAccountCredential
+
+func (response CreateMyOrgServiceAccountCredential201JSONResponse) VisitCreateMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccountCredential400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateMyOrgServiceAccountCredential400JSONResponse) VisitCreateMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccountCredential401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateMyOrgServiceAccountCredential401JSONResponse) VisitCreateMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccountCredential403JSONResponse struct{ DeniedJSONResponse }
+
+func (response CreateMyOrgServiceAccountCredential403JSONResponse) VisitCreateMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccountCredential404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CreateMyOrgServiceAccountCredential404JSONResponse) VisitCreateMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateMyOrgServiceAccountCredential409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateMyOrgServiceAccountCredential409JSONResponse) VisitCreateMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyOrgServiceAccountCredentialRequestObject struct {
+	Id               string `json:"id"`
+	ServiceAccountId string `json:"service_account_id"`
+	CredentialId     string `json:"credential_id"`
+}
+
+type RevokeMyOrgServiceAccountCredentialResponseObject interface {
+	VisitRevokeMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error
+}
+
+type RevokeMyOrgServiceAccountCredential200JSONResponse OrgServiceAccountCredential
+
+func (response RevokeMyOrgServiceAccountCredential200JSONResponse) VisitRevokeMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyOrgServiceAccountCredential401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RevokeMyOrgServiceAccountCredential401JSONResponse) VisitRevokeMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyOrgServiceAccountCredential403JSONResponse struct{ DeniedJSONResponse }
+
+func (response RevokeMyOrgServiceAccountCredential403JSONResponse) VisitRevokeMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyOrgServiceAccountCredential404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RevokeMyOrgServiceAccountCredential404JSONResponse) VisitRevokeMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyOrgServiceAccountCredential409JSONResponse struct{ ConflictJSONResponse }
+
+func (response RevokeMyOrgServiceAccountCredential409JSONResponse) VisitRevokeMyOrgServiceAccountCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountSuspensionsRequestObject struct {
+	Id               string `json:"id"`
+	ServiceAccountId string `json:"service_account_id"`
+}
+
+type ListMyOrgServiceAccountSuspensionsResponseObject interface {
+	VisitListMyOrgServiceAccountSuspensionsResponse(w http.ResponseWriter) error
+}
+
+type ListMyOrgServiceAccountSuspensions200JSONResponse OrgServiceAccountSuspensions
+
+func (response ListMyOrgServiceAccountSuspensions200JSONResponse) VisitListMyOrgServiceAccountSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountSuspensions401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMyOrgServiceAccountSuspensions401JSONResponse) VisitListMyOrgServiceAccountSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountSuspensions403JSONResponse struct{ DeniedJSONResponse }
+
+func (response ListMyOrgServiceAccountSuspensions403JSONResponse) VisitListMyOrgServiceAccountSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountSuspensions404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMyOrgServiceAccountSuspensions404JSONResponse) VisitListMyOrgServiceAccountSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyOrgServiceAccountSuspensions409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ListMyOrgServiceAccountSuspensions409JSONResponse) VisitListMyOrgServiceAccountSuspensionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendMyOrgServiceAccountRequestObject struct {
+	Id               string `json:"id"`
+	ServiceAccountId string `json:"service_account_id"`
+	Body             *SuspendMyOrgServiceAccountJSONRequestBody
+}
+
+type SuspendMyOrgServiceAccountResponseObject interface {
+	VisitSuspendMyOrgServiceAccountResponse(w http.ResponseWriter) error
+}
+
+type SuspendMyOrgServiceAccount201JSONResponse OrgServiceAccountSuspension
+
+func (response SuspendMyOrgServiceAccount201JSONResponse) VisitSuspendMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendMyOrgServiceAccount400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SuspendMyOrgServiceAccount400JSONResponse) VisitSuspendMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendMyOrgServiceAccount401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response SuspendMyOrgServiceAccount401JSONResponse) VisitSuspendMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendMyOrgServiceAccount403JSONResponse struct{ DeniedJSONResponse }
+
+func (response SuspendMyOrgServiceAccount403JSONResponse) VisitSuspendMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendMyOrgServiceAccount404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response SuspendMyOrgServiceAccount404JSONResponse) VisitSuspendMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SuspendMyOrgServiceAccount409JSONResponse struct{ ConflictJSONResponse }
+
+func (response SuspendMyOrgServiceAccount409JSONResponse) VisitSuspendMyOrgServiceAccountResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LiftMyOrgServiceAccountSuspensionRequestObject struct {
+	Id               string `json:"id"`
+	ServiceAccountId string `json:"service_account_id"`
+	SuspensionId     string `json:"suspension_id"`
+	Body             *LiftMyOrgServiceAccountSuspensionJSONRequestBody
+}
+
+type LiftMyOrgServiceAccountSuspensionResponseObject interface {
+	VisitLiftMyOrgServiceAccountSuspensionResponse(w http.ResponseWriter) error
+}
+
+type LiftMyOrgServiceAccountSuspension200JSONResponse OrgServiceAccountSuspension
+
+func (response LiftMyOrgServiceAccountSuspension200JSONResponse) VisitLiftMyOrgServiceAccountSuspensionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LiftMyOrgServiceAccountSuspension400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response LiftMyOrgServiceAccountSuspension400JSONResponse) VisitLiftMyOrgServiceAccountSuspensionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LiftMyOrgServiceAccountSuspension401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response LiftMyOrgServiceAccountSuspension401JSONResponse) VisitLiftMyOrgServiceAccountSuspensionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LiftMyOrgServiceAccountSuspension403JSONResponse struct{ DeniedJSONResponse }
+
+func (response LiftMyOrgServiceAccountSuspension403JSONResponse) VisitLiftMyOrgServiceAccountSuspensionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LiftMyOrgServiceAccountSuspension404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response LiftMyOrgServiceAccountSuspension404JSONResponse) VisitLiftMyOrgServiceAccountSuspensionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LiftMyOrgServiceAccountSuspension409JSONResponse struct{ ConflictJSONResponse }
+
+func (response LiftMyOrgServiceAccountSuspension409JSONResponse) VisitLiftMyOrgServiceAccountSuspensionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMyOrgSettingsRequestObject struct {
 	Id string `json:"id"`
 }
@@ -17770,6 +19356,39 @@ type StrictServerInterface interface {
 	// DeleteMyOrgRole 独自のロールと、その付与を消す
 	// (POST /v1/me/orgs/{id}/roles/{role_id}:delete)
 	DeleteMyOrgRole(ctx context.Context, request DeleteMyOrgRoleRequestObject) (DeleteMyOrgRoleResponseObject, error)
+	// ListMyOrgServiceAccountResources Org のサービスアカウントが resource に指定できる API の一覧
+	// (GET /v1/me/orgs/{id}/service-account-resources)
+	ListMyOrgServiceAccountResources(ctx context.Context, request ListMyOrgServiceAccountResourcesRequestObject) (ListMyOrgServiceAccountResourcesResponseObject, error)
+	// ListMyOrgServiceAccounts Org のサービスアカウントの一覧（ADR 0141）
+	// (GET /v1/me/orgs/{id}/service-accounts)
+	ListMyOrgServiceAccounts(ctx context.Context, request ListMyOrgServiceAccountsRequestObject) (ListMyOrgServiceAccountsResponseObject, error)
+	// CreateMyOrgServiceAccount Org のサービスアカウントを作る
+	// (POST /v1/me/orgs/{id}/service-accounts)
+	CreateMyOrgServiceAccount(ctx context.Context, request CreateMyOrgServiceAccountRequestObject) (CreateMyOrgServiceAccountResponseObject, error)
+	// DeleteMyOrgServiceAccount Org のサービスアカウントを削除する
+	// (DELETE /v1/me/orgs/{id}/service-accounts/{service_account_id})
+	DeleteMyOrgServiceAccount(ctx context.Context, request DeleteMyOrgServiceAccountRequestObject) (DeleteMyOrgServiceAccountResponseObject, error)
+	// GetMyOrgServiceAccount Org のサービスアカウントの1件
+	// (GET /v1/me/orgs/{id}/service-accounts/{service_account_id})
+	GetMyOrgServiceAccount(ctx context.Context, request GetMyOrgServiceAccountRequestObject) (GetMyOrgServiceAccountResponseObject, error)
+	// ListMyOrgServiceAccountCredentials サービスアカウントの認証情報の一覧（無効化したものも含む）
+	// (GET /v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials)
+	ListMyOrgServiceAccountCredentials(ctx context.Context, request ListMyOrgServiceAccountCredentialsRequestObject) (ListMyOrgServiceAccountCredentialsResponseObject, error)
+	// CreateMyOrgServiceAccountCredential サービスアカウントに認証情報を足す
+	// (POST /v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials)
+	CreateMyOrgServiceAccountCredential(ctx context.Context, request CreateMyOrgServiceAccountCredentialRequestObject) (CreateMyOrgServiceAccountCredentialResponseObject, error)
+	// RevokeMyOrgServiceAccountCredential サービスアカウントの認証情報を無効化する
+	// (POST /v1/me/orgs/{id}/service-accounts/{service_account_id}/credentials/{credential_id}:revoke)
+	RevokeMyOrgServiceAccountCredential(ctx context.Context, request RevokeMyOrgServiceAccountCredentialRequestObject) (RevokeMyOrgServiceAccountCredentialResponseObject, error)
+	// ListMyOrgServiceAccountSuspensions サービスアカウントの停止の一覧
+	// (GET /v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions)
+	ListMyOrgServiceAccountSuspensions(ctx context.Context, request ListMyOrgServiceAccountSuspensionsRequestObject) (ListMyOrgServiceAccountSuspensionsResponseObject, error)
+	// SuspendMyOrgServiceAccount サービスアカウントを停止する（種別は customer_request。4.7）
+	// (POST /v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions)
+	SuspendMyOrgServiceAccount(ctx context.Context, request SuspendMyOrgServiceAccountRequestObject) (SuspendMyOrgServiceAccountResponseObject, error)
+	// LiftMyOrgServiceAccountSuspension サービスアカウントの停止を解除する（customer_request だけ）
+	// (POST /v1/me/orgs/{id}/service-accounts/{service_account_id}/suspensions/{suspension_id}:lift)
+	LiftMyOrgServiceAccountSuspension(ctx context.Context, request LiftMyOrgServiceAccountSuspensionRequestObject) (LiftMyOrgServiceAccountSuspensionResponseObject, error)
 	// GetMyOrgSettings Org の段のセキュリティ設定を返す（2.8）
 	// (GET /v1/me/orgs/{id}/settings)
 	GetMyOrgSettings(ctx context.Context, request GetMyOrgSettingsRequestObject) (GetMyOrgSettingsResponseObject, error)
@@ -21040,6 +22659,331 @@ func (sh *strictHandler) DeleteMyOrgRole(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteMyOrgRoleResponseObject); ok {
 		if err := validResponse.VisitDeleteMyOrgRoleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyOrgServiceAccountResources operation middleware
+func (sh *strictHandler) ListMyOrgServiceAccountResources(w http.ResponseWriter, r *http.Request, id string) {
+	var request ListMyOrgServiceAccountResourcesRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyOrgServiceAccountResources(ctx, request.(ListMyOrgServiceAccountResourcesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyOrgServiceAccountResources")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyOrgServiceAccountResourcesResponseObject); ok {
+		if err := validResponse.VisitListMyOrgServiceAccountResourcesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyOrgServiceAccounts operation middleware
+func (sh *strictHandler) ListMyOrgServiceAccounts(w http.ResponseWriter, r *http.Request, id string, params ListMyOrgServiceAccountsParams) {
+	var request ListMyOrgServiceAccountsRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyOrgServiceAccounts(ctx, request.(ListMyOrgServiceAccountsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyOrgServiceAccounts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyOrgServiceAccountsResponseObject); ok {
+		if err := validResponse.VisitListMyOrgServiceAccountsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateMyOrgServiceAccount operation middleware
+func (sh *strictHandler) CreateMyOrgServiceAccount(w http.ResponseWriter, r *http.Request, id string) {
+	var request CreateMyOrgServiceAccountRequestObject
+
+	request.Id = id
+
+	var body CreateMyOrgServiceAccountJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateMyOrgServiceAccount(ctx, request.(CreateMyOrgServiceAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateMyOrgServiceAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateMyOrgServiceAccountResponseObject); ok {
+		if err := validResponse.VisitCreateMyOrgServiceAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyOrgServiceAccount operation middleware
+func (sh *strictHandler) DeleteMyOrgServiceAccount(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string) {
+	var request DeleteMyOrgServiceAccountRequestObject
+
+	request.Id = id
+	request.ServiceAccountId = serviceAccountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteMyOrgServiceAccount(ctx, request.(DeleteMyOrgServiceAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyOrgServiceAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyOrgServiceAccountResponseObject); ok {
+		if err := validResponse.VisitDeleteMyOrgServiceAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyOrgServiceAccount operation middleware
+func (sh *strictHandler) GetMyOrgServiceAccount(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string) {
+	var request GetMyOrgServiceAccountRequestObject
+
+	request.Id = id
+	request.ServiceAccountId = serviceAccountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyOrgServiceAccount(ctx, request.(GetMyOrgServiceAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyOrgServiceAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyOrgServiceAccountResponseObject); ok {
+		if err := validResponse.VisitGetMyOrgServiceAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyOrgServiceAccountCredentials operation middleware
+func (sh *strictHandler) ListMyOrgServiceAccountCredentials(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string) {
+	var request ListMyOrgServiceAccountCredentialsRequestObject
+
+	request.Id = id
+	request.ServiceAccountId = serviceAccountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyOrgServiceAccountCredentials(ctx, request.(ListMyOrgServiceAccountCredentialsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyOrgServiceAccountCredentials")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyOrgServiceAccountCredentialsResponseObject); ok {
+		if err := validResponse.VisitListMyOrgServiceAccountCredentialsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateMyOrgServiceAccountCredential operation middleware
+func (sh *strictHandler) CreateMyOrgServiceAccountCredential(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string) {
+	var request CreateMyOrgServiceAccountCredentialRequestObject
+
+	request.Id = id
+	request.ServiceAccountId = serviceAccountId
+
+	var body CreateMyOrgServiceAccountCredentialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateMyOrgServiceAccountCredential(ctx, request.(CreateMyOrgServiceAccountCredentialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateMyOrgServiceAccountCredential")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateMyOrgServiceAccountCredentialResponseObject); ok {
+		if err := validResponse.VisitCreateMyOrgServiceAccountCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeMyOrgServiceAccountCredential operation middleware
+func (sh *strictHandler) RevokeMyOrgServiceAccountCredential(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string, credentialId string) {
+	var request RevokeMyOrgServiceAccountCredentialRequestObject
+
+	request.Id = id
+	request.ServiceAccountId = serviceAccountId
+	request.CredentialId = credentialId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevokeMyOrgServiceAccountCredential(ctx, request.(RevokeMyOrgServiceAccountCredentialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeMyOrgServiceAccountCredential")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeMyOrgServiceAccountCredentialResponseObject); ok {
+		if err := validResponse.VisitRevokeMyOrgServiceAccountCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyOrgServiceAccountSuspensions operation middleware
+func (sh *strictHandler) ListMyOrgServiceAccountSuspensions(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string) {
+	var request ListMyOrgServiceAccountSuspensionsRequestObject
+
+	request.Id = id
+	request.ServiceAccountId = serviceAccountId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyOrgServiceAccountSuspensions(ctx, request.(ListMyOrgServiceAccountSuspensionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyOrgServiceAccountSuspensions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyOrgServiceAccountSuspensionsResponseObject); ok {
+		if err := validResponse.VisitListMyOrgServiceAccountSuspensionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SuspendMyOrgServiceAccount operation middleware
+func (sh *strictHandler) SuspendMyOrgServiceAccount(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string) {
+	var request SuspendMyOrgServiceAccountRequestObject
+
+	request.Id = id
+	request.ServiceAccountId = serviceAccountId
+
+	var body SuspendMyOrgServiceAccountJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SuspendMyOrgServiceAccount(ctx, request.(SuspendMyOrgServiceAccountRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SuspendMyOrgServiceAccount")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SuspendMyOrgServiceAccountResponseObject); ok {
+		if err := validResponse.VisitSuspendMyOrgServiceAccountResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LiftMyOrgServiceAccountSuspension operation middleware
+func (sh *strictHandler) LiftMyOrgServiceAccountSuspension(w http.ResponseWriter, r *http.Request, id string, serviceAccountId string, suspensionId string) {
+	var request LiftMyOrgServiceAccountSuspensionRequestObject
+
+	request.Id = id
+	request.ServiceAccountId = serviceAccountId
+	request.SuspensionId = suspensionId
+
+	var body LiftMyOrgServiceAccountSuspensionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.LiftMyOrgServiceAccountSuspension(ctx, request.(LiftMyOrgServiceAccountSuspensionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LiftMyOrgServiceAccountSuspension")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LiftMyOrgServiceAccountSuspensionResponseObject); ok {
+		if err := validResponse.VisitLiftMyOrgServiceAccountSuspensionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

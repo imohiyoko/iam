@@ -107,6 +107,8 @@ var featureCatalog = map[string]struct {
 	feature.SCIM: {scim.Feature, module + "/features/scim"},
 	// ADR 0139。
 	feature.AccessReview: {manage.AccessReviewFeature, module + "/features/accessreview"},
+	// ADR 0141。
+	feature.OrgServiceAccounts: {serviceaccount.OrgFeature, module + "/features/orgserviceaccounts"},
 	// ADR 0114。
 	feature.CIBA: {provider.CIBAFeature, module + "/features/ciba"},
 	// ADR 0115。

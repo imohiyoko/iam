@@ -84,6 +84,22 @@ func (q *Queries) CountManagedUsers(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countOrgServiceAccounts = `-- name: CountOrgServiceAccounts :one
+SELECT count(*) FROM authn_service_accounts WHERE realm_id = ? AND org_id = ? AND deleted_at IS NULL
+`
+
+type CountOrgServiceAccountsParams struct {
+	RealmID string
+	OrgID   string
+}
+
+func (q *Queries) CountOrgServiceAccounts(ctx context.Context, arg CountOrgServiceAccountsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOrgServiceAccounts, arg.RealmID, arg.OrgID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countOwnedConnections = `-- name: CountOwnedConnections :one
 SELECT COUNT(*) FROM authn_connections WHERE realm_id = ? AND owner_org_id <> ''
 `
@@ -378,8 +394,8 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 
 const createSuspension = `-- name: CreateSuspension :exec
 INSERT INTO authn_suspensions (id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at,
-    created_by, created_at, lifted_at, lifted_by, scope, self_release, effect)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    created_by, created_at, lifted_at, lifted_by, scope, self_release, effect, org_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateSuspensionParams struct {
@@ -400,6 +416,7 @@ type CreateSuspensionParams struct {
 	Scope       string
 	SelfRelease string
 	Effect      string
+	OrgID       string
 }
 
 func (q *Queries) CreateSuspension(ctx context.Context, arg CreateSuspensionParams) error {
@@ -421,6 +438,7 @@ func (q *Queries) CreateSuspension(ctx context.Context, arg CreateSuspensionPara
 		arg.Scope,
 		arg.SelfRelease,
 		arg.Effect,
+		arg.OrgID,
 	)
 	return err
 }
@@ -1073,7 +1091,7 @@ func (q *Queries) GetSession(ctx context.Context, arg GetSessionParams) (AuthnSe
 }
 
 const getSuspension = `-- name: GetSuspension :one
-SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release, effect FROM authn_suspensions WHERE realm_id = ? AND id = ?
+SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release, effect, org_id FROM authn_suspensions WHERE realm_id = ? AND id = ?
 `
 
 type GetSuspensionParams struct {
@@ -1103,12 +1121,13 @@ func (q *Queries) GetSuspension(ctx context.Context, arg GetSuspensionParams) (A
 		&i.Scope,
 		&i.SelfRelease,
 		&i.Effect,
+		&i.OrgID,
 	)
 	return i, err
 }
 
 const getSuspensionByPublicID = `-- name: GetSuspensionByPublicID :one
-SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release, effect FROM authn_suspensions WHERE realm_id = ? AND public_id = ?
+SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release, effect, org_id FROM authn_suspensions WHERE realm_id = ? AND public_id = ?
 `
 
 type GetSuspensionByPublicIDParams struct {
@@ -1138,6 +1157,7 @@ func (q *Queries) GetSuspensionByPublicID(ctx context.Context, arg GetSuspension
 		&i.Scope,
 		&i.SelfRelease,
 		&i.Effect,
+		&i.OrgID,
 	)
 	return i, err
 }
@@ -1387,6 +1407,55 @@ func (q *Queries) ListIdentitiesByUser(ctx context.Context, arg ListIdentitiesBy
 	return items, nil
 }
 
+const listOrgServiceAccounts = `-- name: ListOrgServiceAccounts :many
+SELECT id, realm_id, name, created_at, org_id, valid_from, valid_until, deleted_at, created_by FROM authn_service_accounts WHERE realm_id = ? AND org_id = ? AND deleted_at IS NULL AND id > ?3 ORDER BY id LIMIT ?4
+`
+
+type ListOrgServiceAccountsParams struct {
+	RealmID string
+	OrgID   string
+	After   string
+	Lim     int64
+}
+
+func (q *Queries) ListOrgServiceAccounts(ctx context.Context, arg ListOrgServiceAccountsParams) ([]AuthnServiceAccount, error) {
+	rows, err := q.db.QueryContext(ctx, listOrgServiceAccounts,
+		arg.RealmID,
+		arg.OrgID,
+		arg.After,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AuthnServiceAccount
+	for rows.Next() {
+		var i AuthnServiceAccount
+		if err := rows.Scan(
+			&i.ID,
+			&i.RealmID,
+			&i.Name,
+			&i.CreatedAt,
+			&i.OrgID,
+			&i.ValidFrom,
+			&i.ValidUntil,
+			&i.DeletedAt,
+			&i.CreatedBy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecoveryCodes = `-- name: ListRecoveryCodes :many
 SELECT id, realm_id, user_id, lookup, hash, created_at, used_at FROM authn_recovery_codes WHERE realm_id = ? AND user_id = ? ORDER BY id
 `
@@ -1570,7 +1639,7 @@ func (q *Queries) ListSessionsByPrincipal(ctx context.Context, arg ListSessionsB
 }
 
 const listSuspensionsByTarget = `-- name: ListSuspensionsByTarget :many
-SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release, effect FROM authn_suspensions WHERE realm_id = ? AND target_type = ? AND target_id = ? ORDER BY starts_at, id
+SELECT id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at, created_by, created_at, lifted_at, lifted_by, lift_reason, scope, self_release, effect, org_id FROM authn_suspensions WHERE realm_id = ? AND target_type = ? AND target_id = ? ORDER BY starts_at, id
 `
 
 type ListSuspensionsByTargetParams struct {
@@ -1607,6 +1676,7 @@ func (q *Queries) ListSuspensionsByTarget(ctx context.Context, arg ListSuspensio
 			&i.Scope,
 			&i.SelfRelease,
 			&i.Effect,
+			&i.OrgID,
 		); err != nil {
 			return nil, err
 		}

@@ -145,6 +145,12 @@ SELECT * FROM authn_service_accounts WHERE realm_id = $1 AND id = $2;
 -- name: ListServiceAccounts :many
 SELECT * FROM authn_service_accounts WHERE realm_id = sqlc.arg(realm_id) AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim)::bigint;
 
+-- name: ListOrgServiceAccounts :many
+SELECT * FROM authn_service_accounts WHERE realm_id = sqlc.arg(realm_id) AND org_id = sqlc.arg(org_id) AND deleted_at IS NULL AND id > sqlc.arg(after) ORDER BY id LIMIT sqlc.arg(lim)::bigint;
+
+-- name: CountOrgServiceAccounts :one
+SELECT count(*) FROM authn_service_accounts WHERE realm_id = $1 AND org_id = $2 AND deleted_at IS NULL;
+
 -- name: DeleteServiceAccount :execrows
 UPDATE authn_service_accounts SET deleted_at = coalesce(deleted_at, sqlc.arg(at)) WHERE realm_id = sqlc.arg(realm_id) AND id = sqlc.arg(id);
 
@@ -212,8 +218,8 @@ DELETE FROM authz_group_members WHERE member_type = 'user' AND member_id = sqlc.
 
 -- name: CreateSuspension :exec
 INSERT INTO authn_suspensions (id, public_id, realm_id, target_type, target_id, category, reason, external_ref, starts_at, ends_at,
-    created_by, created_at, lifted_at, lifted_by, scope, self_release, effect)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17);
+    created_by, created_at, lifted_at, lifted_by, scope, self_release, effect, org_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18);
 
 -- name: GetSuspensionByPublicID :one
 SELECT * FROM authn_suspensions WHERE realm_id = $1 AND public_id = $2;

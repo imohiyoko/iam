@@ -6344,9 +6344,15 @@ components:
           maxItems: 100
           items: { type: string }
           description: このリソースに向けたトークンをイントロスペクションしてよい連携先の client_id。空か省けばどの連携先でもよい（ADR 0120）
+        org_service_accounts:
+          type: boolean
+          default: false
+          description: |
+            Org に属するサービスアカウントなら、`service_accounts` に載せなくても `resource` に指定できるようにする（ADR 0141）。Org の管理者が自分で作った
+            ものも含む。リソースサーバーは、イントロスペクションの `org_id` の範囲だけを許すこと
     OAuthResource:
       type: object
-      required: [id, uri, name, scopes, clients, service_accounts, introspection_clients, created_at, updated_at]
+      required: [id, uri, name, scopes, clients, service_accounts, introspection_clients, org_service_accounts, created_at, updated_at]
       properties:
         id: { type: string }
         uri: { type: string }
@@ -6355,6 +6361,7 @@ components:
         clients: { type: array, items: { type: string } }
         service_accounts: { type: array, items: { type: string } }
         introspection_clients: { type: array, items: { type: string } }
+        org_service_accounts: { type: boolean }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     OAuthResources:

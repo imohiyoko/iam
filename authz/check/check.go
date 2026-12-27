@@ -137,6 +137,8 @@ type Grant struct {
 	Condition *Condition
 	// Valid は付与の効く期間（ADR 0138）。判定のたびに時刻と突き合わせるので、キャッシュが境界の時刻を越えても判定はずれない。
 	Valid port.Period
+	// OrgID は付与の範囲の Org（内部 ID）。空なら realm 全体。Assigned だけが入れる。
+	OrgID string
 }
 
 func (g Grant) covers(r Resource, action string) bool {
@@ -587,6 +589,23 @@ func (c *Checker) Grants(ctx context.Context, tx port.Tx, realmID string, p Prin
 		}
 		if b, found := role.Lookup(role.OrgRoleOf(members[sc].role)); found {
 			out = append(out, Grant{Permissions: b.Permissions, Role: b.Name})
+		}
+	}
+	return out, nil
+}
+
+// Assigned は主体に置いてある、期限の過ぎていない付与（Group から効くものを含む）を、今その所属が使えるかを見ずに集める。
+// 主体を操作してよいかの検査に使う：停止中・有効期間の外の主体も、また使えるようになればこの権限を持つ（ADR 0141）。
+func (c *Checker) Assigned(ctx context.Context, tx port.Tx, realmID string, p Principal) ([]Grant, error) {
+	bs, err := tx.RoleBindings().ListEffective(ctx, realmID, p.Type, p.ID, c.NestedGroups)
+	if err != nil {
+		return nil, err
+	}
+	now := c.Clock.Now()
+	var out []Grant
+	for _, b := range bs {
+		if perms := permissionsOf(b); len(perms) > 0 && !b.Valid.Expired(now) {
+			out = append(out, Grant{ResourceType: b.ResourceType, ResourceID: b.ResourceID, Permissions: perms, Role: b.Role, Valid: b.Valid, OrgID: b.OrgID})
 		}
 	}
 	return out, nil

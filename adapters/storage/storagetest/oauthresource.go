@@ -19,11 +19,12 @@ func testOAuthResources(t *testing.T, h Harness) {
 	mk := func(realm, uri string, at time.Time) port.OAuthResource {
 		return port.OAuthResource{ID: id.NewExternal(id.OAuthResource), RealmID: realm, URI: uri, Name: "API " + uri,
 			Scopes: []string{"orders:read", "orders:write"}, Clients: []string{"cli_a"}, ServiceAccounts: []string{"sva_a", "sva_b"},
-			IntrospectionClients: []string{"cli_rs"},
-			CreatedAt:            at, UpdatedAt: at}
+			IntrospectionClients: []string{"cli_rs"}, OrgServiceAccounts: true,
+			CreatedAt: at, UpdatedAt: at}
 	}
 	a, b := mk(r, "https://b.example.com/", T0.Add(time.Second)), mk(r, "https://a.example.com/", T0)
 	b.Clients, b.ServiceAccounts, b.IntrospectionClients = []string{}, []string{}, []string{}
+	b.OrgServiceAccounts = false
 	o := mk(other, "https://a.example.com/", T0)
 	tx(t, s, func(ctx context.Context, tx port.Tx) error {
 		repo := tx.OAuthResources()
@@ -58,6 +59,7 @@ func testOAuthResources(t *testing.T, h Harness) {
 		// 置き換え。作成時刻は変えない。URI の重複は errs.Conflict。
 		up := a
 		up.URI, up.Name, up.Scopes, up.Clients, up.ServiceAccounts = "https://b2.example.com/", "B2", []string{"x"}, []string{}, []string{"sva_c"}
+		up.OrgServiceAccounts = false
 		up.UpdatedAt, up.CreatedAt = T0.Add(time.Hour), T0.Add(2*time.Hour)
 		if err := repo.Update(ctx, up); err != nil {
 			return err

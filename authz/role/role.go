@@ -131,6 +131,8 @@ const (
 	ActionMeSessions = "me:sessions"
 	// ActionMeImpersonation は、なりすまし（代理ログイン）の依頼の承認（ADR 0135）。
 	ActionMeImpersonation = "me:impersonation"
+	// ActionMeOrgServiceAccounts は Org のサービスアカウントの変更（フィーチャー org_service_accounts。ADR 0141）。
+	ActionMeOrgServiceAccounts = "me:org_service_accounts"
 )
 
 // SuspensionPerm は停止の種別ごとの停止・解除の権限（`suspensions:<category>`。4.11）。

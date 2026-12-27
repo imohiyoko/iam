@@ -380,8 +380,13 @@ func (s *Service) RevokeTOTP(ctx context.Context, tx port.Tx, realmID, userID, p
 }
 
 func (s *Service) record(ctx context.Context, tx port.Tx, realmID, typ string, actor audit.Actor, requestID string, details map[string]any) error {
+	return s.recordOrg(ctx, tx, realmID, "", typ, actor, requestID, details)
+}
+
+// recordOrg は Org orgPublicID の出来事として監査ログに残す（空なら realm の出来事）。
+func (s *Service) recordOrg(ctx context.Context, tx port.Tx, realmID, orgPublicID, typ string, actor audit.Actor, requestID string, details map[string]any) error {
 	_, err := eventlog.Record(ctx, tx, s.Clock, audit.Event{
-		Type: typ, Result: audit.ResultSuccess, RealmID: realmID, Actor: actor, RequestID: requestID, Details: details,
+		Type: typ, Result: audit.ResultSuccess, RealmID: realmID, OrgID: orgPublicID, Actor: actor, RequestID: requestID, Details: details,
 	})
 	return err
 }

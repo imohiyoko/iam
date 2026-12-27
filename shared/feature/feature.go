@@ -84,6 +84,8 @@ const (
 	SCIM = "scim"
 	// AccessReview は Org の管理者による、付与と Group の所属の棚卸し（ADR 0139）。
 	AccessReview = "access_review"
+	// OrgServiceAccounts は Org の管理者による、その Org のサービスアカウントの管理（ADR 0141）。
+	OrgServiceAccounts = "org_service_accounts"
 	// APIKeyIntrospection はサービスアカウントの API キーをイントロスペクション（RFC 7662）で確かめられるようにする（ADR 0120）。
 	APIKeyIntrospection = "api_key_introspection" // #nosec G101 -- フィーチャーの名前で、秘密ではない
 	// RS256 は ID トークン・Logout Token の RS256 の署名を連携先ごとに選べるようにする（ADR 0122）。

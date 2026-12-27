@@ -94,6 +94,8 @@ type ResourceInput struct {
 	Scopes          []string
 	Clients         []string
 	ServiceAccounts []string
+	// OrgServiceAccounts は Org に属するサービスアカウントのすべてに開くか（ADR 0141）。
+	OrgServiceAccounts bool
 	// IntrospectionClients はこのリソースに向けたトークンをイントロスペクションしてよい連携先。空ならどれでもよい（ADR 0120）。
 	IntrospectionClients []string
 }
@@ -152,7 +154,7 @@ func (in ResourceInput) normalize(ctx context.Context, tx port.Tx, realmID strin
 func (r *Resources) record(ctx context.Context, tx port.Tx, typ string, x port.OAuthResource, actor audit.Actor, requestID string) error {
 	_, err := eventlog.Record(ctx, tx, r.Clock, audit.Event{Type: typ, Result: audit.ResultSuccess, RealmID: x.RealmID, Actor: actor,
 		RequestID: requestID, Details: map[string]any{"resource_id": x.ID, "uri": x.URI, "scopes": x.Scopes, "clients": x.Clients,
-			"service_accounts": x.ServiceAccounts, "introspection_clients": x.IntrospectionClients}})
+			"service_accounts": x.ServiceAccounts, "org_service_accounts": x.OrgServiceAccounts, "introspection_clients": x.IntrospectionClients}})
 	return err
 }
 
@@ -164,7 +166,8 @@ func (r *Resources) Create(ctx context.Context, tx port.Tx, realmID string, in R
 	}
 	now := r.Clock.Now()
 	x := port.OAuthResource{ID: id.NewExternal(id.OAuthResource), RealmID: realmID, URI: in.URI, Name: in.Name, Scopes: in.Scopes,
-		Clients: in.Clients, ServiceAccounts: in.ServiceAccounts, IntrospectionClients: in.IntrospectionClients, CreatedAt: now, UpdatedAt: now}
+		Clients: in.Clients, ServiceAccounts: in.ServiceAccounts, IntrospectionClients: in.IntrospectionClients,
+		OrgServiceAccounts: in.OrgServiceAccounts, CreatedAt: now, UpdatedAt: now}
 	if err := tx.OAuthResources().Create(ctx, x); err != nil {
 		if errors.Is(err, errs.Conflict) {
 			return port.OAuthResource{}, ErrResourceExists
@@ -181,7 +184,7 @@ func (r *Resources) Update(ctx context.Context, tx port.Tx, x port.OAuthResource
 		return port.OAuthResource{}, err
 	}
 	x.URI, x.Name, x.Scopes, x.Clients, x.ServiceAccounts, x.UpdatedAt = in.URI, in.Name, in.Scopes, in.Clients, in.ServiceAccounts, r.Clock.Now()
-	x.IntrospectionClients = in.IntrospectionClients
+	x.IntrospectionClients, x.OrgServiceAccounts = in.IntrospectionClients, in.OrgServiceAccounts
 	if err := tx.OAuthResources().Update(ctx, x); err != nil {
 		if errors.Is(err, errs.Conflict) {
 			return port.OAuthResource{}, ErrResourceExists
@@ -205,9 +208,12 @@ func ResourceForClient(ctx context.Context, tx port.Tx, realmID, uri, clientID s
 	return resourceFor(ctx, tx, realmID, uri, func(x port.OAuthResource) bool { return slices.Contains(x.Clients, clientID) })
 }
 
-// ResourceForServiceAccount はサービスアカウント accountID が resource に指定してよいリソースを返す。使えなければ ErrInvalidTarget。
-func ResourceForServiceAccount(ctx context.Context, tx port.Tx, realmID, uri, accountID string) (port.OAuthResource, error) {
-	return resourceFor(ctx, tx, realmID, uri, func(x port.OAuthResource) bool { return slices.Contains(x.ServiceAccounts, accountID) })
+// ResourceForServiceAccount はサービスアカウント a が resource に指定してよいリソースを返す。使えなければ ErrInvalidTarget。
+// Org に属するサービスアカウントは、名前を挙げて許したものか、Org のサービスアカウントに開いたもの（ADR 0141）。
+func ResourceForServiceAccount(ctx context.Context, tx port.Tx, realmID, uri string, a port.ServiceAccount) (port.OAuthResource, error) {
+	return resourceFor(ctx, tx, realmID, uri, func(x port.OAuthResource) bool {
+		return slices.Contains(x.ServiceAccounts, a.ID) || (x.OrgServiceAccounts && a.OrgID != "")
+	})
 }
 
 func resourceFor(ctx context.Context, tx port.Tx, realmID, uri string, allowed func(port.OAuthResource) bool) (port.OAuthResource, error) {

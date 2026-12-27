@@ -21,6 +21,8 @@ type OAuthResource struct {
 	Clients []string
 	// ServiceAccounts は client credentials で resource に指定してよいサービスアカウント（ID）。
 	ServiceAccounts []string
+	// OrgServiceAccounts は、Org に属するサービスアカウントなら、ServiceAccounts に無くても resource に指定してよいか（ADR 0141）。
+	OrgServiceAccounts bool
 	// IntrospectionClients は aud にこのリソースを含むトークンをイントロスペクションしてよい連携先（client_id）。空ならどの連携先でも
 	// よい（ADR 0120）。
 	IntrospectionClients []string
