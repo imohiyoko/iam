@@ -52,6 +52,15 @@ WHERE ends_at IS NULL
     AND (realm_id > sqlc.arg(after_realm) OR (realm_id = sqlc.arg(after_realm) AND id > sqlc.arg(after_id)))
 ORDER BY realm_id, id LIMIT sqlc.arg(lim)::bigint;
 
+-- name: CreateNotice :exec
+INSERT INTO entitlements_notices (realm_id, id, kind, ref_id, reason, created_at) VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: ListNotices :many
+SELECT * FROM entitlements_notices ORDER BY created_at, realm_id, id LIMIT sqlc.arg(lim)::bigint;
+
+-- name: DeleteNotice :exec
+DELETE FROM entitlements_notices WHERE realm_id = $1 AND id = $2;
+
 -- name: GetCursor :one
 SELECT seq FROM entitlements_cursors WHERE name = $1;
 

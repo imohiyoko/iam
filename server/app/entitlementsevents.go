@@ -11,7 +11,6 @@ import (
 	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
-	"github.com/imohiyoko/iam/shared/eventlog"
 	"github.com/imohiyoko/iam/shared/port"
 )
 
@@ -182,27 +181,11 @@ func (f *entFollower) apply(ctx context.Context, e audit.Event) error {
 // entSystemActor は entitlements が自分で行った変更の監査ログの主体。
 var entSystemActor = audit.Actor{Type: "system", ID: "entitlements"}
 
-// expire は期限の来た利用権を終え、監査ログ entitlement.ended に残す（理由 unpaid か expired）。
+// expire は期限の来た利用権を終え、知らせを監査ログ entitlement.ended に送る（理由 unpaid か expired）。
 func (f *entFollower) expire(ctx context.Context) error {
-	ended, err := f.Service.ExpireDue(ctx, f.Batch)
-	if len(ended) > 0 {
-		if rerr := f.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
-			for _, e := range ended {
-				reason := "expired"
-				if e.SuspendReason == entitlements.SuspendUnpaid {
-					reason = entitlements.SuspendUnpaid
-				}
-				d := entDetails(e)
-				d["reason"] = reason
-				if _, err := eventlog.Record(ctx, tx, f.Clock, audit.Event{Type: "entitlement.ended", Result: audit.ResultSuccess, RealmID: e.RealmID,
-					Actor: entSystemActor, Details: d}); err != nil {
-					return err
-				}
-			}
-			return nil
-		}); rerr != nil {
-			return rerr
-		}
+	_, err := f.Service.ExpireDue(ctx, f.Batch)
+	if derr := f.deliverNotices(ctx); err == nil {
+		err = derr
 	}
 	return err
 }

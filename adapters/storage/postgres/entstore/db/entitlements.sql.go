@@ -81,6 +81,31 @@ func (q *Queries) CreateEntitlement(ctx context.Context, arg CreateEntitlementPa
 	return err
 }
 
+const createNotice = `-- name: CreateNotice :exec
+INSERT INTO entitlements_notices (realm_id, id, kind, ref_id, reason, created_at) VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type CreateNoticeParams struct {
+	RealmID   string
+	ID        string
+	Kind      string
+	RefID     string
+	Reason    string
+	CreatedAt string
+}
+
+func (q *Queries) CreateNotice(ctx context.Context, arg CreateNoticeParams) error {
+	_, err := q.db.ExecContext(ctx, createNotice,
+		arg.RealmID,
+		arg.ID,
+		arg.Kind,
+		arg.RefID,
+		arg.Reason,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const createSeat = `-- name: CreateSeat :exec
 INSERT INTO entitlements_seats (realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -106,6 +131,20 @@ func (q *Queries) CreateSeat(ctx context.Context, arg CreateSeatParams) error {
 		arg.EndsAt,
 		arg.EndReason,
 	)
+	return err
+}
+
+const deleteNotice = `-- name: DeleteNotice :exec
+DELETE FROM entitlements_notices WHERE realm_id = $1 AND id = $2
+`
+
+type DeleteNoticeParams struct {
+	RealmID string
+	ID      string
+}
+
+func (q *Queries) DeleteNotice(ctx context.Context, arg DeleteNoticeParams) error {
+	_, err := q.db.ExecContext(ctx, deleteNotice, arg.RealmID, arg.ID)
 	return err
 }
 
@@ -463,6 +502,40 @@ func (q *Queries) ListEntitlementsBySource(ctx context.Context, arg ListEntitlem
 			&i.SuspendReason,
 			&i.CreatedAt,
 			&i.SuspendedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotices = `-- name: ListNotices :many
+SELECT realm_id, id, kind, ref_id, reason, created_at FROM entitlements_notices ORDER BY created_at, realm_id, id LIMIT $1::bigint
+`
+
+func (q *Queries) ListNotices(ctx context.Context, lim int64) ([]EntitlementsNotice, error) {
+	rows, err := q.db.QueryContext(ctx, listNotices, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EntitlementsNotice
+	for rows.Next() {
+		var i EntitlementsNotice
+		if err := rows.Scan(
+			&i.RealmID,
+			&i.ID,
+			&i.Kind,
+			&i.RefID,
+			&i.Reason,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

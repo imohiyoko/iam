@@ -3,6 +3,8 @@ package entitlements
 import (
 	"context"
 	"time"
+
+	"github.com/imohiyoko/iam/shared/id"
 )
 
 // Timing は連携先ごとに変えられる日数（ADR 0131 の「日数の設定」）。0 の項目は上の段（全体の値、無ければ既定値）を使う。
@@ -60,6 +62,7 @@ func (s *Service) DataRetainedUntil(p Plan, e Entitlement) *time.Time {
 //   - 未払い（理由 unpaid）の一時停止が連携先の日数だけ続いた利用権を、その時刻で終える（ADR 0131 の「未払い」。データは
 //     Org に結び付くので消さない。保持の期限は DataRetainedUntil）
 //
+// 終えた利用権ごとに、同じトランザクションで知らせ（NoticeEntitlementEnded、理由 unpaid か expired）を残す。
 // 1 件ずつトランザクションで読み直してから終えるので、同時に解除・終了されても食い違わない。何度呼んでも同じ結果になる。
 func (s *Service) ExpireDue(ctx context.Context, batch int) ([]Entitlement, error) {
 	var out []Entitlement
@@ -94,7 +97,16 @@ func (s *Service) ExpireDue(ctx context.Context, batch int) ([]Entitlement, erro
 				if !due {
 					return nil
 				}
+				reason := "expired"
+				if e.SuspendReason == SuspendUnpaid {
+					reason = SuspendUnpaid
+				}
 				if err := endNow(ctx, tx, &e, *at); err != nil {
+					return err
+				}
+				// 監査ログに送る知らせを、終えるのと同じトランザクションで残す（送るのは IAM の側）。
+				if err := tx.CreateNotice(ctx, Notice{ID: id.NewExternal(id.Notice), RealmID: e.RealmID, Kind: NoticeEntitlementEnded, RefID: e.ID,
+					Reason: reason, CreatedAt: now}); err != nil {
 					return err
 				}
 				ended = &e

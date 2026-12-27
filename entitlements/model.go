@@ -127,6 +127,26 @@ func (a SeatAssignment) Active(t time.Time) bool {
 	return !t.Before(a.StartsAt) && (a.EndsAt == nil || t.Before(*a.EndsAt))
 }
 
+// NoticeKind は監査ログに残す知らせの種類。
+type NoticeKind string
+
+const (
+	NoticeEntitlementEnded NoticeKind = "entitlement_ended" // 期限で利用権を終えた（Reason は unpaid か expired）
+	NoticeSeatReleased     NoticeKind = "seat_released"     // 所属の見直しでシートを空けた（Reason はシートの終了の理由）
+)
+
+// Notice は IAM の監査ログに送る前の知らせ（送信待ち）。entitlements が自分で行った変更と同じトランザクションで残し、
+// IAM の監査ログに書けたら消す。監査ログは別の Storage なので、書いた後で消す前に止まれば、もう一度送る（少なくとも 1 回）。
+type Notice struct {
+	ID      string
+	RealmID string
+	Kind    NoticeKind
+	// RefID は知らせの対象（利用権かシートの割り当ての ID）。
+	RefID     string
+	Reason    string
+	CreatedAt time.Time
+}
+
 // BenefitRule は福利厚生の規則。共有 Org（負担する Org）のメンバーごとに、その人の個人 Org へプランの利用権を作る
 // （source benefit、参照は規則の ID）。所属が終われば、その時刻に Grace を足した時刻で利用権を終える（ADR 0131）。
 type BenefitRule struct {

@@ -1329,6 +1329,10 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   Membership が使えなく（active で有効期間の中でなく）なった人のシートを空け（理由 `membership_ended`）、監査ログ
   `entitlement_seat.released`（主体は system の `entitlements`）に残す。停止中の人のシートは残す。統合されたユーザーのシートは
   見直しでは空けない（統合の出来事で統合先に移す）。判定の時刻はページごとに取り直す
+- entitlements が自分で行った変更（期限での利用権の終了 `entitlement.ended`、見直しでのシートの解放 `entitlement_seat.released`）の
+  監査ログは、変更と同じ entitlements のトランザクションで知らせ（`entitlements_notices`）を残し、IAM の監査ログに書けたら消す
+  （2 つは別の Storage）。書けなければ残して次の回に送る。イベント ID は知らせの ID から決め、書く前に同じ ID のイベントを
+  探すので、書いた後で消す前に止まっても二重に書かない
 - 福利厚生の規則（`/v1/admin/orgs/{org_id}/benefit-rules`、`/v1/admin/benefit-rules/{rule_id}:end`）：共有 Org の使えるメンバー
   （active で有効期間の中の Membership。停止中の人も含む）ごとに、その人の個人 Org へプランの利用権（`source: benefit`、参照は規則の ID、
   負担はその Org）を作る。プランは個人 Org を対象にでき、シート制でないこと。作った時点のメンバーにはすぐ付け、招待の受け入れの

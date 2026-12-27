@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -33,6 +34,7 @@ func Run(t *testing.T, newStore func(t *testing.T) entitlements.Store) {
 	t.Run("EntitlementsBySource", func(t *testing.T) { entitlementsBySource(t, newStore(t)) })
 	t.Run("DueEntitlements", func(t *testing.T) { dueEntitlements(t, newStore(t)) })
 	t.Run("OpenSeats", func(t *testing.T) { openSeats(t, newStore(t)) })
+	t.Run("Notices", func(t *testing.T) { notices(t, newStore(t)) })
 }
 
 func tx(t *testing.T, s entitlements.Store, fn func(context.Context, entitlements.Tx) error) {
@@ -451,6 +453,44 @@ func openSeats(t *testing.T, s entitlements.Store) {
 		page, err = tx.ListOpenSeats(ctx, page[1].RealmID, page[1].ID, 10)
 		if err != nil || len(page) != 1 || page[0].RealmID != "rlm_2" || page[0].ID != "sea_a" {
 			return fmt.Errorf("page 2 = %+v %v", page, err)
+		}
+		return nil
+	})
+}
+
+func notices(t *testing.T, s entitlements.Store) {
+	mk := func(realm, id string, at time.Time) entitlements.Notice {
+		return entitlements.Notice{ID: id, RealmID: realm, Kind: entitlements.NoticeSeatReleased, RefID: "sea_" + id, Reason: "membership_ended", CreatedAt: at}
+	}
+	tx(t, s, func(ctx context.Context, tx entitlements.Tx) error {
+		for _, n := range []entitlements.Notice{
+			mk("rlm_2", "ntc_b", T0),
+			mk("rlm_1", "ntc_c", T0.Add(time.Second)),
+			mk("rlm_1", "ntc_a", T0),
+		} {
+			if err := tx.CreateNotice(ctx, n); err != nil {
+				return err
+			}
+		}
+		if err := tx.CreateNotice(ctx, mk("rlm_1", "ntc_a", T0)); !errors.Is(err, errs.Conflict) {
+			return fmt.Errorf("duplicate notice: %v", err)
+		}
+		got, err := tx.ListNotices(ctx, 2)
+		if err != nil || len(got) != 2 || got[0].ID != "ntc_a" || got[1].ID != "ntc_b" {
+			return fmt.Errorf("page = %+v %v", got, err)
+		}
+		if want := mk("rlm_1", "ntc_a", T0); !reflect.DeepEqual(got[0], want) {
+			return fmt.Errorf("round trip = %+v, want %+v", got[0], want)
+		}
+		if err := tx.DeleteNotice(ctx, "rlm_1", "ntc_a"); err != nil {
+			return err
+		}
+		if err := tx.DeleteNotice(ctx, "rlm_1", "ntc_a"); err != nil {
+			return fmt.Errorf("delete missing: %v", err)
+		}
+		got, err = tx.ListNotices(ctx, 10)
+		if err != nil || len(got) != 2 || got[0].ID != "ntc_b" || got[1].ID != "ntc_c" {
+			return fmt.Errorf("after delete = %+v %v", got, err)
 		}
 		return nil
 	})

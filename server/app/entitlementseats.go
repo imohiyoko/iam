@@ -9,7 +9,6 @@ import (
 	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/errs"
-	"github.com/imohiyoko/iam/shared/eventlog"
 	"github.com/imohiyoko/iam/shared/port"
 )
 
@@ -156,25 +155,15 @@ func (f *entFollower) sweepSeats(ctx context.Context) error {
 			}
 		}
 		if len(page) < f.Batch {
-			return nil
+			return f.deliverNotices(ctx)
 		}
 		afterRealm, afterID = page[len(page)-1].RealmID, page[len(page)-1].ID
 	}
 }
 
-// releaseStaleSeat はシート a を空け、監査ログに残す（既に外れていれば何もしない）。
+// releaseStaleSeat はシート a を空ける（既に外れていれば何もしない）。監査ログへは、同じトランザクションで残した知らせを
+// deliverNotices が送る。
 func (f *entFollower) releaseStaleSeat(ctx context.Context, a entitlements.MemberSeat) error {
-	out, err := f.Service.ReleaseSeat(ctx, a.RealmID, a.ID, entitlements.SeatReleasedMembership)
-	if err != nil {
-		return err
-	}
-	if out.EndReason != entitlements.SeatReleasedMembership {
-		return nil
-	}
-	return f.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
-		_, err := eventlog.Record(ctx, tx, f.Clock, audit.Event{Type: "entitlement_seat.released", Result: audit.ResultSuccess, RealmID: a.RealmID,
-			OrgID: a.OrgID, Actor: entSystemActor, Details: map[string]any{"seat_id": out.ID, "entitlement_id": out.EntitlementID,
-				"user_id": out.UserID, "reason": out.EndReason}})
-		return err
-	})
+	_, _, err := f.Service.ReleaseStaleSeat(ctx, a.RealmID, a.ID)
+	return err
 }
