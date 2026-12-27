@@ -16,6 +16,7 @@ import (
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/attribute"
 	"github.com/imohiyoko/iam/authn/hook"
+	"github.com/imohiyoko/iam/authn/lifetime"
 	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/shared/audit"
@@ -80,6 +81,9 @@ type Tokens struct {
 	Offline bool
 	// OfflineIdleTTL と OfflineMaxTTL は Offline の認可のリフレッシュトークンの無操作の期限と、認可の寿命（0 なら既定）。
 	OfflineIdleTTL, OfflineMaxTTL time.Duration
+	// Lifetimes は、認可を結んだ認証の段階ごとの Offline の認可の上限を決める（ADR 0134）。OfflineIdleTTL・OfflineMaxTTL より
+	// 短いときだけ効く。nil なら上限を置かない。
+	Lifetimes *lifetime.Resolver
 	// Issuer は iss（server.public_url）。
 	Issuer                               string
 	AccessTokenTTL, IDTokenTTL, GrantTTL time.Duration
@@ -151,7 +155,11 @@ func (t *Tokens) Exchange(ctx context.Context, tx port.Tx, cl port.Client, c Cod
 			return Issued{}, err
 		}
 		g.Scopes, g.Offline, g.AuthCredentialIDs = c.Scopes, true, creds
-		g.ExpiresAt = now.Add(ttlOr(t.OfflineMaxTTL, DefaultOfflineMaxTTL))
+		_, limit, err := t.offlineCap(ctx, tx, g)
+		if err != nil {
+			return Issued{}, err
+		}
+		g.ExpiresAt = now.Add(capped(ttlOr(t.OfflineMaxTTL, DefaultOfflineMaxTTL), limit))
 	}
 	if c.Resource != "" {
 		// 自前の API に向けた認可（RFC 8707）。アクセストークンの aud はリソースの URI（ADR 0112）。
@@ -242,8 +250,12 @@ func (t *Tokens) issue(ctx context.Context, tx port.Tx, cl port.Client, g port.G
 		return Issued{}, err
 	}
 	rb := refreshBinding(cl, b)
+	exp, err := t.refreshExpiry(ctx, tx, g, now)
+	if err != nil {
+		return Issued{}, err
+	}
 	if err := tx.OIDCTokens().Create(ctx, port.OIDCToken{ID: rid, RealmID: g.RealmID, GrantID: g.ID, Kind: port.TokenRefresh, Hash: rhash,
-		CreatedAt: now, ExpiresAt: t.refreshExpiry(g, now), JKT: rb.JKT, X5T: rb.X5T}); err != nil {
+		CreatedAt: now, ExpiresAt: exp, JKT: rb.JKT, X5T: rb.X5T}); err != nil {
 		return Issued{}, err
 	}
 	out.RefreshToken = rt
@@ -629,7 +641,11 @@ func (t *Tokens) Refresh(ctx context.Context, tx port.Tx, cl port.Client, refres
 	} else if !rotate {
 		// ローテーションしない連携先（FAPI 2.0）は同じリフレッシュトークンを使い続けるので、その無操作の期限を延ばす
 		// （認可の期限は超えない）。
-		if exp := t.refreshExpiry(g, now); exp.After(tok.ExpiresAt) {
+		exp, err := t.refreshExpiry(ctx, tx, g, now)
+		if err != nil {
+			return Refreshed{}, err
+		}
+		if exp.After(tok.ExpiresAt) {
 			if err := tx.OIDCTokens().Extend(ctx, g.RealmID, tok.ID, exp); err != nil {
 				return Refreshed{}, err
 			}

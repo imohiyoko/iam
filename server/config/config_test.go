@@ -39,6 +39,34 @@ security:
 	}
 }
 
+func TestSessionLifetime(t *testing.T) {
+	c, err := Parse([]byte(`
+dev: true
+security:
+  session:
+    by_aal:
+      aal1: {absolute_lifetime: 1d, idle_timeout: 1h}
+      aal2: {offline_max_ttl: 30d}
+    lifetime_classes:
+      - {name: synced_passkey, aal: 2, passkey: {}, idle_timeout: 2h}
+      - {name: vendor, aal: 2, passkey: {aaguids: [4A6C1A2B-0000-4000-8000-00000000000A], attested: true}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	by := c.Security.Session.LifetimeByAAL()
+	if len(by) != 2 || by[1].AbsoluteLifetime.D() != 24*time.Hour || by[1].IdleTimeout.D() != time.Hour || by[2].OfflineMaxTTL.D() != 30*24*time.Hour {
+		t.Fatalf("by_aal = %+v", by)
+	}
+	cs := c.Security.Session.LifetimeClasses
+	if len(cs) != 2 || cs[0].IdleTimeout.D() != 2*time.Hour || cs[1].AAL != 2 || !cs[1].Passkey.Attested || len(cs[1].Passkey.AAGUIDs) != 1 {
+		t.Fatalf("lifetime_classes = %+v", cs)
+	}
+	if c, err = Parse([]byte("dev: true\n")); err != nil || c.Security.Session.LifetimeByAAL() != nil {
+		t.Fatalf("unset by_aal = %v, %v", c.Security.Session.LifetimeByAAL(), err)
+	}
+}
+
 func TestParseEmptyUsesDefaults(t *testing.T) {
 	c, err := Parse([]byte("dev: true\n"))
 	if err != nil {
@@ -82,6 +110,15 @@ func TestParseRejects(t *testing.T) {
 		"cert header format":      "dev: true\nserver: {client_certificates: {header: X, proxies: [10.0.0.1], header_format: xml}}\n",
 		"mtls without cert":       "dev: true\nserver: {client_certificates: {mtls_addr: ':8443'}}\n",
 		"retired before access":   "dev: true\noidc: {access_token_ttl: 8d}\n",
+		"by_aal unknown key":      "dev: true\nsecurity: {session: {by_aal: {aal4: {idle_timeout: 1h}}}}\n",
+		"by_aal negative":         "dev: true\nsecurity: {session: {by_aal: {aal1: {idle_timeout: -1h}}}}\n",
+		"by_aal offline order":    "dev: true\nsecurity: {session: {by_aal: {aal1: {offline_idle_ttl: 10d, offline_max_ttl: 5d}}}}\n",
+		"class bad name":          "dev: true\nsecurity: {session: {lifetime_classes: [{name: Bad, aal: 2}]}}\n",
+		"class aal name":          "dev: true\nsecurity: {session: {lifetime_classes: [{name: aal2, aal: 2}]}}\n",
+		"class duplicate":         "dev: true\nsecurity: {session: {lifetime_classes: [{name: x, aal: 2}, {name: x, aal: 1}]}}\n",
+		"class aal range":         "dev: true\nsecurity: {session: {lifetime_classes: [{name: x, aal: 4}]}}\n",
+		"class bad aaguid":        "dev: true\nsecurity: {session: {lifetime_classes: [{name: x, aal: 2, passkey: {aaguids: [apple]}}]}}\n",
+		"class negative":          "dev: true\nsecurity: {session: {lifetime_classes: [{name: x, aal: 2, idle_timeout: -1h}]}}\n",
 		"mtls same addr":          "dev: true\nserver: {public_addr: ':1', admin_addr: ':2', client_certificates: {mtls_addr: ':1', cert_file: a, key_file: b}}\n",
 	}
 	for name, y := range cases {

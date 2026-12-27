@@ -56,12 +56,34 @@ func withoutOffline(scopes []string) []string {
 	return slices.DeleteFunc(slices.Clone(scopes), func(s string) bool { return s == ScopeOfflineAccess })
 }
 
-// refreshExpiry はリフレッシュトークンの期限。Offline の認可は無操作の期限（使うたびに延びる）と認可の期限の早い方。
-func (t *Tokens) refreshExpiry(g port.Grant, now time.Time) time.Time {
-	if !g.Offline {
-		return g.ExpiresAt
+// offlineCap は Offline の認可 g を結んだ認証の段階の上限（ADR 0134。無操作の期限と寿命）。段階が無ければ 0。
+func (t *Tokens) offlineCap(ctx context.Context, tx port.Tx, g port.Grant) (idle, maxTTL time.Duration, err error) {
+	c, ok, err := t.Lifetimes.Resolve(ctx, tx, g.RealmID, g.UserID, g.AuthMethods, g.AuthCredentialIDs)
+	if err != nil || !ok {
+		return 0, 0, err
 	}
-	return earliestOf(g.ExpiresAt, now.Add(ttlOr(t.OfflineIdleTTL, DefaultOfflineIdleTTL)))
+	return c.OfflineIdleTTL, c.OfflineMaxTTL, nil
+}
+
+// capped は、上限 limit が置かれていて v より短ければ limit。
+func capped(v, limit time.Duration) time.Duration {
+	if limit > 0 && limit < v {
+		return limit
+	}
+	return v
+}
+
+// refreshExpiry はリフレッシュトークンの期限。Offline の認可は無操作の期限（使うたびに延びる。認証の段階の上限を当てはめる）と
+// 認可の期限の早い方。
+func (t *Tokens) refreshExpiry(ctx context.Context, tx port.Tx, g port.Grant, now time.Time) (time.Time, error) {
+	if !g.Offline {
+		return g.ExpiresAt, nil
+	}
+	limit, _, err := t.offlineCap(ctx, tx, g)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return earliestOf(g.ExpiresAt, now.Add(capped(ttlOr(t.OfflineIdleTTL, DefaultOfflineIdleTTL), limit))), nil
 }
 
 // offlineAliveUntil は Offline の認可がまだ使えるかを、ログインの系列の代わりにユーザー・認証情報・連携先・Org で確かめる。
@@ -101,6 +123,18 @@ func (t *Tokens) offlineAliveUntil(ctx context.Context, tx port.Tx, g port.Grant
 	next := g.ExpiresAt
 	if at != nil {
 		next = earliestOf(next, *at)
+	}
+	// 認証の強さの上限（ADR 0134）は、上限を足したり短くしたりしたときに前に作った認可にも効かせる（作った時刻から数える）。
+	_, limit, err := t.offlineCap(ctx, tx, g)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if limit > 0 {
+		end := g.CreatedAt.Add(limit)
+		if !now.Before(end) {
+			return time.Time{}, ErrInvalidToken
+		}
+		next = earliestOf(next, end)
 	}
 	if err := session.CheckCredentials(ctx, tx, g.RealmID, g.UserID, g.AuthCredentialIDs); errors.Is(err, session.ErrInvalid) {
 		return time.Time{}, ErrInvalidToken

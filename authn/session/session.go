@@ -25,6 +25,7 @@ import (
 	accountstate "github.com/imohiyoko/iam/account/state"
 
 	"github.com/imohiyoko/iam/authn/hook"
+	"github.com/imohiyoko/iam/authn/lifetime"
 	"github.com/imohiyoko/iam/authn/method"
 	"github.com/imohiyoko/iam/authn/warning"
 	"github.com/imohiyoko/iam/shared/audit"
@@ -55,6 +56,14 @@ type Config struct {
 	SecondFactorTTL time.Duration
 	// RecoveryTTL は復旧専用のセッションの寿命（4.12）。既定 15 分。
 	RecoveryTTL time.Duration
+}
+
+// shorter は、上限 limit が置かれていて v より短ければ limit、それ以外は v（v が 0 なら上限をそのまま使う）。
+func shorter(v, limit time.Duration) time.Duration {
+	if limit > 0 && (v <= 0 || limit < v) {
+		return limit
+	}
+	return v
 }
 
 // 失効の理由。
@@ -120,6 +129,8 @@ type Manager struct {
 	Hooks *hook.Runner
 	// Methods は動いている認証方式のプラグイン（ADR 0092）。2要素目に使える方式の認証情報を、2要素目として数える。
 	Methods *method.Set
+	// Lifetimes は、セッションを結んだ認証の段階ごとの寿命の上限を決める（ADR 0134）。nil なら上限を置かない。
+	Lifetimes *lifetime.Resolver
 	// Devices は本人確認を終えたログインの端末を記録する（フィーチャー device_recognition。ADR 0105）。nil なら記録しない。
 	Devices DeviceObserver
 }
@@ -178,6 +189,8 @@ type OrgLimits struct {
 	MaxAuthAge time.Duration
 	// Warnings は Org の段の警告のアクション。realm の段より厳しいものだけが効く（warning.Evaluator.Apply）。
 	Warnings map[string]warning.Action
+	// Class はセッションを結んだ認証の段階（ADR 0134。細かい段階の名前か aal<n>）。上限を設定していなければ空。
+	Class string
 }
 
 // ErrReauthRequired は、切り替え先の Org の寿命（認証の時刻から・無操作）を超えていること。再認証を求める（5.4）。
@@ -186,8 +199,9 @@ var ErrReauthRequired = errs.WithCode(errs.KindUnauthenticated, CodeReauthRequir
 // CodeReauthRequired は再認証を求めるエラーのコード。
 const CodeReauthRequired = "reauthentication_required"
 
-// limits は Org の段の値を realm の値で埋めて返す。Org がオフか orgID が空なら realm の値。
-func (m *Manager) limits(ctx context.Context, tx port.Tx, realmID, orgID string) (OrgLimits, error) {
+// limits は Org の段の値を realm の値で埋め、セッション s を結んだ認証の段階の上限を当てはめて返す（ADR 0134）。
+// Org がオフか orgID が空なら realm の値。
+func (m *Manager) limits(ctx context.Context, tx port.Tx, realmID, orgID string, s port.Session) (OrgLimits, error) {
 	var l OrgLimits
 	if m.Orgs != nil && orgID != "" {
 		var err error
@@ -203,6 +217,15 @@ func (m *Manager) limits(ctx context.Context, tx port.Tx, realmID, orgID string)
 	}
 	if l.MaxAuthAge <= 0 {
 		l.MaxAuthAge = m.Config.MaxAuthAge
+	}
+	c, ok, err := m.Lifetimes.Resolve(ctx, tx, realmID, s.PrincipalID, s.AuthMethods, s.AuthCredentialIDs)
+	if err != nil {
+		return OrgLimits{}, err
+	}
+	if ok {
+		l.Class = c.Label()
+		l.AbsoluteLifetime = shorter(l.AbsoluteLifetime, c.AbsoluteLifetime)
+		l.IdleTimeout = shorter(l.IdleTimeout, c.IdleTimeout)
 	}
 	return l, nil
 }
@@ -437,7 +460,7 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 		}
 		s.ActiveOrgID, choices = picked.OrgID, picked.Choices
 	}
-	lim, err := m.limits(ctx, tx, in.RealmID, s.ActiveOrgID)
+	lim, err := m.limits(ctx, tx, in.RealmID, s.ActiveOrgID, s)
 	if err != nil {
 		return Issued{}, err
 	}
@@ -486,6 +509,9 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 	}
 	// sid は系列の ID（再ログインで系列を引き継げば s.ID と違う）。device_id は端末の公開 ID（ADR 0132）。
 	details := map[string]any{"amr": in.AuthMethods, "sid": s.SID}
+	if lim.Class != "" {
+		details["lifetime_class"] = lim.Class // 寿命の段階（ADR 0134）
+	}
 	if device.DeviceID != "" {
 		details["device_id"] = device.DeviceID
 	}
@@ -958,7 +984,7 @@ func (m *Manager) check(ctx context.Context, tx port.Tx, s port.Session, now tim
 	if err != nil {
 		return time.Time{}, port.User{}, OrgLimits{}, err
 	}
-	lim, err := m.limits(ctx, tx, s.RealmID, s.ActiveOrgID)
+	lim, err := m.limits(ctx, tx, s.RealmID, s.ActiveOrgID, s)
 	if err != nil {
 		return time.Time{}, port.User{}, OrgLimits{}, err
 	}
@@ -1240,7 +1266,7 @@ func (m *Manager) SwitchOrg(ctx context.Context, realmID, sessionID, orgID, ip, 
 			return err
 		}
 		// 切り替え先の Org の寿命を超えていれば再認証を求める（5.4）。
-		lim, err := m.limits(ctx, tx, realmID, picked.OrgID)
+		lim, err := m.limits(ctx, tx, realmID, picked.OrgID, old)
 		if err != nil {
 			return err
 		}
@@ -1513,8 +1539,21 @@ func (m *Manager) List(ctx context.Context, realmID, userID string) ([]port.Sess
 			return err
 		}
 		for _, s := range all {
-			if s.RevokedAt == nil && now.Before(s.ExpiresAt) &&
-				(m.Config.IdleTimeout <= 0 || now.Before(s.LastSeenAt.Add(m.Config.IdleTimeout))) {
+			if s.RevokedAt != nil || !now.Before(s.ExpiresAt) {
+				continue
+			}
+			// 無操作の期限はホストの値に、結んだ認証の段階の上限を当てはめる（Org の値は見ない。ADR 0134）。
+			idle := m.Config.IdleTimeout
+			if m.Lifetimes != nil && now.Before(s.LastSeenAt.Add(idle)) {
+				c, ok, err := m.Lifetimes.Resolve(ctx, tx, realmID, userID, s.AuthMethods, s.AuthCredentialIDs)
+				if err != nil {
+					return err
+				}
+				if ok {
+					idle = shorter(idle, c.IdleTimeout)
+				}
+			}
+			if idle <= 0 || now.Before(s.LastSeenAt.Add(idle)) {
 				out = append(out, s)
 			}
 		}

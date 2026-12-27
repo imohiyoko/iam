@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/imohiyoko/iam/authn/method/passkey/attestation"
@@ -661,6 +662,107 @@ type SessionRules struct {
 	RotationInterval Duration `yaml:"rotation_interval"`
 	// RotationGrace は入れ替え前の ID を使える猶予。
 	RotationGrace Duration `yaml:"rotation_grace"`
+	// ByAAL は、セッションを結んだ認証の強さ（AAL。amr から求める。ADR 0093）ごとの寿命の上限（ADR 0134）。キーは aal0〜aal3。
+	// 書いた項目だけ、realm・Org で決まる値と oidc の offline_* より短くする（長くはしない）。
+	ByAAL map[string]LifetimeLimits `yaml:"by_aal"`
+	// LifetimeClasses は AAL の中の細かい段階（任意。ADR 0134）。それぞれ 1 つの AAL に属し、その AAL の値を項目ごとに上書きする。
+	// 同じ AAL の中では弱い順に並べ、条件を満たす一番後ろのものが当たる。
+	LifetimeClasses []LifetimeClass `yaml:"lifetime_classes"`
+}
+
+// LifetimeLimits は寿命の上限（ADR 0134）。0 の項目は上限を置かない。
+type LifetimeLimits struct {
+	AbsoluteLifetime Duration `yaml:"absolute_lifetime"`
+	IdleTimeout      Duration `yaml:"idle_timeout"`
+	// OfflineIdleTTL と OfflineMaxTTL は offline_access の認可（ADR 0126）の上限。認可を結んだ認証で決める。
+	OfflineIdleTTL Duration `yaml:"offline_idle_ttl"`
+	OfflineMaxTTL  Duration `yaml:"offline_max_ttl"`
+}
+
+// LifetimeClass は AAL の中の細かい段階（ADR 0134）。
+type LifetimeClass struct {
+	Name string `yaml:"name"`
+	// AAL は属する AAL（0〜3）。認証の AAL がこれと同じときだけ当たる（段階は AAL を変えない）。
+	AAL int `yaml:"aal"`
+	// Passkey は、この認証で使ったパスキーのどれかが満たす条件（{} ならパスキーを使ったこと）。
+	Passkey        LifetimePasskey `yaml:"passkey"`
+	LifetimeLimits `yaml:",inline"`
+}
+
+// LifetimePasskey はパスキーの条件。書いた項目をすべて満たすこと。
+type LifetimePasskey struct {
+	// AAGUIDs はプロバイダー（機種）の AAGUID。attestation を確かめていなければ自己申告（ADR 0096）。
+	AAGUIDs []string `yaml:"aaguids"`
+	// Attested は attestation を信頼の起点まで確かめたパスキーに限る（フィーチャー passkey_attestation）。
+	Attested bool `yaml:"attested"`
+	// DeviceBound は同期できない（BE フラグの無い）パスキーに限る。
+	DeviceBound bool `yaml:"device_bound"`
+}
+
+// AALKeys は security.session.by_aal のキー（添字が AAL）。
+var AALKeys = []string{"aal0", "aal1", "aal2", "aal3"}
+
+// MaxLifetimeClasses は security.session.lifetime_classes の数の上限。
+const MaxLifetimeClasses = 50
+
+// LifetimeByAAL は security.session.by_aal を AAL の数で引ける形にする（設定の検査で確かめ済み）。
+func (s SessionRules) LifetimeByAAL() map[int]LifetimeLimits {
+	if len(s.ByAAL) == 0 {
+		return nil
+	}
+	out := make(map[int]LifetimeLimits, len(s.ByAAL))
+	for n, k := range AALKeys {
+		if l, ok := s.ByAAL[k]; ok {
+			out[n] = l
+		}
+	}
+	return out
+}
+
+func (l LifetimeLimits) validate(key string) []string {
+	var problems []string
+	if l.AbsoluteLifetime < 0 || l.IdleTimeout < 0 || l.OfflineIdleTTL < 0 || l.OfflineMaxTTL < 0 {
+		problems = append(problems, key+": durations must not be negative")
+	}
+	if l.OfflineIdleTTL > 0 && l.OfflineMaxTTL > 0 && l.OfflineMaxTTL < l.OfflineIdleTTL {
+		problems = append(problems, key+".offline_max_ttl must be at least offline_idle_ttl")
+	}
+	return problems
+}
+
+func (s SessionRules) validateLifetime() []string {
+	var problems []string
+	for k, l := range s.ByAAL {
+		if !slices.Contains(AALKeys, k) {
+			problems = append(problems, fmt.Sprintf("security.session.by_aal: unknown key %q (use aal0 to aal3)", k))
+			continue
+		}
+		problems = append(problems, l.validate("security.session.by_aal."+k)...)
+	}
+	if len(s.LifetimeClasses) > MaxLifetimeClasses {
+		problems = append(problems, fmt.Sprintf("security.session.lifetime_classes: at most %d classes", MaxLifetimeClasses))
+	}
+	seen := map[string]bool{}
+	for i, c := range s.LifetimeClasses {
+		key := fmt.Sprintf("security.session.lifetime_classes[%d]", i)
+		switch {
+		case !categoryRE.MatchString(c.Name):
+			problems = append(problems, fmt.Sprintf("%s.name: %q must match %s", key, c.Name, categoryRE))
+		case slices.Contains(AALKeys, c.Name) || seen[c.Name]:
+			problems = append(problems, fmt.Sprintf("%s.name: %q is already used", key, c.Name))
+		}
+		seen[c.Name] = true
+		if c.AAL < 0 || c.AAL > 3 {
+			problems = append(problems, key+".aal must be 0 to 3")
+		}
+		for _, a := range c.Passkey.AAGUIDs {
+			if _, err := uuid.Parse(a); err != nil || len(a) != 36 {
+				problems = append(problems, fmt.Sprintf("%s.passkey.aaguids: %q is not a UUID", key, a))
+			}
+		}
+		problems = append(problems, c.validate(key)...)
+	}
+	return problems
 }
 
 // DurationRule は時間の項目の、既定値と realm・Org が設定できる範囲。
@@ -1144,6 +1246,7 @@ func (c Config) Validate() error {
 	if c.Security.Session.ValidityMaxDelay.D() <= 0 {
 		problems = append(problems, "security.session.validity_max_delay must be positive")
 	}
+	problems = append(problems, c.Security.Session.validateLifetime()...)
 	if _, ok := id.Generators[c.IDs.Internal]; !ok {
 		problems = append(problems, fmt.Sprintf("ids.internal: unknown generator %q", c.IDs.Internal))
 	}

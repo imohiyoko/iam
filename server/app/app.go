@@ -30,6 +30,7 @@ import (
 	"github.com/imohiyoko/iam/authn/emailflow"
 	"github.com/imohiyoko/iam/authn/eventsub"
 	"github.com/imohiyoko/iam/authn/hook"
+	"github.com/imohiyoko/iam/authn/lifetime"
 	"github.com/imohiyoko/iam/authn/lockout"
 	"github.com/imohiyoko/iam/authn/lockrelease"
 	"github.com/imohiyoko/iam/authn/loginlink"
@@ -133,7 +134,9 @@ type App struct {
 	pii    *pii.Crypter
 	// sessions はセッションの発行・検証（authn/session）。
 	sessions *session.Manager
-	accounts *account.Service
+	// lifetimes は認証の強さごとの寿命の上限（ADR 0134）。nil なら上限を置かない。
+	lifetimes *lifetime.Resolver
+	accounts  *account.Service
 	// merge はアカウント統合（11.6）。フィーチャー account_merge が動いていなければ nil。
 	merge *merge.Service
 	// orgs は Org と Membership（4.4、11.13）。フィーチャー org が動いていなければ nil。
@@ -444,8 +447,9 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 			return err
 		}
 	}
+	a.lifetimes = lifetimes(ss, a.pii)
 	a.sessions = &session.Manager{
-		Storage: d.Storage, Cache: d.Ephemeral, Crypter: a.pii, Clock: d.Clock, Log: d.Logger, Warnings: warnings,
+		Storage: d.Storage, Cache: d.Ephemeral, Crypter: a.pii, Clock: d.Clock, Log: d.Logger, Warnings: warnings, Lifetimes: a.lifetimes,
 		Config: session.Config{
 			AbsoluteLifetime: ss.AbsoluteLifetime.Default.D(), IdleTimeout: ss.IdleTimeout.Default.D(), MaxAuthAge: ss.MaxAuthAge.Default.D(),
 			ValidityMaxDelay: ss.ValidityMaxDelay.D(), RotationInterval: ss.RotationInterval.D(), RotationGrace: ss.RotationGrace.D(),
@@ -576,7 +580,7 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	}
 	a.tokens = &provider.Tokens{Clock: d.Clock, Keys: a.keys, Sessions: a.sessions, Accounts: a.accounts, Orgs: a.orgs, Attributes: a.attributes, Issuer: a.issuer,
 		AccessTokenTTL: cfg.OIDC.AccessTokenTTL.D(), IDTokenTTL: cfg.OIDC.IDTokenTTL.D(), GrantTTL: cfg.OIDC.RefreshTokenTTL.D(),
-		OfflineIdleTTL: cfg.OIDC.OfflineIdleTTL.D(), OfflineMaxTTL: cfg.OIDC.OfflineMaxTTL.D(),
+		OfflineIdleTTL: cfg.OIDC.OfflineIdleTTL.D(), OfflineMaxTTL: cfg.OIDC.OfflineMaxTTL.D(), Lifetimes: a.lifetimes,
 		ACR: plan.IsActive(feature.ACR), ResourceIndicators: a.resources != nil, JWTAccess: plan.IsActive(feature.JWTAccessTokens),
 		Offline: plan.IsActive(feature.OfflineAccess)}
 	if a.issuer != "" {
@@ -1025,4 +1029,31 @@ func flowHooks(cfg config.Config, d Deps, realm string, secrets map[string][]byt
 		r.Entries[name] = e
 	}
 	return r, nil
+}
+
+// lifetimes は security.session.by_aal と lifetime_classes の寿命の上限（ADR 0134）。何も書かなければ nil（今までどおり）。
+func lifetimes(ss config.SessionRules, crypter *pii.Crypter) *lifetime.Resolver {
+	conv := func(l config.LifetimeLimits) lifetime.Limits {
+		return lifetime.Limits{AbsoluteLifetime: l.AbsoluteLifetime.D(), IdleTimeout: l.IdleTimeout.D(),
+			OfflineIdleTTL: l.OfflineIdleTTL.D(), OfflineMaxTTL: l.OfflineMaxTTL.D()}
+	}
+	var p lifetime.Policy
+	if by := ss.LifetimeByAAL(); by != nil {
+		p.ByAAL = make(map[int]lifetime.Limits, len(by))
+		for n, l := range by {
+			p.ByAAL[n] = conv(l)
+		}
+	}
+	for _, c := range ss.LifetimeClasses {
+		aaguids := make([]string, 0, len(c.Passkey.AAGUIDs))
+		for _, a := range c.Passkey.AAGUIDs {
+			aaguids = append(aaguids, strings.ToLower(a)) // 設定の検査で UUID と確かめ済み
+		}
+		p.Classes = append(p.Classes, lifetime.Class{Name: c.Name, AAL: c.AAL, Limits: conv(c.LifetimeLimits),
+			Passkey: lifetime.PasskeyCond{AAGUIDs: aaguids, Attested: c.Passkey.Attested, DeviceBound: c.Passkey.DeviceBound}})
+	}
+	if p.Empty() {
+		return nil
+	}
+	return &lifetime.Resolver{Policy: p, Crypter: crypter}
 }
