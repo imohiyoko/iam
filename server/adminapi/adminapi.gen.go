@@ -1011,19 +1011,22 @@ func (e SSFTransmitterInputAllowedActions) Valid() bool {
 
 // Defines values for SeatAssignmentEndReason.
 const (
-	EntitlementEnded SeatAssignmentEndReason = "entitlement_ended"
-	MembershipEnded  SeatAssignmentEndReason = "membership_ended"
-	Released         SeatAssignmentEndReason = "released"
+	SeatAssignmentEndReasonEntitlementEnded SeatAssignmentEndReason = "entitlement_ended"
+	SeatAssignmentEndReasonMembershipEnded  SeatAssignmentEndReason = "membership_ended"
+	SeatAssignmentEndReasonMerged           SeatAssignmentEndReason = "merged"
+	SeatAssignmentEndReasonReleased         SeatAssignmentEndReason = "released"
 )
 
 // Valid indicates whether the value is a known member of the SeatAssignmentEndReason enum.
 func (e SeatAssignmentEndReason) Valid() bool {
 	switch e {
-	case EntitlementEnded:
+	case SeatAssignmentEndReasonEntitlementEnded:
 		return true
-	case MembershipEnded:
+	case SeatAssignmentEndReasonMembershipEnded:
 		return true
-	case Released:
+	case SeatAssignmentEndReasonMerged:
+		return true
+	case SeatAssignmentEndReasonReleased:
 		return true
 	default:
 		return false

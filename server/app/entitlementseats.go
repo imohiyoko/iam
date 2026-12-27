@@ -69,38 +69,64 @@ func (f *entFollower) transferMergedSeats(ctx context.Context, e audit.Event) er
 	return nil
 }
 
-// memberUsable はユーザー（外部 ID）が Org（外部 ID）の今使えるメンバーかを返す。個人 Org は持ち主、共有 Org は active で
-// 有効期間の中の Membership（停止中の人も含む）。ユーザーが active でないか、ユーザー・Org が無いか、Org を削除していれば false。
-func memberUsable(ctx context.Context, tx port.Tx, realmID, orgID, userID string, now time.Time) (bool, error) {
+// holderState はシートの持ち主の、Org での今の状態。
+type holderState int
+
+const (
+	holderUnusable holderState = iota // 使えるメンバーでない（シートを空ける）
+	holderUsable                      // 使えるメンバー
+	holderMerged                      // 統合された（シートは統合の出来事で統合先に移すので、見直しでは空けない）
+)
+
+// memberState はユーザー（外部 ID）が Org（外部 ID）の今使えるメンバーかを返す。個人 Org は持ち主、共有 Org は active で
+// 有効期間の中の Membership（停止中の人も含む）。ユーザーが統合されていれば holderMerged。ユーザーが active でないか、
+// ユーザー・Org が無いか、Org を削除していれば holderUnusable。
+func memberState(ctx context.Context, tx port.Tx, realmID, orgID, userID string, now time.Time) (holderState, error) {
 	o, err := liveOrg(ctx, tx, realmID, orgID)
 	if errors.Is(err, errs.NotFound) {
-		return false, nil
+		return holderUnusable, nil
 	} else if err != nil {
-		return false, err
+		return holderUnusable, err
 	}
 	u, err := tx.Users().GetByPublicID(ctx, realmID, userID)
 	if errors.Is(err, errs.NotFound) {
-		return false, nil
+		return holderUnusable, nil
 	} else if err != nil {
-		return false, err
+		return holderUnusable, err
 	}
-	if u.Status != port.UserActive {
-		return false, nil
-	}
-	if o.Kind == port.OrgPersonal {
-		return o.PersonalOwnerID == u.ID, nil
+	switch {
+	case u.Status == port.UserMerged:
+		return holderMerged, nil
+	case u.Status != port.UserActive:
+		return holderUnusable, nil
+	case o.Kind == port.OrgPersonal:
+		if o.PersonalOwnerID == u.ID {
+			return holderUsable, nil
+		}
+		return holderUnusable, nil
 	}
 	m, err := tx.Memberships().GetByUserOrg(ctx, realmID, u.ID, o.ID)
 	if errors.Is(err, errs.NotFound) {
-		return false, nil
+		return holderUnusable, nil
 	} else if err != nil {
-		return false, err
+		return holderUnusable, err
 	}
-	return usableMembership(m, now), nil
+	if usableMembership(m, now) {
+		return holderUsable, nil
+	}
+	return holderUnusable, nil
 }
 
-// sweepSeats は全 realm の外していないシートを見直し、Membership が使えなくなった人のシートを空ける。
-func (f *entFollower) sweepSeats(ctx context.Context, now time.Time) error {
+// memberUsable は memberState が holderUsable かを返す（統合されたユーザーは使えない）。
+func memberUsable(ctx context.Context, tx port.Tx, realmID, orgID, userID string, now time.Time) (bool, error) {
+	st, err := memberState(ctx, tx, realmID, orgID, userID, now)
+	return st == holderUsable, err
+}
+
+// sweepSeats は全 realm の外していないシートを見直し、Membership が使えなくなった人のシートを空ける。判定の時刻はページ
+// ごとに取り直す（見直しの間に割り当てたシートを、始めの時刻で判定しない）。統合されたユーザーのシートは空けない
+// （統合の出来事をまだ読んでいなくても、統合先に移せるように）。
+func (f *entFollower) sweepSeats(ctx context.Context) error {
 	afterRealm, afterID := "", ""
 	for {
 		page, err := f.Service.OpenSeats(ctx, afterRealm, afterID, f.Batch)
@@ -110,12 +136,13 @@ func (f *entFollower) sweepSeats(ctx context.Context, now time.Time) error {
 		var stale []entitlements.MemberSeat
 		if err := f.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 			stale = stale[:0]
+			now := f.Clock.Now()
 			for _, a := range page {
-				ok, err := memberUsable(ctx, tx, a.RealmID, a.OrgID, a.UserID, now)
+				st, err := memberState(ctx, tx, a.RealmID, a.OrgID, a.UserID, now)
 				if err != nil {
 					return err
 				}
-				if !ok {
+				if st == holderUnusable {
 					stale = append(stale, a)
 				}
 			}

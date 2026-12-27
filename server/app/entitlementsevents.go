@@ -66,7 +66,7 @@ func (f *entFollower) Run(ctx context.Context) {
 			}
 		}
 		if now := f.Clock.Now(); now.Sub(f.lastSeatSweep) >= seatSweepEvery {
-			if err := f.sweepSeats(ctx, now); err != nil && !errors.Is(err, context.Canceled) {
+			if err := f.sweepSeats(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				f.Log.Warn("entitlements: seat sweep failed", "error", err)
 			} else if err == nil {
 				f.lastSeatSweep = now

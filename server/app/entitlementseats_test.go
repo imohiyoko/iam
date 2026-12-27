@@ -82,14 +82,14 @@ func TestSeatsFollowMembershipValidity(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.sweepSeats(ctx, l.a.deps.Clock.Now()); err != nil {
+	if err := f.sweepSeats(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := l.openSeatsOf(t, entID); len(got) != 2 {
 		t.Fatalf("before the end of validity: %v", got)
 	}
 	l.advance(time.Hour)
-	if err := f.sweepSeats(ctx, l.a.deps.Clock.Now()); err != nil {
+	if err := f.sweepSeats(ctx); err != nil {
 		t.Fatal(err)
 	}
 	got := l.openSeatsOf(t, entID)
@@ -107,7 +107,7 @@ func TestSeatsFollowMembershipValidity(t *testing.T) {
 		t.Fatalf("audit: %v", rec)
 	}
 	// もう一度見直しても何も変わらない。
-	if err := f.sweepSeats(ctx, l.a.deps.Clock.Now()); err != nil {
+	if err := f.sweepSeats(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if len(l.auditOf(t, "entitlement_seat.released")) != 1 || len(l.openSeatsOf(t, entID)) != 1 {
@@ -141,6 +141,13 @@ func TestSeatsMoveOnMerge(t *testing.T) {
 	carolID := l.userID(t, "carol@example.com")
 	if code, out := l.mePost(t, carol, "/v1/me/merges", map[string]string{"token": l.mergeToken(t, bob)}); code != 200 {
 		t.Fatalf("merge bob: %d %v", code, out)
+	}
+	// 統合の出来事を読む前に見直しが走っても、統合元のシートは空けない（統合先に移すため）。
+	if err := f.sweepSeats(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := l.openSeatsOf(t, entID)[bobID]; !ok {
+		t.Fatal("sweep released the merged user's seat before the merge event")
 	}
 	if _, err := f.Flush(ctx); err != nil {
 		t.Fatal(err)

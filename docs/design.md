@@ -1320,7 +1320,8 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   `merged`。統合先が既にその利用権のシートを持っていれば移さず、1 つ空く）。統合元の個人 Org の利用権はそのまま（個人 Org は残る）
 - 出来事の無い変化（有効期間 `valid_until` の終わりなど）は、1 時間ごとに外していないシートを全部見直して拾う。Org の
   Membership が使えなく（active で有効期間の中でなく）なった人のシートを空け（理由 `membership_ended`）、監査ログ
-  `entitlement_seat.released`（主体は system の `entitlements`）に残す。停止中の人のシートは残す
+  `entitlement_seat.released`（主体は system の `entitlements`）に残す。停止中の人のシートは残す。統合されたユーザーのシートは
+  見直しでは空けない（統合の出来事で統合先に移す）。判定の時刻はページごとに取り直す
 - 福利厚生の規則（`/v1/admin/orgs/{org_id}/benefit-rules`、`/v1/admin/benefit-rules/{rule_id}:end`）：共有 Org の使えるメンバー
   （active で有効期間の中の Membership。停止中の人も含む）ごとに、その人の個人 Org へプランの利用権（`source: benefit`、参照は規則の ID、
   負担はその Org）を作る。プランは個人 Org を対象にでき、シート制でないこと。作った時点のメンバーにはすぐ付け、招待の受け入れの
