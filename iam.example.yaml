@@ -20,6 +20,10 @@ server:
   #   header: X-SSL-Client-Cert       # TLS を終えるプロキシが証明書を渡すヘッダー
   #   header_format: pem              # pem（URL エンコードした PEM）か der_base64
   #   proxies: ["10.0.0.5"]           # ヘッダーを信じる直接の接続元（trusted_proxies とは別に書く）
+  # 運営者の画面（フィーチャー admin_console。ADR 0145）。管理のリスナーの /console/ で配り、公開の issuer に標準の OIDC で
+  # ログインする。server.public_url・oidc.dpop.admin_url と、フィーチャー dpop・resource_indicators が要る
+  # admin_console_url: "https://admin.example.com"     # 管理のリスナーの外から見たオリジン
+  # admin_console_secret_env: IAM_ADMIN_CONSOLE_SECRET # 組み込みの OIDC クライアントの秘密（32 バイト以上）を持つ環境変数
 
 storage:
   driver: sqlite

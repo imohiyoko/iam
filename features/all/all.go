@@ -7,6 +7,7 @@ import (
 	_ "github.com/imohiyoko/iam/features/accountlockout"
 	_ "github.com/imohiyoko/iam/features/accountmerge"
 	_ "github.com/imohiyoko/iam/features/acr"
+	_ "github.com/imohiyoko/iam/features/adminconsole"
 	_ "github.com/imohiyoko/iam/features/apikeyintrospection"
 	_ "github.com/imohiyoko/iam/features/botprotection"
 	_ "github.com/imohiyoko/iam/features/ciba"

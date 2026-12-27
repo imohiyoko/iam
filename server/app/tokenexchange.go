@@ -214,6 +214,9 @@ func (s adminServer) SetClientTokenExchange(ctx context.Context, req adminapi.Se
 		if err != nil {
 			return err
 		}
+		if reservedClient(c) {
+			return errReservedClient
+		}
 		_, np, err := s.a.clients.SetTokenExchange(ctx, tx, c, in, s.a.tokens.Impersonation != nil, p.Actor, requestID(ctx))
 		if err != nil {
 			return err

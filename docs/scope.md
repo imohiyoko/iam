@@ -149,7 +149,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 管理 API の一覧・取得・検索（ユーザー、Org、セッション、connections、署名鍵） | P | ❌ | |
 | 運営者のなりすまし（記録付き） | P | ✅ | Token Exchange で（ADR 0099）。依頼と本人の許諾、制限時間つき（ADR 0135） |
 | 委任管理 | P C | △ | Org の owner・admin |
-| 管理画面 | P | ❌ | ADR 0089 でフィーチャーとして入れる。imohiyoko-ui で作り、管理のリスナーだけで配る（ADR 0144）。後続 |
+| 管理画面 | P | △ | フィーチャー `admin_console`（ADR 0144、0145）。管理のリスナーの `/console/` で、標準の OIDC（BFF）でログインし管理 API を中継する。画面は後続 |
 | Terraform プロバイダ・宣言的な設定 | P | ❌ | |
 | クライアント SDK | P | ❌ | |
 

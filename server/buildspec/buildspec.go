@@ -49,6 +49,7 @@ import (
 	"github.com/imohiyoko/iam/authn/wsfed"
 	"github.com/imohiyoko/iam/authz/manage"
 	"github.com/imohiyoko/iam/entitlements"
+	"github.com/imohiyoko/iam/server/console"
 	"github.com/imohiyoko/iam/shared/acr"
 	"github.com/imohiyoko/iam/shared/eventlog"
 	"github.com/imohiyoko/iam/shared/feature"
@@ -144,6 +145,8 @@ var featureCatalog = map[string]struct {
 	feature.Entitlements: {entitlements.Feature, module + "/features/entitlements"},
 	// ADR 0133。
 	feature.TakeoverResponse: {takeover.Feature, module + "/features/takeoverresponse"},
+	// ADR 0145。
+	feature.AdminConsole: {console.Feature, module + "/features/adminconsole"},
 }
 
 // entitlementsStores は、フィーチャー entitlements を含めたときに、選んだ Storage のアダプタに合わせて含める

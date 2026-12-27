@@ -151,6 +151,9 @@ func (s adminServer) UpdateOAuthResource(ctx context.Context, req adminapi.Updat
 		if err != nil {
 			return err
 		}
+		if s.a.reservedResource(x.URI) {
+			return errReservedClient
+		}
 		x, err = s.a.resources.Update(ctx, tx, x, oauthResourceIn(req.Body), p.Actor, requestID(ctx))
 		out = oauthResourceOut(x)
 		return err
@@ -179,6 +182,9 @@ func (s adminServer) DeleteOAuthResource(ctx context.Context, req adminapi.Delet
 		x, err := tx.OAuthResources().Get(ctx, s.a.realm.ID, req.Id)
 		if err != nil {
 			return err
+		}
+		if s.a.reservedResource(x.URI) {
+			return errReservedClient
 		}
 		return s.a.resources.Delete(ctx, tx, x, p.Actor, requestID(ctx))
 	})
