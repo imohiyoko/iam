@@ -144,6 +144,7 @@ func TestOrgSSOAutoRequire(t *testing.T) {
 		t.Fatalf("remove connection: %d %v", code, out)
 	}
 	conn = addConnection(sam, acme)
+	sso(conn, "u-lee", "lee@acme.example")
 	if st := settingsOf(acme); st.RequireSSOAuto != "done" || required(acme) {
 		t.Fatalf("re-added connection restarted: %+v", st)
 	}
