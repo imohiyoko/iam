@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/imohiyoko/iam/authn/merge"
 	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/shared/audit"
@@ -40,6 +41,8 @@ type entFollower struct {
 	Clock    clock.Clock
 	// lastSweep は福利厚生の規則を最後に全部見直した時刻。
 	lastSweep time.Time
+	// lastSeatSweep は外していないシートを最後に全部見直した時刻。
+	lastSeatSweep time.Time
 }
 
 // Run は Interval ごとに読み進める。読み切れなければ続けて読む。
@@ -60,6 +63,13 @@ func (f *entFollower) Run(ctx context.Context) {
 				f.Log.Warn("entitlements: benefit sweep failed", "error", err)
 			} else if err == nil {
 				f.lastSweep = now
+			}
+		}
+		if now := f.Clock.Now(); now.Sub(f.lastSeatSweep) >= seatSweepEvery {
+			if err := f.sweepSeats(ctx, now); err != nil && !errors.Is(err, context.Canceled) {
+				f.Log.Warn("entitlements: seat sweep failed", "error", err)
+			} else if err == nil {
+				f.lastSeatSweep = now
 			}
 		}
 		if err == nil && n >= f.Batch {
@@ -124,7 +134,14 @@ func (f *entFollower) Flush(ctx context.Context) (int, error) {
 
 // apply は 1 つの出来事を entitlements に反映する。関係の無い出来事は何もしない。
 func (f *entFollower) apply(ctx context.Context, e audit.Event) error {
-	if e.Result != audit.ResultSuccess || e.RealmID == "" || e.OrgID == "" {
+	if e.Result != audit.ResultSuccess || e.RealmID == "" {
+		return nil
+	}
+	if e.Type == merge.EventUserMerged {
+		// 統合元のシートを統合先に移す（Org を持たない出来事）。
+		return f.transferMergedSeats(ctx, e)
+	}
+	if e.OrgID == "" {
 		return nil
 	}
 	switch e.Type {

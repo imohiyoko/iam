@@ -46,6 +46,12 @@ WHERE realm_id = $6 AND id = $7;
 -- name: ListSeatsByEntitlement :many
 SELECT * FROM entitlements_seats WHERE realm_id = $1 AND entitlement_id = $2 ORDER BY starts_at, id;
 
+-- name: ListOpenSeats :many
+SELECT * FROM entitlements_seats
+WHERE ends_at IS NULL
+    AND (realm_id > sqlc.arg(after_realm) OR (realm_id = sqlc.arg(after_realm) AND id > sqlc.arg(after_id)))
+ORDER BY realm_id, id LIMIT sqlc.arg(lim)::bigint;
+
 -- name: GetCursor :one
 SELECT seq FROM entitlements_cursors WHERE name = $1;
 

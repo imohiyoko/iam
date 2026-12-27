@@ -32,6 +32,10 @@ type Tx interface {
 	// ListSeatsByEntitlement は利用権のシートの割り当てを、終わったものも含めて開始の順に返す。
 	ListSeatsByEntitlement(ctx context.Context, realmID, entitlementID string) ([]SeatAssignment, error)
 
+	// ListOpenSeats は全 realm の、終わりの時刻が無い（外していない）シートの割り当てを、realm と ID の順に
+	// afterRealm・afterID の後から最大 limit 件返す（所属の見直し）。
+	ListOpenSeats(ctx context.Context, afterRealm, afterID string, limit int) ([]SeatAssignment, error)
+
 	// ListEntitlementsBySource は出どころ source・参照 ref の利用権を、終了したものも含めて作成の順に返す（福利厚生の規則の利用権）。
 	ListEntitlementsBySource(ctx context.Context, realmID string, source Source, ref string) ([]Entitlement, error)
 

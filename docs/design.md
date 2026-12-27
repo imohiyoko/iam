@@ -1316,7 +1316,11 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 - IAM の出来事は監査ログ（全 realm で 1 本）を読み進めて受け取り、位置は entitlements の Storage（`entitlements_cursors`）に置く。
   初めて動くときは今の最後から読む。`org.created` で Org の種類を写し、`membership.ended` でその人のその Org のシートを空け
   （終了の理由 `membership_ended`）、`org.deleted` でその Org の利用権を終える。出来事は少なくとも 1 回届き、操作はどれも何度呼んでも同じ。
-  有効期間（`valid_until`）が過ぎた所属と、アカウントの統合で終えた所属は出来事が無いので、まだシートを空けない（福利厚生は見直しで外す）
+  アカウントの統合（`user.merged`）では、統合元が統合先に引き継いだ Org のシートを統合先に移す（統合元の割り当ての終了の理由
+  `merged`。統合先が既にその利用権のシートを持っていれば移さず、1 つ空く）。統合元の個人 Org の利用権はそのまま（個人 Org は残る）
+- 出来事の無い変化（有効期間 `valid_until` の終わりなど）は、1 時間ごとに外していないシートを全部見直して拾う。Org の
+  Membership が使えなく（active で有効期間の中でなく）なった人のシートを空け（理由 `membership_ended`）、監査ログ
+  `entitlement_seat.released`（主体は system の `entitlements`）に残す。停止中の人のシートは残す
 - 福利厚生の規則（`/v1/admin/orgs/{org_id}/benefit-rules`、`/v1/admin/benefit-rules/{rule_id}:end`）：共有 Org の使えるメンバー
   （active で有効期間の中の Membership。停止中の人も含む）ごとに、その人の個人 Org へプランの利用権（`source: benefit`、参照は規則の ID、
   負担はその Org）を作る。プランは個人 Org を対象にでき、シート制でないこと。作った時点のメンバーにはすぐ付け、招待の受け入れの

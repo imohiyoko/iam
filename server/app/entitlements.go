@@ -162,34 +162,18 @@ func (s adminServer) syncOrgs(ctx context.Context, publicIDs ...string) error {
 // active な Membership。使えなければ 409 not_a_member。ユーザーか Org が無ければ errs.NotFound。
 func (s adminServer) usableMember(ctx context.Context, orgPublicID, userPublicID string) error {
 	return s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
-		o, err := liveOrg(ctx, tx, s.a.realm.ID, orgPublicID)
-		if err != nil {
+		// Org・ユーザーが無ければ 404（見直しの memberUsable は false として扱う）。
+		if _, err := liveOrg(ctx, tx, s.a.realm.ID, orgPublicID); err != nil {
 			return err
 		}
-		u, err := tx.Users().GetByPublicID(ctx, s.a.realm.ID, userPublicID)
-		if err != nil {
+		if _, err := tx.Users().GetByPublicID(ctx, s.a.realm.ID, userPublicID); err != nil {
 			return err
 		}
-		notMember := errs.WithCode(errs.KindFailedPrecondition, codeNotAMember, "user is not a usable member of the org")
-		if u.Status != port.UserActive {
-			return notMember
+		ok, err := memberUsable(ctx, tx, s.a.realm.ID, orgPublicID, userPublicID, s.a.deps.Clock.Now())
+		if err == nil && !ok {
+			err = errs.WithCode(errs.KindFailedPrecondition, codeNotAMember, "user is not a usable member of the org")
 		}
-		if o.Kind == port.OrgPersonal {
-			if o.PersonalOwnerID != u.ID {
-				return notMember
-			}
-			return nil
-		}
-		m, err := tx.Memberships().GetByUserOrg(ctx, s.a.realm.ID, u.ID, o.ID)
-		switch {
-		case errors.Is(err, errs.NotFound):
-			return notMember
-		case err != nil:
-			return err
-		case !usableMembership(m, s.a.deps.Clock.Now()):
-			return notMember
-		}
-		return nil
+		return err
 	})
 }
 
