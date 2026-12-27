@@ -48,8 +48,11 @@ type Event struct {
 	RealmID   string    `json:"realm_id,omitempty"`
 	OrgID     string    `json:"org_id,omitempty"`
 	SessionID string    `json:"session_id,omitempty"` // 公開のセッション ID のみ
-	IP        string    `json:"ip,omitempty"`
-	UserAgent string    `json:"user_agent,omitempty"`
+	// SID はログインの系列の ID（OIDC の sid。ID の入れ替えでも変わらない）。認証からログアウト・期限切れまでを1本でたどる
+	// ために使う（ADR 0136）。session.* ではそのセッションの系列、それ以外では操作した本人のログインの系列。
+	SID       string `json:"sid,omitempty"`
+	IP        string `json:"ip,omitempty"`
+	UserAgent string `json:"user_agent,omitempty"`
 	// Client は IP と User-Agent の全文の暗号文（shared/eventlog が書く）。外部出力には含めない。
 	Client    string         `json:"client,omitempty"`
 	RequestID string         `json:"request_id,omitempty"`

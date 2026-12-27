@@ -128,11 +128,13 @@ func (r scheduledEvents) DeleteFired(_ context.Context, before time.Time, limit 
 	return n, nil
 }
 
-func (r scheduledEvents) CancelByRef(_ context.Context, realmID, ref string) error {
+func (r scheduledEvents) CancelByRef(_ context.Context, realmID, ref string) (int, error) {
+	n := 0
 	for id, e := range r.t.s.scheduled {
 		if e.RealmID == realmID && e.Ref == ref && e.FiredAt == nil {
 			deleteKey(r.t, r.t.s.scheduled, id)
+			n++
 		}
 	}
-	return nil
+	return n, nil
 }

@@ -292,7 +292,7 @@ func (s *Service) Issue(ctx context.Context, sp port.SAMLServiceProvider, cfg Co
 		orgID, _ := vals["org_id"].(string)
 		_, err = eventlog.Record(ctx, tx, s.Clock, audit.Event{
 			Type: "saml_idp.assertion_issued", Result: audit.ResultSuccess, RealmID: p.RealmID, OrgID: orgID,
-			Actor: audit.Actor{Type: "user", ID: subject}, SessionID: sub.SID, RequestID: requestID,
+			Actor: audit.Actor{Type: "user", ID: subject}, SessionID: sub.SID, SID: sub.SID, RequestID: requestID,
 			Details: map[string]any{"service_provider_id": sp.ID, "entity_id": sp.EntityID, "assertion_id": aid, "response_id": rid,
 				"in_response_to": p.RequestID, "idp_initiated": p.RequestID == "", "name_id_format": format, "authn_context": classRef,
 				"encrypted": len(cfg.EncryptionCert) > 0},

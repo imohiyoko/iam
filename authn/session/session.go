@@ -557,7 +557,7 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 	}
 	_, err = eventlog.Record(ctx, tx, m.Clock, audit.Event{
 		Type: "session.created", Result: audit.ResultSuccess, RealmID: in.RealmID, OrgID: orgPublicID,
-		Actor: actor, SessionID: s.ID, IP: in.IP, UserAgent: in.UserAgent,
+		Actor: actor, SessionID: s.ID, SID: s.SID, IP: in.IP, UserAgent: in.UserAgent,
 		RequestID: in.RequestID, Details: details,
 	})
 	if err == nil && (len(scores) > 0 || len(dropped) > 0) {
@@ -567,14 +567,17 @@ func (m *Manager) Issue(ctx context.Context, tx port.Tx, in Issue) (Issued, erro
 		}
 		_, err = eventlog.Record(ctx, tx, m.Clock, audit.Event{
 			Type: "session.risk_updated", Result: audit.ResultSuccess, RealmID: in.RealmID, OrgID: orgPublicID,
-			Actor: actor, SessionID: s.ID, RequestID: in.RequestID, Details: rd,
+			Actor: actor, SessionID: s.ID, SID: s.SID, RequestID: in.RequestID, Details: rd,
 		})
 	}
 	if err == nil && len(builtin) > 0 {
 		_, err = eventlog.Record(ctx, tx, m.Clock, audit.Event{
 			Type: "session.risk_updated", Result: audit.ResultSuccess, RealmID: in.RealmID, OrgID: orgPublicID,
-			Actor: actor, SessionID: s.ID, RequestID: in.RequestID, Details: map[string]any{"source": riskSourceLogin, "risk": builtin},
+			Actor: actor, SessionID: s.ID, SID: s.SID, RequestID: in.RequestID, Details: map[string]any{"source": riskSourceLogin, "risk": builtin},
 		})
+	}
+	if err == nil {
+		err = m.scheduleEnd(ctx, tx, s, lim)
 	}
 	return Issued{Session: s, Token: token, Warnings: warnings, Replaced: replaced, SecondFactorMethods: methods, OrgChoices: choices,
 		OrgPublicID: orgPublicID, ReleaseTriggers: releaseTriggers, current: retired}, err
@@ -1201,9 +1204,17 @@ func (m *Manager) Rotate(ctx context.Context, realmID, sessionID, requestID stri
 		}
 		if _, err := eventlog.Record(ctx, tx, m.Clock, audit.Event{
 			Type: "session.rotated", Result: audit.ResultSuccess, RealmID: realmID,
-			Actor: actor, SessionID: s.ID, RequestID: requestID,
+			Actor: actor, SessionID: s.ID, SID: s.SID, RequestID: requestID,
 			Details: map[string]any{"previous": old.ID},
 		}); err != nil {
+			return err
+		}
+		// 終わりの予約を今の期限に合わせる。予約の無い系列（ADR 0136 より前のログイン）は、ここで予約が付く。
+		lim, err := m.limits(ctx, tx, realmID, s.ActiveOrgID, s)
+		if err != nil {
+			return err
+		}
+		if err := m.scheduleEnd(ctx, tx, s, lim); err != nil {
 			return err
 		}
 		out = Issued{Session: s, Token: token}
@@ -1302,9 +1313,12 @@ func (m *Manager) SwitchOrg(ctx context.Context, realmID, sessionID, orgID, ip, 
 		}
 		if _, err := eventlog.Record(ctx, tx, m.Clock, audit.Event{
 			Type: "session.org_switched", Result: audit.ResultSuccess, RealmID: realmID, OrgID: o.PublicID,
-			Actor: audit.Actor{Type: "user", ID: u.PublicID}, SessionID: s.ID, RequestID: requestID,
+			Actor: audit.Actor{Type: "user", ID: u.PublicID}, SessionID: s.ID, SID: s.SID, RequestID: requestID,
 			Details: map[string]any{"previous": old.ID},
 		}); err != nil {
+			return err
+		}
+		if err := m.scheduleEnd(ctx, tx, s, lim); err != nil {
 			return err
 		}
 		out = Issued{Session: s, Token: token, Replaced: old.ID, OrgPublicID: o.PublicID}
@@ -1376,7 +1390,7 @@ func (m *Manager) RevokeAllTx(ctx context.Context, tx port.Tx, realmID, userID, 
 		if err != nil {
 			return nil, err
 		}
-		if err := m.EndLineagesTx(ctx, tx, realmID, ids, reason, requestID); err != nil {
+		if err := m.EndLineagesTx(ctx, tx, realmID, ids, reason, actor, requestID); err != nil {
 			return nil, err
 		}
 	}
@@ -1441,21 +1455,18 @@ func (m *Manager) revokeInTx(ctx context.Context, tx port.Tx, s port.Session, re
 		return err
 	}
 	_, err = eventlog.Record(ctx, tx, m.Clock, audit.Event{
-		Type: "session.revoked", Result: audit.ResultSuccess, RealmID: s.RealmID, Actor: actor, SessionID: s.ID,
+		Type: "session.revoked", Result: audit.ResultSuccess, RealmID: s.RealmID, Actor: actor, SessionID: s.ID, SID: LineageID(s),
 		RequestID: requestID, Details: map[string]any{"reason": reason, "user_id": subject.ID},
 	})
 	if err != nil {
 		return err
 	}
-	return m.EndLineagesTx(ctx, tx, s.RealmID, []string{s.ID}, reason, requestID)
+	return m.EndLineagesTx(ctx, tx, s.RealmID, []string{s.ID}, reason, actor, requestID)
 }
 
-// EndLineagesTx は失効させたセッションのうち、ログインの系列の今のセッションだったものの系列を終える（Lineages を呼ぶ）。
+// EndLineagesTx は失効させたセッションのうち、ログインの系列の今のセッションだったものの系列を終える（session.ended を記録し、Lineages を呼ぶ）。
 // ID の入れ替えで古い ID を失効させたときは、系列の今のセッションは新しい ID なので終わらない。
-func (m *Manager) EndLineagesTx(ctx context.Context, tx port.Tx, realmID string, sessionIDs []string, reason, requestID string) error {
-	if m.Lineages == nil {
-		return nil
-	}
+func (m *Manager) EndLineagesTx(ctx context.Context, tx port.Tx, realmID string, sessionIDs []string, reason string, actor audit.Actor, requestID string) error {
 	now := m.Clock.Now()
 	done := map[string]bool{}
 	for _, sessionID := range sessionIDs {
@@ -1477,6 +1488,12 @@ func (m *Manager) EndLineagesTx(ctx context.Context, tx port.Tx, realmID string,
 			continue
 		}
 		done[s.SID] = true
+		if err := m.recordEnd(ctx, tx, cur, reason, actor, requestID); err != nil {
+			return err
+		}
+		if m.Lineages == nil {
+			continue
+		}
 		if err := m.Lineages.LineageEnded(ctx, tx, realmID, s.SID, reason, requestID); err != nil {
 			return err
 		}
@@ -1487,9 +1504,6 @@ func (m *Manager) EndLineagesTx(ctx context.Context, tx port.Tx, realmID string,
 // EndUserTx は主体のログインの系列をすべて終える（停止・有効期間の終わりなど、セッションを失効させずに使えなくなったとき。
 // Back-Channel Logout。5.2）。停止が解けてもその系列の連携先の認可は戻らない。
 func (m *Manager) EndUserTx(ctx context.Context, tx port.Tx, realmID, userID, reason, requestID string) error {
-	if m.Lineages == nil {
-		return nil
-	}
 	all, err := tx.Sessions().ListByPrincipal(ctx, realmID, port.PrincipalUser, userID)
 	if err != nil {
 		return err
@@ -1501,6 +1515,16 @@ func (m *Manager) EndUserTx(ctx context.Context, tx port.Tx, realmID, userID, re
 			continue
 		}
 		done[s.SID] = true
+		// 停止・有効期間の外ではセッションを失効させないので、解ければ同じ系列が続く。終わりとしては記録せず、予約を残す（ADR 0136）。
+		// それ以外（統合）は戻らない終わり。主体は system にする（きっかけの操作はリクエスト ID でたどれる）。
+		if reason != ReasonSuspended && reason != ReasonValidity {
+			if err := m.recordEnd(ctx, tx, s, reason, systemActor, requestID); err != nil {
+				return err
+			}
+		}
+		if m.Lineages == nil {
+			continue
+		}
 		if err := m.Lineages.LineageEnded(ctx, tx, realmID, s.SID, reason, requestID); err != nil {
 			return err
 		}

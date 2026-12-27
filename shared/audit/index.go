@@ -25,7 +25,7 @@ type Index struct {
 	ActorType string
 	ActorID   string
 	OrgID     string
-	// Refs は対象の ID。details の、名前が _id で終わる文字列の値（重複なし、昇順）。
+	// Refs は対象の ID。details の、名前が _id で終わる文字列の値と、ログインの系列の ID（sid。ADR 0136）（重複なし、昇順）。
 	Refs []string
 }
 
@@ -38,6 +38,7 @@ func IndexOf(payload []byte) (Index, error) {
 		Result string                     `json:"result"`
 		Actor  Actor                      `json:"actor"`
 		OrgID  string                     `json:"org_id"`
+		SID    string                     `json:"sid"`
 		Detail map[string]json.RawMessage `json:"details"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(payload))
@@ -56,6 +57,9 @@ func IndexOf(payload []byte) (Index, error) {
 		}
 		ix.Refs = append(ix.Refs, s)
 	}
+	if p.SID != "" && len(p.SID) <= MaxRefLength {
+		ix.Refs = append(ix.Refs, p.SID)
+	}
 	slices.Sort(ix.Refs)
 	ix.Refs = slices.Compact(ix.Refs)
 	return ix, nil
@@ -72,6 +76,16 @@ type Filter struct {
 	OrgID            string
 	// Ref は対象の ID（details の *_id のどれか）。
 	Ref string
+	// SID はログインの系列の ID（ADR 0136）。
+	SID string
+}
+
+// IndexRef は索引の Refs で絞り込む値。索引で絞れるのは1つなので、SID があればそれ（件数が少ない）を使い、Ref は Matches で確かめる。
+func (f Filter) IndexRef() string {
+	if f.SID != "" {
+		return f.SID
+	}
+	return f.Ref
 }
 
 // Matches はイベントが条件に合うかを、ペイロードから確かめる（索引の列を信じない）。
@@ -86,6 +100,7 @@ func (f Filter) Matches(e Event) bool {
 	case f.ActorID != "" && e.Actor.ID != f.ActorID:
 	case f.OrgID != "" && e.OrgID != f.OrgID:
 	case f.Ref != "" && !hasRef(e.Details, f.Ref):
+	case f.SID != "" && e.SID != f.SID:
 	default:
 		return true
 	}

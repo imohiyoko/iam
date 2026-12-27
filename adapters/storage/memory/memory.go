@@ -518,7 +518,7 @@ func indexMatches(ix audit.Index, f audit.Filter) bool {
 	case f.ActorType != "" && ix.ActorType != f.ActorType:
 	case f.ActorID != "" && ix.ActorID != f.ActorID:
 	case f.OrgID != "" && ix.OrgID != f.OrgID:
-	case f.Ref != "" && !slices.Contains(ix.Refs, f.Ref):
+	case f.IndexRef() != "" && !slices.Contains(ix.Refs, f.IndexRef()):
 	default:
 		return true
 	}

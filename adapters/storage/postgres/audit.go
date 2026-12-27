@@ -46,7 +46,7 @@ func truncateAudit(ctx context.Context, q *db.Queries, seq int64) error {
 func queryAudit(ctx context.Context, q *db.Queries, aq port.AuditQuery) ([]audit.Record, error) {
 	p := db.QueryAuditEventsParams{RealmID: aq.RealmID, BeforeSeq: math.MaxInt64, SinceUnix: math.MinInt64, UntilUnix: math.MaxInt64,
 		EventType: aq.Type, TypePrefix: aq.TypePrefix, Result: string(aq.Result), ActorType: aq.ActorType, ActorID: aq.ActorID,
-		OrgID: aq.OrgID, RefID: aq.Ref, Lim: int64(aq.Limit)}
+		OrgID: aq.OrgID, RefID: aq.IndexRef(), Lim: int64(aq.Limit)}
 	if aq.BeforeSeq > 0 {
 		p.BeforeSeq = aq.BeforeSeq
 	}

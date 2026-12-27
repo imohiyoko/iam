@@ -83,7 +83,7 @@ func (s *Service) CancelDeletion(ctx context.Context, tx port.Tx, u port.User, a
 	if err := tx.Users().SetDeletion(ctx, u.RealmID, u.ID, nil, now); err != nil {
 		return port.User{}, err
 	}
-	if err := tx.ScheduledEvents().CancelByRef(ctx, u.RealmID, deletionRef(u)); err != nil {
+	if _, err := tx.ScheduledEvents().CancelByRef(ctx, u.RealmID, deletionRef(u)); err != nil {
 		return port.User{}, err
 	}
 	u.DeletionScheduledAt, u.UpdatedAt = nil, now

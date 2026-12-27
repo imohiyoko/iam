@@ -12,7 +12,7 @@ import (
 )
 
 var event = audit.Event{Version: 1, ID: "evt_1", Time: time.Date(2026, 10, 27, 0, 0, 0, 0, time.UTC), Type: "login.succeeded",
-	Result: audit.ResultSuccess, Actor: audit.Actor{Type: "user", ID: "usr_1"}, RealmID: "rlm_1", SessionID: "ses_1",
+	Result: audit.ResultSuccess, Actor: audit.Actor{Type: "user", ID: "usr_1"}, RealmID: "rlm_1", SessionID: "ses_1", SID: "ses_0",
 	IP: "203.0.113.0/24", UserAgent: "Chrome on Windows", Client: "sealed", RequestID: "req_1", Details: map[string]any{"method": "passkey"},
 	Chain: &audit.ChainRef{Seq: 3, Hash: "ab"}}
 
@@ -83,7 +83,7 @@ func TestOCSF(t *testing.T) {
 		t.Fatalf("user = %v", u)
 	}
 	un := got["unmapped"].(map[string]any)
-	if un["realm_id"] != "rlm_1" || un["chain"] == nil || un["details"] == nil {
+	if un["realm_id"] != "rlm_1" || un["sid"] != "ses_0" || un["chain"] == nil || un["details"] == nil {
 		t.Fatalf("unmapped = %v", un)
 	}
 	if strings.Contains(string(b), "sealed") {
@@ -96,7 +96,7 @@ func TestOCSF(t *testing.T) {
 	}
 	for typ, want := range map[string]int{
 		"user.created": 300101, "user.deleted": 300106, "password.changed": 300103, "passkey.registered": 300110,
-		"totp.removed": 300111, "login.succeeded": 300201, "session.revoked": 300202, "org.created": 300401,
+		"totp.removed": 300111, "login.succeeded": 300201, "session.revoked": 300202, "session.ended": 300202, "org.created": 300401,
 		"org.settings_changed": 300403, "org.deleted": 300404, "org.suspended": 300412, "org.suspension_lifted": 300413,
 		"role.created": 300401, "role.granted": 300501, "role.revoked": 300502, "group.created": 300606,
 		"group.deleted": 300605, "group.member_added": 300603, "group.member_removed": 300604, "group.renamed": 300699,

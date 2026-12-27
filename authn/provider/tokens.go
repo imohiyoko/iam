@@ -208,7 +208,7 @@ func (t *Tokens) Exchange(ctx context.Context, tx port.Tx, cl port.Client, c Cod
 	}
 	_, err = eventlog.Record(ctx, tx, t.Clock, audit.Event{
 		Type: "oidc.authorized", Result: audit.ResultSuccess, RealmID: c.RealmID, OrgID: orgPublicID,
-		Actor: audit.Actor{Type: "user", ID: u.PublicID}, SessionID: c.SID, RequestID: requestID,
+		Actor: audit.Actor{Type: "user", ID: u.PublicID}, SessionID: c.SID, SID: c.SID, RequestID: requestID,
 		Details: details,
 	})
 	return out, err
@@ -669,7 +669,7 @@ func (t *Tokens) revoke(ctx context.Context, tx port.Tx, cl port.Client, g port.
 		typ, result = "oidc.refresh_reused", audit.ResultFailure
 	}
 	_, err = eventlog.Record(ctx, tx, t.Clock, audit.Event{
-		Type: typ, Result: result, RealmID: g.RealmID, Actor: audit.Actor{Type: "user", ID: u.PublicID}, SessionID: g.SID,
+		Type: typ, Result: result, RealmID: g.RealmID, Actor: audit.Actor{Type: "user", ID: u.PublicID}, SessionID: g.SID, SID: g.SID,
 		RequestID: requestID, Details: map[string]any{"client_id": cl.PublicID, "reason": reason},
 	})
 	return err

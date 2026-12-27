@@ -176,7 +176,7 @@ func (m *Manager) setRisk(ctx context.Context, tx port.Tx, realmID string, targe
 			return nil, err
 		}
 		if _, err := eventlog.Record(ctx, tx, m.Clock, audit.Event{
-			Type: "session.risk_updated", Result: audit.ResultSuccess, RealmID: realmID, Actor: actor, SessionID: s.ID, RequestID: requestID,
+			Type: "session.risk_updated", Result: audit.ResultSuccess, RealmID: realmID, Actor: actor, SessionID: s.ID, SID: LineageID(s), RequestID: requestID,
 			Details: map[string]any{"source": riskSourceAdmin, "changes": changes.details()},
 		}); err != nil {
 			return nil, err
@@ -229,7 +229,7 @@ func (m *Manager) RaiseRiskTx(ctx context.Context, tx port.Tx, realmID, sessionI
 			return nil, nil, err
 		}
 		if _, err := eventlog.Record(ctx, tx, m.Clock, audit.Event{
-			Type: "session.risk_updated", Result: audit.ResultSuccess, RealmID: realmID, Actor: actor, SessionID: s.ID, RequestID: requestID,
+			Type: "session.risk_updated", Result: audit.ResultSuccess, RealmID: realmID, Actor: actor, SessionID: s.ID, SID: LineageID(s), RequestID: requestID,
 			Details: map[string]any{"source": riskSourceBinding, "risk": kept},
 		}); err != nil {
 			return nil, nil, err

@@ -303,7 +303,7 @@ func (s *Service) redeem(ctx context.Context, realmID, email, code string, c Cli
 		}
 		_, err = eventlog.Record(ctx, tx, s.Clock, audit.Event{
 			Type: "recovery.started", Result: audit.ResultSuccess, RealmID: realmID, Actor: audit.Actor{Type: "user", ID: u.PublicID},
-			SessionID: out.Session.ID, IP: c.IP, UserAgent: c.UserAgent, RequestID: c.RequestID,
+			SessionID: out.Session.ID, SID: out.Session.SID, IP: c.IP, UserAgent: c.UserAgent, RequestID: c.RequestID,
 			Details: map[string]any{"via": ViaCode},
 		})
 		return err
@@ -355,7 +355,7 @@ func (s *Service) Complete(ctx context.Context, realmID, sessionID string, c Cli
 		if revoked, err = tx.Sessions().RevokeByPrincipal(ctx, realmID, port.PrincipalUser, u.ID, "", now, session.ReasonRecovered); err != nil {
 			return err
 		}
-		if err := s.Sessions.EndLineagesTx(ctx, tx, realmID, revoked, session.ReasonRecovered, c.RequestID); err != nil {
+		if err := s.Sessions.EndLineagesTx(ctx, tx, realmID, revoked, session.ReasonRecovered, audit.Actor{Type: "user", ID: u.PublicID}, c.RequestID); err != nil {
 			return err
 		}
 		// ログアウト済みの系列から切り離した認可（offline_access。ADR 0126）も失効させる。
@@ -370,7 +370,7 @@ func (s *Service) Complete(ctx context.Context, realmID, sessionID string, c Cli
 			return err
 		}
 		_, err = eventlog.Record(ctx, tx, s.Clock, audit.Event{
-			Type: "account.recovered", Result: audit.ResultSuccess, RealmID: realmID, Actor: actor, SessionID: ses.ID,
+			Type: "account.recovered", Result: audit.ResultSuccess, RealmID: realmID, Actor: actor, SessionID: ses.ID, SID: ses.SID,
 			IP: c.IP, UserAgent: c.UserAgent, RequestID: c.RequestID, Details: map[string]any{"via": via, "sessions": revoked},
 		})
 		return err

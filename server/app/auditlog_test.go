@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -144,6 +145,58 @@ func TestAuditQueryAPI(t *testing.T) {
 	code, out = l.adminDo(t, "GET", owner, "/v1/admin/audit-events?type=audit.read", nil)
 	if code != 200 || len(events(out)) < 3 {
 		t.Fatalf("audit.read events: %d %v", code, out)
+	}
+}
+
+// 不変条件：ログイン・行動・ログアウトを、ログインの系列の ID（sid）1つでたどれる（ADR 0136）。
+func TestAuditTraceLogin(t *testing.T) {
+	l := auditEnv(t)
+	_, alice := l.login(t, "alice@example.com")
+	aliceID := l.userID(t, "alice@example.com")
+	rootID, root := l.operator(t, "root@example.com", role.RealmOwner)
+	created := map[string]string{}
+	for _, e := range l.auditTypes(t) {
+		if e.Type == "session.created" {
+			created[e.Actor.ID] = e.SID
+		}
+	}
+	aliceSID, rootSID := created[aliceID], created[rootID]
+	if aliceSID == "" || rootSID == "" || aliceSID == rootSID {
+		t.Fatalf("sids: %v", created)
+	}
+
+	// 行動：Org を作る（本人の API）。運営者は監査ログを読む（管理 API）。
+	l.sharedOrg(t, alice, "Acme")
+	if code, out := l.adminDo(t, "GET", root, "/v1/admin/audit-events?actor_id="+aliceID, nil); code != 200 {
+		t.Fatalf("list: %d %v", code, out)
+	}
+	if e := l.lastAudit(t, "org.created"); e.SID != aliceSID {
+		t.Fatalf("org.created sid = %q, want %q", e.SID, aliceSID)
+	}
+	if e := l.lastAudit(t, "audit.read"); e.SID != rootSID {
+		t.Fatalf("audit.read sid = %q, want %q", e.SID, rootSID)
+	}
+	if w := l.do(t, l.a.PublicHandler(), "POST", "/v1/logout", nil, "Cookie", sessionCookie+"="+alice); w.Code != 204 {
+		t.Fatalf("logout: %d %s", w.Code, w.Body)
+	}
+
+	code, out := l.adminDo(t, "GET", root, "/v1/admin/audit-events?limit=200&sid="+aliceSID, nil)
+	if code != 200 {
+		t.Fatalf("trace: %d %v", code, out)
+	}
+	var types []string
+	for _, e := range events(out) {
+		if e["sid"] != aliceSID || e["actor"].(map[string]any)["id"] != aliceID {
+			t.Fatalf("event of another login: %v", e)
+		}
+		types = append(types, e["type"].(string))
+	}
+	// 新しい順に返る。
+	if len(types) < 4 || types[0] != "session.ended" || types[len(types)-1] != "session.created" || !slices.Contains(types, "org.created") {
+		t.Fatalf("trace = %v", types)
+	}
+	if f, _ := l.lastAudit(t, "audit.read").Details["filter"].(map[string]any); f["sid"] != aliceSID {
+		t.Fatalf("audit.read filter = %v", f)
 	}
 }
 

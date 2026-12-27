@@ -320,8 +320,8 @@ type ScheduledEventRepo interface {
 	Due(ctx context.Context, now time.Time, limit int) ([]ScheduledEvent, error)
 	// MarkFired は未発火なら at に発火済みにして true を返す。発火済み・取り消し済みなら false（同時の処理で二重に出さない）。
 	MarkFired(ctx context.Context, realmID, id string, at time.Time) (bool, error)
-	// CancelByRef は ref の未発火のものを取り消す（消す）。
-	CancelByRef(ctx context.Context, realmID, ref string) error
+	// CancelByRef は ref の未発火のものを取り消し（消し）、その件数を返す。
+	CancelByRef(ctx context.Context, realmID, ref string) (int, error)
 	// DeleteFired は before より前に発火したものを全 realm から最大 limit 件消し、消した件数を返す（9.6）。
 	DeleteFired(ctx context.Context, before time.Time, limit int) (int, error)
 }

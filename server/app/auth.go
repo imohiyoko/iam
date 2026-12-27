@@ -11,6 +11,7 @@ import (
 
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/authz/check"
+	"github.com/imohiyoko/iam/shared/eventlog"
 )
 
 // sessionCookie はセッションの Cookie の名前。`__Host-` で Secure・Path=/・Domain なしを強制する（design.md 5.2）。
@@ -127,6 +128,7 @@ func (a *App) withSession(next http.Handler) http.Handler {
 				v.SessionID, v.RotateDue = is.Session.ID, false
 			}
 		}
+		ctx = eventlog.WithLogin(ctx, v.SID, v.PublicID) // この要求の監査ログにログインの系列を付ける（ADR 0136）
 		next.ServeHTTP(w, r.WithContext(context.WithValue(ctx, authKey{}, auth{Validated: v, viaCookie: viaCookie})))
 	})
 }

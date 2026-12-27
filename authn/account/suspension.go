@@ -258,7 +258,7 @@ func (s *Service) LiftSuspension(ctx context.Context, tx port.Tx, realmID string
 	if err := tx.Suspensions().Lift(ctx, realmID, sp.ID, now, actor.ID, reason); err != nil {
 		return port.Suspension{}, err
 	}
-	if err := tx.ScheduledEvents().CancelByRef(ctx, realmID, sp.PublicID); err != nil {
+	if _, err := tx.ScheduledEvents().CancelByRef(ctx, realmID, sp.PublicID); err != nil {
 		return port.Suspension{}, err
 	}
 	sp.LiftedAt, sp.LiftedBy, sp.LiftReason = &now, actor.ID, reason
@@ -327,7 +327,7 @@ func ValidPeriod(from, until *time.Time) error {
 func (s *Service) ValidityChanged(ctx context.Context, tx port.Tx, realmID string, t Target, from, until *time.Time, actor audit.Actor, requestID string) error {
 	now := s.Clock.Now()
 	ref := "validity:" + t.PublicID
-	if err := tx.ScheduledEvents().CancelByRef(ctx, realmID, ref); err != nil {
+	if _, err := tx.ScheduledEvents().CancelByRef(ctx, realmID, ref); err != nil {
 		return err
 	}
 	key := t.label() + "_id"

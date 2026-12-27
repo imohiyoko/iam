@@ -537,7 +537,7 @@ func (t *Tokens) delegate(ctx context.Context, tx port.Tx, cl port.Client, pol E
 		"act": act}
 	_, err = eventlog.Record(ctx, tx, t.Clock, audit.Event{
 		Type: "oidc.token_exchanged", Result: audit.ResultSuccess, RealmID: cl.RealmID, OrgID: orgPublicID,
-		Actor: audit.Actor{Type: "user", ID: u.PublicID}, SessionID: g.SID, RequestID: requestID, Details: details,
+		Actor: audit.Actor{Type: "user", ID: u.PublicID}, SessionID: g.SID, SID: g.SID, RequestID: requestID, Details: details,
 	})
 	return out, err
 }
@@ -652,7 +652,7 @@ func (t *Tokens) impersonate(ctx context.Context, tx port.Tx, cl port.Client, po
 	}
 	if _, err := eventlog.Record(ctx, tx, t.Clock, audit.Event{
 		Type: "oidc.impersonated", Result: audit.ResultSuccess, RealmID: cl.RealmID, Actor: audit.Actor{Type: "user", ID: operator.PublicID},
-		SessionID: g.SID, RequestID: requestID,
+		SessionID: g.SID, SID: g.SID, RequestID: requestID,
 		Details: map[string]any{"client_id": cl.PublicID, "user_id": target.PublicID, "audiences": aud, "scopes": scopes,
 			"expires_at": ng.ExpiresAt.UTC().Format(time.RFC3339), "request_id": req.PublicID},
 	}); err != nil {
@@ -710,7 +710,7 @@ func (t *Tokens) enqueueToVerified(ctx context.Context, tx port.Tx, svc *notify.
 func (t *Tokens) RecordImpersonationDenied(ctx context.Context, tx port.Tx, d *ImpersonationDenied, requestID string) error {
 	_, err := eventlog.Record(ctx, tx, t.Clock, audit.Event{
 		Type: "oidc.impersonated", Result: audit.ResultFailure, RealmID: d.RealmID, Actor: audit.Actor{Type: "user", ID: d.OperatorID},
-		SessionID: d.SID, RequestID: requestID,
+		SessionID: d.SID, SID: d.SID, RequestID: requestID,
 		Details: map[string]any{"client_id": d.ClientID, "requested_subject": d.SubjectID, "reason": d.Reason},
 	})
 	return err

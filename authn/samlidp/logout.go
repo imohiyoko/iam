@@ -162,7 +162,7 @@ func (s *Service) LoggedOut(ctx context.Context, lp LogoutPending, userPublicID,
 	return s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		_, err := eventlog.Record(ctx, tx, s.Clock, audit.Event{
 			Type: "saml_idp.logged_out", Result: audit.ResultSuccess, RealmID: lp.RealmID, Actor: audit.Actor{Type: "user", ID: userPublicID},
-			SessionID: sid, RequestID: requestID,
+			SessionID: sid, SID: sid, RequestID: requestID,
 			Details: map[string]any{"service_provider_id": lp.SPID, "entity_id": lp.EntityID, "logout_request_id": lp.RequestID},
 		})
 		return err

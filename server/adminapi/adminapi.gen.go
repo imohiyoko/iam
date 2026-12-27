@@ -1702,10 +1702,13 @@ type AuditEvent struct {
 	Result    string  `json:"result"`
 
 	// Seq チェーン上の位置（全 realm で1本）
-	Seq       int64     `json:"seq"`
-	SessionId *string   `json:"session_id,omitempty"`
-	Time      time.Time `json:"time"`
-	Type      string    `json:"type"`
+	Seq       int64   `json:"seq"`
+	SessionId *string `json:"session_id,omitempty"`
+
+	// Sid ログインの系列の ID（ID の入れ替えでも変わらない。連携先のトークンの sid と同じ。ADR 0136）
+	Sid  *string   `json:"sid,omitempty"`
+	Time time.Time `json:"time"`
+	Type string    `json:"type"`
 
 	// UserAgent ブラウザと OS の大分類
 	UserAgent *string `json:"user_agent,omitempty"`
@@ -3849,6 +3852,7 @@ type ListAuditEventsParams struct {
 	ActorId           *string                      `form:"actor_id,omitempty" json:"actor_id,omitempty"`
 	OrgId             *string                      `form:"org_id,omitempty" json:"org_id,omitempty"`
 	TargetId          *string                      `form:"target_id,omitempty" json:"target_id,omitempty"`
+	Sid               *string                      `form:"sid,omitempty" json:"sid,omitempty"`
 	IncludeClientData *bool                        `form:"include_client_data,omitempty" json:"include_client_data,omitempty"`
 }
 
@@ -5226,6 +5230,19 @@ func (siw *ServerInterfaceWrapper) ListAuditEvents(w http.ResponseWriter, r *htt
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target_id"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sid" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sid", r.URL.Query(), &params.Sid, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sid"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sid", Err: err})
 		}
 		return
 	}
