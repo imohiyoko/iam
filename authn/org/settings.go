@@ -186,10 +186,11 @@ func (s *Service) UpdateSettings(ctx context.Context, tx port.Tx, o port.Org, st
 	if err := s.CheckSettings(st, before); err != nil {
 		return port.Org{}, err
 	}
+	decided := st.LoginPolicy != nil && (st.LoginPolicy.RequireSSO || st.LoginPolicy.RequireSSOGiven)
 	st.LoginPolicy, _ = s.checkPolicy(st.LoginPolicy, before.LoginPolicy) // 正規化した形で保存する（確かめは CheckSettings で済んでいる）
-	// 自動でオンにする段取りは API の入力に無いので引き継ぐ。Org が自分で require_sso をオンにしたら、それで決まり。
+	// 自動でオンにする段取りは API の入力に無いので引き継ぐ。Org が require_sso を明示したら（オンでもオフでも）、それで決まり。
 	st.RequireSSOAuto = before.RequireSSOAuto
-	if st.RequireSSOAuto == requireSSOAutoPending && st.LoginPolicy != nil && st.LoginPolicy.RequireSSO {
+	if st.RequireSSOAuto == requireSSOAutoPending && decided {
 		st.RequireSSOAuto = requireSSOAutoDone
 	}
 	var raw []byte

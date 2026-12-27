@@ -19,14 +19,19 @@
 - Personal Access Token（ADR 0109）は管理 API で passkey を見ないので、運営者の権限（realm の範囲の権限。`role.RealmOnly`）を
   スコープに含む PAT の発行に、passkey で認証したセッションを求める（`401 passkey_required`）。それ以外のスコープの PAT は今までどおり
 - サービスアカウントは変えない（人のログインではないため）
-- 最初の運営者は今までどおり `iam operator create` のリンクでログインし、本人の画面で passkey を登録して、それでログインし直す。
-  CLI はその手順を表示する
+- 最初の運営者は今までどおり `iam operator create` のリンクでログインする。ホスト型のリンクの画面（`/login/link`）は、ログインの
+  あとで passkey の登録を勧め、登録したらその passkey でログインし直す。ホスト型ログイン画面（`/login`）に「passkey でログイン」を
+  置く（passkey を使える realm だけ）。CLI はその手順を表示する
+- 運営者（realm の範囲の権限を持つ人）が passkey を足すには、その認証の `amr` に `hwk`（今の passkey）か `link`（運営者が渡した
+  ログイン用リンク・復旧用リンク）を求める（`401 passkey_required`。方式専用のパスと汎用の `/v1/me/credentials/passkey:*` の両方）。
+  上流の IdP を破った人が、上流のセッションで運営者本人の passkey を足し、それでログインして管理 API に届く道を塞ぐ。
+  運営者でない人と、passkey 以外の方式は変えない
 
 ## 結果
 
 - 上流の IdP が破られても、運営者の操作には SaaS 側の passkey が要る。普段の社員としてのログイン（自社 Org の SSO）は変わらない
-- 運営者は SaaS 側にも passkey を登録する手間がかかる。passkey を失ったら、ほかの owner が認証情報を無効化して作り直すか、
-  `iam operator create` で作り直す（運用の 7 章）
+- 運営者は SaaS 側にも passkey を登録する手間がかかる。passkey を失ったら、ほかの運営者がログイン用リンク
+  （`/v1/admin/users/{id}:login_link`）を渡すか、`iam operator create` で作り直す（運用の 7 章）。リンクのセッションなら passkey を足せる
 - 既存の構成で運営者がリンクやパスワードだけで管理 API を使っていたなら、passkey を登録するまで管理 API を使えない。
   当面戻すなら `security.operator.require_passkey: false`
 

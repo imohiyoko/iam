@@ -1714,6 +1714,7 @@ paths:
       description: |
         `options` を `navigator.credentials.create()` に渡す（`PublicKeyCredential.parseCreationOptionsFromJSON(options.publicKey)`）。
         登録済みの passkey は除外を求める。フロー ID は `__Host-iam_passkey` Cookie と本文で返す。
+        運営者（realm の範囲の権限を持つ人）は、passkey かリンクのセッションでなければ `401 passkey_required`（完了も。ADR 0152）。
       security:
         - cookieAuth: []
         - bearerAuth: []
@@ -2065,7 +2066,8 @@ paths:
       description: |
         方式（`{method}`）は、そのフィーチャーが動いているもの（ADR 0090、0092）。無ければ 404。応答の `payload` は方式ごとの形で、
         秘密を含みうるので本人にだけ返す。登録だけのセッション（`next: enroll`）では2要素目に使える方式だけを使え、
-        復旧専用のセッションでも使える。
+        復旧専用のセッションでも使える。`passkey` は、運営者なら passkey かリンクのセッションでなければ `401 passkey_required`
+        （完了も。ADR 0152）。
 
         組み込みの方式（ADR 0101）：`totp`（payload なし。応答は `secret` と `uri`。完了は `{"code"}`。有効なものがあれば
         409 `totp_exists`）と、`password`（フィーチャー password。payload は `{"password", "current_password"}`。置き換えには

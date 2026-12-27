@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -175,5 +176,67 @@ func TestOrgSSOAutoRequire(t *testing.T) {
 	sso(betaConn, "u-kim", "kim@beta.example")
 	if st := settingsOf(beta); required(beta) || st.RequireSSOAuto != "" {
 		t.Fatalf("an org without the mark changed: %+v", st)
+	}
+	// その Org が最後の connection を消して置き直しても、最初の connection として扱わない。
+	w = l.ssoLogin(t, idp, betaConn, "u-kim", "kim@beta.example")
+	kim := sessionOf(w)
+	var who map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &who)
+	kimID, _ := who["user_id"].(string)
+	if kim == "" || kimID == "" {
+		t.Fatalf("kim login: %d %s", w.Code, w.Body)
+	}
+	tx(func(ctx context.Context, tx port.Tx) error { // kim を owner にする（設定と connection を触れるように）
+		o, err := tx.Orgs().GetByPublicID(ctx, l.a.realm.ID, beta)
+		if err != nil {
+			return err
+		}
+		ms, err := tx.Memberships().ListByOrg(ctx, l.a.realm.ID, o.ID, "", 10)
+		for _, m := range ms {
+			if m.Status == port.MembershipActive {
+				m.Role = port.OrgOwner
+				if err := tx.Memberships().Update(ctx, m); err != nil {
+					return err
+				}
+			}
+		}
+		return err
+	})
+	if code, out := l.mePost(t, kim, "/v1/me/orgs/"+beta+"/connections/"+betaConn+":delete", nil); code != 204 {
+		t.Fatalf("remove beta connection: %d %v", code, out)
+	}
+	betaConn = addConnection(kim, beta)
+	sso(betaConn, "u-kim2", "kim2@beta.example")
+	tx(func(ctx context.Context, tx port.Tx) error { // SSO で入れない kim を抜き、全員が SSO でログインできる形にする
+		o, err := tx.Orgs().GetByPublicID(ctx, l.a.realm.ID, beta)
+		if err != nil {
+			return err
+		}
+		ms, err := tx.Memberships().ListByOrg(ctx, l.a.realm.ID, o.ID, "", 10)
+		for _, m := range ms {
+			if u, err := tx.Users().Get(ctx, l.a.realm.ID, m.UserID); err == nil && u.PublicID == kimID {
+				m.Status = port.MembershipEnded
+				if err := tx.Memberships().Update(ctx, m); err != nil {
+					return err
+				}
+			}
+		}
+		return err
+	})
+	sso(betaConn, "u-kim2", "kim2@beta.example")
+	if st := settingsOf(beta); required(beta) || st.RequireSSOAuto != "done" {
+		t.Fatalf("an org without the mark restarted on a re-added connection: %+v", st)
+	}
+
+	// pending の間に Org が require_sso: false を明示したら、それで決まり（自動ではオンにしない）。
+	_, gil := l.login(t, "gil@gamma.example")
+	gamma := l.sharedOrg(t, gil, "Gamma")
+	l.verifiedDomain(t, dns, gil, gamma, "gamma.example")
+	addConnection(gil, gamma)
+	if code, out := l.putSettings(t, gil, gamma, map[string]any{"login_policy": map[string]any{"require_sso": false}}); code != 200 {
+		t.Fatalf("explicit off: %d %v", code, out)
+	}
+	if st := settingsOf(gamma); required(gamma) || st.RequireSSOAuto != "done" {
+		t.Fatalf("explicit off did not settle: %+v", st)
 	}
 }

@@ -141,6 +141,12 @@ func (s publicServer) StartRegisterPasskey(ctx context.Context, _ publicapi.Star
 	if s.a.passkey() == nil {
 		return publicapi.StartRegisterPasskey404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
+	switch denied, err := s.a.operatorEnrollDenied(ctx, au, passkeym.Name); {
+	case err != nil:
+		return nil, err
+	case denied:
+		return publicapi.StartRegisterPasskey401JSONResponse{UnauthenticatedJSONResponse: passkeyRequired()}, nil
+	}
 	ch, err := s.a.credentials.EnrollBegin(ctx, s.a.realm.ID, au.PrincipalID, passkeym.Name, nil, s.enrollOptions(ctx, au))
 	if err != nil {
 		return nil, err
@@ -163,6 +169,12 @@ func (s publicServer) FinishRegisterPasskey(ctx context.Context, req publicapi.F
 	}
 	if s.a.passkey() == nil {
 		return fail, nil
+	}
+	switch denied, err := s.a.operatorEnrollDenied(ctx, au, passkeym.Name); {
+	case err != nil:
+		return nil, err
+	case denied:
+		return publicapi.FinishRegisterPasskey401JSONResponse{UnauthenticatedJSONResponse: passkeyRequired()}, nil
 	}
 	name := deref(req.Body.Name)
 	if name != "" {
@@ -264,4 +276,9 @@ func (s publicServer) RevokeMyPasskey(ctx context.Context, req publicapi.RevokeM
 		return publicapi.RevokeMyPasskey409JSONResponse{ConflictJSONResponse: publicapi.ConflictJSONResponse{Error: code}}, nil
 	}
 	return publicapi.RevokeMyPasskey204Response{}, nil
+}
+
+// passkeyRequired は、運営者の passkey の登録を断る応答の本文（401 passkey_required。operatorEnrollDenied）。
+func passkeyRequired() publicapi.UnauthenticatedJSONResponse {
+	return publicapi.UnauthenticatedJSONResponse{Error: errPasskeyRequired}
 }

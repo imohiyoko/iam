@@ -9,7 +9,7 @@
 <script src="{{.Base}}/login/assets/login.js" defer></script>
 </head>
 <body>
-<main id="app" data-page="{{.Page}}" data-return-to="{{.ReturnTo}}" data-base="{{.Base}}"{{if .SAMLResponse}} data-saml-response="{{.SAMLResponse}}" data-relay-state="{{.RelayState}}"{{end}}>
+<main id="app" data-page="{{.Page}}"{{if .Passkey}} data-passkey="1"{{end}} data-return-to="{{.ReturnTo}}" data-base="{{.Base}}"{{if .SAMLResponse}} data-saml-response="{{.SAMLResponse}}" data-relay-state="{{.RelayState}}"{{end}}>
   <h1>{{.T.Title}}</h1>
   <p id="message" role="status" aria-live="polite"></p>
 
@@ -19,6 +19,10 @@
       <input id="email" name="email" type="email" autocomplete="username" required maxlength="254">
       <button type="submit">{{.T.SendCode}}</button>
     </form>
+    {{if .Passkey}}
+    <p class="or">{{.T.Or}}</p>
+    <p><button type="button" id="passkey-login">{{.T.PasskeySignIn}}</button></p>
+    {{end}}
     {{if .Connections}}
     <p class="or">{{.T.Or}}</p>
     <ul class="providers">
@@ -44,6 +48,12 @@
       <input id="totp" name="totp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
       <button type="submit">{{.T.Verify}}</button>
     </form>
+  </section>
+
+  <section data-step="passkey" hidden>
+    <p>{{.T.PasskeyPrompt}}</p>
+    <p><button type="button" id="passkey-register">{{.T.PasskeyRegister}}</button></p>
+    <p><button type="button" id="passkey-skip" class="link">{{.T.PasskeySkip}}</button></p>
   </section>
 
   <section data-step="pending" hidden>

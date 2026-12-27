@@ -55,6 +55,16 @@ func TestHostedLoginPage(t *testing.T) {
 	if w := l.do(t, l.a.PublicHandler(), "GET", "/login/assets/login.js", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "/v1/login/email:start") {
 		t.Fatalf("login.js: %d", w.Code)
 	}
+	// passkey を使える realm では、passkey でのログインのボタンと、リンクのあとの登録（ADR 0152）を出す。
+	pk := newPasskeyEnv(t)
+	if w := pk.do(t, pk.a.PublicHandler(), "GET", "/login/link", nil); !strings.Contains(w.Body.String(), `data-passkey="1"`) ||
+		!strings.Contains(w.Body.String(), `id="passkey-login"`) || !strings.Contains(w.Body.String(), `id="passkey-register"`) {
+		t.Fatalf("passkey controls missing:\n%s", w.Body)
+	}
+	if w := pk.do(t, pk.a.PublicHandler(), "GET", "/login/assets/login.js", nil); !strings.Contains(w.Body.String(), "/v1/login/passkey:start") ||
+		!strings.Contains(w.Body.String(), "/v1/me/passkeys:finish") {
+		t.Fatal("login.js lacks the passkey flows")
+	}
 	for _, path := range []string{"/login/assets/login.html", "/login/assets/../app.go", "/login/nope"} {
 		if w := l.do(t, l.a.PublicHandler(), "GET", path, nil); w.Code != 404 {
 			t.Fatalf("%s: %d", path, w.Code)

@@ -152,6 +152,9 @@ func (s *Service) RemoveConnection(ctx context.Context, tx port.Tx, o port.Org, 
 	if err != nil {
 		return err
 	}
+	if err := s.markRequireSSOLegacy(ctx, tx, o); err != nil {
+		return err
+	}
 	_, err = eventlog.Record(ctx, tx, s.Clock, audit.Event{Type: EventConnectionRemoved, Result: audit.ResultSuccess, RealmID: o.RealmID,
 		OrgID: o.PublicID, Actor: actor, RequestID: requestID, Details: map[string]any{"connection_id": c.ID, "identities_revoked": n}})
 	return err
@@ -200,6 +203,25 @@ func (s *Service) markRequireSSOPending(ctx context.Context, tx port.Tx, o port.
 	} else {
 		st.RequireSSOAuto = requireSSOAutoPending
 	}
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return tx.Orgs().SetSettings(ctx, o.RealmID, o.ID, raw, s.Clock.Now())
+}
+
+// markRequireSSOLegacy は、印の無い Org（この変更より前に connection を置いた Org。今は connection を置けば必ず印が付く）が
+// connection を消したときに印を done にする。最後の connection を消して置き直しても、最初の connection として扱わない（ADR 0153）。
+func (s *Service) markRequireSSOLegacy(ctx context.Context, tx port.Tx, o port.Org) error {
+	o, err := tx.Orgs().Get(ctx, o.RealmID, o.ID) // 呼び出し側の o の設定は古いことがある
+	if err != nil {
+		return err
+	}
+	st, err := SettingsOf(o)
+	if err != nil || st.RequireSSOAuto != "" {
+		return err
+	}
+	st.RequireSSOAuto = requireSSOAutoDone
 	raw, err := json.Marshal(st)
 	if err != nil {
 		return err
@@ -260,7 +282,7 @@ func (s *Service) everyoneUsesSSO(ctx context.Context, tx port.Tx, o port.Org) (
 	if err != nil {
 		return false, err
 	}
-	sso := map[string]bool{}
+	sso, scanned := map[string]bool{}, 0
 	for _, c := range cs {
 		for after := ""; ; {
 			ids, err := tx.Identities().ListActiveByConnection(ctx, o.RealmID, c.ID, after, 200)
@@ -270,7 +292,7 @@ func (s *Service) everyoneUsesSSO(ctx context.Context, tx port.Tx, o port.Org) (
 			for _, i := range ids {
 				sso[i.UserID] = true
 			}
-			if len(sso) > maxAutoRequireSSOScan {
+			if scanned += len(ids); scanned > maxAutoRequireSSOScan {
 				return false, nil
 			}
 			if len(ids) < 200 {

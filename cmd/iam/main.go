@@ -380,7 +380,7 @@ func operator(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	}
 	if cfg.Security.Operator.RequirePasskey {
 		// 運営者の操作には passkey での認証が要る（ADR 0152）。リンクのセッションのまま管理 API を使うと 401 passkey_required。
-		fmt.Fprintln(stdout, "then register a passkey on the account page (/account/) and sign in again with it: the admin API and console require a passkey sign-in (security.operator.require_passkey)")
+		fmt.Fprintln(stdout, "the link page then offers to register a passkey: register it there (you are signed in again with it), and later use \"Sign in with a passkey\" on /login. The admin API and console require a passkey sign-in (security.operator.require_passkey)")
 	}
 	return nil
 }

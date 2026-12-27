@@ -22,8 +22,13 @@
 ### 最初の運営者
 
 `iam operator create -config iam.yaml -email <address>` で作り、表示されたリンクでログインする。運営者の操作には、この iam に登録した
-passkey での認証が要る（`security.operator.require_passkey`、既定でオン。ADR 0152）ので、本人の画面（`/account/`）で passkey を登録し、
-それでログインし直してから管理 API・運営者の画面を使う。リンクのセッションのままでは `401 passkey_required` になる。
+passkey での認証が要る（`security.operator.require_passkey`、既定でオン。ADR 0152）。リンクの画面（`/login/link`）は、ログインの
+あとで passkey の登録を勧める。登録すると、その passkey でログインし直す。以降はホスト型ログイン画面（`/login`）の
+「passkey でログイン」で入る。リンクのセッションのままでは管理 API は `401 passkey_required` になる。
+
+運営者は、passkey かリンク（運営者が渡したログイン用リンク・復旧用リンク）のセッションでなければ passkey を足せない
+（`401 passkey_required`）。上流の IdP やメールのコードのセッションで足した passkey で、管理 API に届く道を塞ぐため。
+passkey を失ったら、ほかの運営者が `/v1/admin/users/{id}:login_link` でリンクを渡すか、`iam operator create` を使い直す。
 
 ### 通知の配信とサービスアカウント
 

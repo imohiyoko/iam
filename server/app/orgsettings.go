@@ -88,7 +88,7 @@ func policyIn(p *publicapi.OrgLoginPolicy) *org.LoginPolicy {
 		out.RequirePasskey = *p.RequirePasskey
 	}
 	if p.RequireSso != nil {
-		out.RequireSSO = *p.RequireSso
+		out.RequireSSO, out.RequireSSOGiven = *p.RequireSso, true
 	}
 	if p.MembershipEmailDomains != nil {
 		out.MembershipEmailDomains = *p.MembershipEmailDomains

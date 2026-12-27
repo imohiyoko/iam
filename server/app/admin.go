@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/imohiyoko/iam/authn/dpop"
+	"github.com/imohiyoko/iam/authn/loginlink"
 	"github.com/imohiyoko/iam/authn/method/passkey"
 	"github.com/imohiyoko/iam/authn/notify"
 	"github.com/imohiyoko/iam/authn/pat"
@@ -245,4 +246,32 @@ const errPasskeyRequired = "passkey_required"
 // operatorPasskey は、認証の文脈が、この iam に登録した passkey での認証を含むか（amr に hwk。上流の fed:hwk は数えない）。
 func operatorPasskey(c *check.AuthContext) bool {
 	return c != nil && slices.Contains(c.AMR, passkey.AMRKey)
+}
+
+// operatorEnrollDenied は、passkey の登録を運営者に許さないかを返す（ADR 0152 の追記）。上流の IdP を破った人が、上流の
+// セッションで運営者本人の passkey を足し、それでログインして管理 API に届く道を塞ぐ。security.operator.require_passkey が真で、
+// 本人が realm の範囲の権限（運営者の権限。role.RealmOnly）を持つなら、その認証の amr に hwk（今の passkey）か link（運営者が
+// 渡したログイン用リンク・復旧用リンク。iam operator create を含む）を求める。運営者でない人と、passkey 以外の方式は変えない。
+func (a *App) operatorEnrollDenied(ctx context.Context, au auth, method string) (bool, error) {
+	if !a.cfg.Security.Operator.RequirePasskey || method != passkey.Name || au.PrincipalType != port.PrincipalUser {
+		return false, nil
+	}
+	if c := sessionContext(au.Validated); c != nil && (slices.Contains(c.AMR, passkey.AMRKey) || slices.Contains(c.AMR, loginlink.AMR)) {
+		return false, nil
+	}
+	var gs []check.Grant
+	err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		var err error
+		gs, err = a.authz.Grants(ctx, tx, a.realm.ID, check.Principal{Type: port.PrincipalUser, ID: au.PrincipalID}, "")
+		return err
+	})
+	if err != nil {
+		return false, err
+	}
+	for _, g := range gs {
+		if slices.ContainsFunc(g.Permissions, role.RealmOnly) {
+			return true, nil
+		}
+	}
+	return false, nil
 }
