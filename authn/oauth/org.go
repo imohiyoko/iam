@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/imohiyoko/imohiyoko-go/netguard"
+
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/id"
 	"github.com/imohiyoko/iam/shared/port"
@@ -185,35 +187,9 @@ func proxyFor(t *http.Transport, req *http.Request) (*url.URL, error) {
 	return t.Proxy(req)
 }
 
-// 公開のアドレスとみなさない範囲（IsPrivate などで判定できないもの）。
-var nonPublic = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"),
-	netip.MustParsePrefix("100.64.0.0/10"), // CGNAT
-	netip.MustParsePrefix("192.0.0.0/24"),
-	netip.MustParsePrefix("192.0.2.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"),
-	netip.MustParsePrefix("198.51.100.0/24"),
-	netip.MustParsePrefix("203.0.113.0/24"),
-	netip.MustParsePrefix("240.0.0.0/4"),
-	netip.MustParsePrefix("64:ff9b::/96"), // NAT64（内部のアドレスに変換されうる）
-	netip.MustParsePrefix("64:ff9b:1::/48"),
-	netip.MustParsePrefix("2001:db8::/32"),
-	netip.MustParsePrefix("2002::/16"), // 6to4（IPv4 のアドレスを埋め込む）
-}
-
-// PublicAddr は a がインターネット上の公開のユニキャストアドレスかを返す。
-func PublicAddr(a netip.Addr) bool {
-	a = a.Unmap()
-	if !a.IsValid() || !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() || a.Zone() != "" {
-		return false
-	}
-	for _, p := range nonPublic {
-		if p.Contains(a) {
-			return false
-		}
-	}
-	return true
-}
+// PublicAddr は a がインターネット上の公開のユニキャストアドレスかを返す。判定は imohiyoko-go の netguard に
+// まとめてあり、mdm など他のサービスと同じ範囲を拒む（NAT64・6to4・文書用・予約済み・CGNAT など）。
+func PublicAddr(a netip.Addr) bool { return netguard.PublicAddr(a) }
 
 // OrgSSOEnabled は Org 専用の connection を使えるか（フィーチャー org_managed_users が動いているか）を返す。
 func (s *Service) OrgSSOEnabled() bool { return s.OrgSSO != nil }
