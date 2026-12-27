@@ -154,6 +154,13 @@ security:
   #     max_networks: 20     # ユーザーごとのネットワークの数
   #     max_browsers: 5      # ネットワークごとのブラウザの種類の数
   #     retention: 2160h     # これより長く見ていないものは捨てる（90 日）
+  # 本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132）。監査ログのログイン（session.created）・
+  # サービスの利用（oidc.authorized）・運営者のなりすまし（oidc.impersonated）・兆候（session.anomaly_detected）から、
+  # 地域・回線（geoip が要る）・ブラウザ付きで非同期に作る。本人は GET /v1/me/access-history で読む。
+  # access_history:
+  #   retention: 2160h  # 残す期間（90 日）。realm.audit_retention より長くしても、監査ログに無いものは作れない
+  #   interval: 5s      # 監査ログの続きを読みに行く間隔
+  #   batch: 500        # 1 回に読むイベントの数
 
 outbox:
   interval: 1s

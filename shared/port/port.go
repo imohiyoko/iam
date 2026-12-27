@@ -53,6 +53,8 @@ type Tx interface {
 	KnownDevices() KnownDeviceRepo
 	// NetworkProfiles はユーザーが普段使う接続元の一覧（フィーチャー session_binding。ADR 0128）。
 	NetworkProfiles() NetworkProfileRepo
+	// AccessHistory は本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132）。
+	AccessHistory() AccessHistoryRepo
 	// DeviceBlocks は本人が締め出した端末（フィーチャー takeover_response。ADR 0133）。
 	DeviceBlocks() DeviceBlockRepo
 	RecoveryCodes() RecoveryCodeRepo
@@ -351,6 +353,10 @@ type GeoLocation struct {
 	Country string
 	// ASN は自律システムの番号。0 なら分からない。
 	ASN uint32
+	// Region は国の中の地域（ISO 3166-2。例 JP-13）。空なら分からない（アクセス履歴。ADR 0132）。
+	Region string
+	// ASNOrg は ASN の持ち主（回線の事業者）の名前。空なら分からない（アクセス履歴。ADR 0132）。
+	ASNOrg string
 	// HasCoordinates は Latitude・Longitude があるか。
 	HasCoordinates      bool
 	Latitude, Longitude float64

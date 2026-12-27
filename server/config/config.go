@@ -472,6 +472,18 @@ type Security struct {
 	SessionBinding SessionBinding `yaml:"session_binding"`
 	// Takeover は本人が乗っ取りに気づいて止める仕組み（フィーチャー takeover_response。ADR 0133）。
 	Takeover Takeover `yaml:"takeover"`
+	// AccessHistory は本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132）。
+	AccessHistory AccessHistory `yaml:"access_history"`
+}
+
+// AccessHistory は本人に見せるアクセス履歴の設定。
+type AccessHistory struct {
+	// Retention は履歴を残す期間。これより前のものは消す。監査ログより長くはできない（作り直せないため）。
+	Retention Duration `yaml:"retention"`
+	// Interval は監査ログの続きを読みに行く間隔。
+	Interval Duration `yaml:"interval"`
+	// Batch は 1 回に読む監査ログのイベントの数。
+	Batch int `yaml:"batch"`
 }
 
 // SessionBinding はセッションの端末・接続元の監視の設定。
@@ -937,6 +949,7 @@ func Default() Config {
 				UnfamiliarNetwork: SessionSignal{Enabled: true, Score: 50, Actions: []string{}},
 				UnfamiliarBrowser: SessionSignal{Enabled: true, Score: 50, Actions: []string{}},
 				Profile:           NetworkProfile{Enabled: true, MinObservations: 5, MaxNetworks: 20, MaxBrowsers: 5, Retention: Duration(90 * 24 * time.Hour)}},
+			AccessHistory: AccessHistory{Retention: Duration(90 * day), Interval: Duration(5 * time.Second), Batch: 500},
 		},
 		Outbox:     Outbox{Interval: Duration(time.Second), Batch: 100},
 		OrgDomains: OrgDomains{Recheck: Duration(day), Grace: Duration(7 * day)},
@@ -1324,6 +1337,9 @@ func (c Config) validateLoginProtection() []string {
 				problems = append(problems, fmt.Sprintf("security.session_binding.%s.actions: unknown value %q (known: %v)", name, a, KnownSessionBindingActions))
 			}
 		}
+	}
+	if ah := c.Security.AccessHistory; ah.Retention.D() <= 0 || ah.Interval.D() <= 0 || ah.Batch < 1 || ah.Batch > 10000 {
+		problems = append(problems, "security.access_history: retention and interval must be positive and batch within [1, 10000]")
 	}
 	b := c.Security.BotProtection
 	if !slices.Contains(KnownBotModes, b.Mode) {

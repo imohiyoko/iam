@@ -19,6 +19,27 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AccessHistoryEntryKind.
+const (
+	AccessHistoryEntryKindAnomaly AccessHistoryEntryKind = "anomaly"
+	AccessHistoryEntryKindLogin   AccessHistoryEntryKind = "login"
+	AccessHistoryEntryKindService AccessHistoryEntryKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the AccessHistoryEntryKind enum.
+func (e AccessHistoryEntryKind) Valid() bool {
+	switch e {
+	case AccessHistoryEntryKindAnomaly:
+		return true
+	case AccessHistoryEntryKindLogin:
+		return true
+	case AccessHistoryEntryKindService:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	Ok          HealthStatus = "ok"
@@ -526,6 +547,27 @@ func (e DiscoverSSO200JSONResponseBodyEntriesType) Valid() bool {
 	}
 }
 
+// Defines values for ListMyAccessHistoryParamsKind.
+const (
+	ListMyAccessHistoryParamsKindAnomaly ListMyAccessHistoryParamsKind = "anomaly"
+	ListMyAccessHistoryParamsKindLogin   ListMyAccessHistoryParamsKind = "login"
+	ListMyAccessHistoryParamsKindService ListMyAccessHistoryParamsKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the ListMyAccessHistoryParamsKind enum.
+func (e ListMyAccessHistoryParamsKind) Valid() bool {
+	switch e {
+	case ListMyAccessHistoryParamsKindAnomaly:
+		return true
+	case ListMyAccessHistoryParamsKindLogin:
+		return true
+	case ListMyAccessHistoryParamsKindService:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListOrgAuditEventsParamsResult.
 const (
 	Failure ListOrgAuditEventsParamsResult = "failure"
@@ -564,6 +606,63 @@ func (e InviteToOrgJSONBodyRole) Valid() bool {
 		return false
 	}
 }
+
+// AccessHistoryEntry defines model for AccessHistoryEntry.
+type AccessHistoryEntry struct {
+	// Asn 接続元の回線の ASN
+	Asn *int64 `json:"asn,omitempty"`
+
+	// AsnOrg 接続元の回線の事業者
+	AsnOrg *string `json:"asn_org,omitempty"`
+
+	// AuthMethods 使った認証手段（amr。ログインのとき）
+	AuthMethods *[]string `json:"auth_methods,omitempty"`
+
+	// Browser ブラウザと OS の大分類（"Chrome on Windows" など）
+	Browser *string `json:"browser,omitempty"`
+
+	// ClientId 使ったサービス（連携先）の公開 ID（kind が service のとき）
+	ClientId *string `json:"client_id,omitempty"`
+
+	// ClientName 使ったサービスの名前
+	ClientName *string `json:"client_name,omitempty"`
+
+	// Country 接続元の国（ISO 3166-1 alpha-2）
+	Country *string `json:"country,omitempty"`
+
+	// DeviceId 端末の ID（/v1/me/devices の id。フィーチャー device_recognition が動いているときだけ）
+	DeviceId *string                `json:"device_id,omitempty"`
+	Id       string                 `json:"id"`
+	Kind     AccessHistoryEntryKind `json:"kind"`
+
+	// LocationInherited 接続元を同じ系列のログインから写したか（サービスの利用）
+	LocationInherited *bool `json:"location_inherited,omitempty"`
+
+	// Network 接続元の IP を切り詰めたもの（IPv4 /24・IPv6 /48）
+	Network    *string   `json:"network,omitempty"`
+	OccurredAt time.Time `json:"occurred_at"`
+
+	// Proxy 本人以外（運営者のなりすまし）の操作か
+	Proxy bool `json:"proxy"`
+
+	// Region 接続元の地域（ISO 3166-2。例 JP-13）
+	Region *string `json:"region,omitempty"`
+
+	// SessionId その時の公開のセッション ID（ses_…）
+	SessionId *string `json:"session_id,omitempty"`
+
+	// Sid ログインの系列の ID（port の SID。セッションの ID を入れ替えても変わらない）。本人以外の操作には無い
+	Sid *string `json:"sid,omitempty"`
+
+	// Signal 兆候の種類（kind が anomaly のとき。ADR 0128）
+	Signal *string `json:"signal,omitempty"`
+
+	// Unusual 普段と違う使われ方か
+	Unusual bool `json:"unusual"`
+}
+
+// AccessHistoryEntryKind defines model for AccessHistoryEntry.Kind.
+type AccessHistoryEntryKind string
 
 // BackchannelRequest 本人宛ての CIBA の要求（ADR 0114）。`auth_req_id` は含めない
 type BackchannelRequest struct {
@@ -1743,6 +1842,25 @@ type DiscoverSSOJSONBody struct {
 // DiscoverSSO200JSONResponseBodyEntriesType defines parameters for DiscoverSSO.
 type DiscoverSSO200JSONResponseBodyEntriesType string
 
+// ListMyAccessHistoryParams defines parameters for ListMyAccessHistory.
+type ListMyAccessHistoryParams struct {
+	Limit    *int                           `form:"limit,omitempty" json:"limit,omitempty"`
+	After    *string                        `form:"after,omitempty" json:"after,omitempty"`
+	Since    *time.Time                     `form:"since,omitempty" json:"since,omitempty"`
+	Until    *time.Time                     `form:"until,omitempty" json:"until,omitempty"`
+	Kind     *ListMyAccessHistoryParamsKind `form:"kind,omitempty" json:"kind,omitempty"`
+	ClientId *string                        `form:"client_id,omitempty" json:"client_id,omitempty"`
+
+	// Proxy 真なら本人以外の操作だけ
+	Proxy *bool `form:"proxy,omitempty" json:"proxy,omitempty"`
+
+	// Unusual 真なら普段と違うものだけ
+	Unusual *bool `form:"unusual,omitempty" json:"unusual,omitempty"`
+}
+
+// ListMyAccessHistoryParamsKind defines parameters for ListMyAccessHistory.
+type ListMyAccessHistoryParamsKind string
+
 // CancelMyAccountDeletionJSONBody defines parameters for CancelMyAccountDeletion.
 type CancelMyAccountDeletionJSONBody struct {
 	ReturnToken *bool `json:"return_token,omitempty"`
@@ -2272,6 +2390,9 @@ type ServerInterface interface {
 	// GetMe 本人の情報（公開 ID、primary のメール、active な Org、このセッション）
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListMyAccessHistory 本人のアクセス履歴（フィーチャー access_history。ADR 0132）
+	// (GET /v1/me/access-history)
+	ListMyAccessHistory(w http.ResponseWriter, r *http.Request, params ListMyAccessHistoryParams)
 	// CancelMyAccountDeletion アカウントの削除の予定を取り消す
 	// (POST /v1/me/account:cancel-deletion)
 	CancelMyAccountDeletion(w http.ResponseWriter, r *http.Request)
@@ -3218,6 +3339,130 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyAccessHistory operation middleware
+func (siw *ServerInterfaceWrapper) ListMyAccessHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListMyAccessHistoryParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "kind", r.URL.Query(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "kind"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "client_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "client_id", r.URL.Query(), &params.ClientId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "client_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "client_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "proxy" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "proxy", r.URL.Query(), &params.Proxy, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "proxy"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "proxy", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "unusual" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "unusual", r.URL.Query(), &params.Unusual, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "unusual"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "unusual", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyAccessHistory(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6133,6 +6378,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/device-blocks/{id}:remove", wrapper.RemoveMyDeviceBlock)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/devices", wrapper.ListMyDevices)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/devices/{id}", wrapper.ForgetMyDevice)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/access-history", wrapper.ListMyAccessHistory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/methods", wrapper.ListMyMethods)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/emails:start", wrapper.StartAddEmail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/emails:verify", wrapper.VerifyAddEmail)
@@ -8131,6 +8377,75 @@ func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyAccessHistoryRequestObject struct {
+	Params ListMyAccessHistoryParams
+}
+
+type ListMyAccessHistoryResponseObject interface {
+	VisitListMyAccessHistoryResponse(w http.ResponseWriter) error
+}
+
+type ListMyAccessHistory200JSONResponse struct {
+	Entries []AccessHistoryEntry `json:"entries"`
+
+	// NextCursor 続きがあるときだけ
+	NextCursor *string `json:"next_cursor,omitempty"`
+}
+
+func (response ListMyAccessHistory200JSONResponse) VisitListMyAccessHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyAccessHistory400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListMyAccessHistory400JSONResponse) VisitListMyAccessHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyAccessHistory401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMyAccessHistory401JSONResponse) VisitListMyAccessHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyAccessHistory404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMyAccessHistory404JSONResponse) VisitListMyAccessHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -15622,6 +15937,9 @@ type StrictServerInterface interface {
 	// GetMe 本人の情報（公開 ID、primary のメール、active な Org、このセッション）
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// ListMyAccessHistory 本人のアクセス履歴（フィーチャー access_history。ADR 0132）
+	// (GET /v1/me/access-history)
+	ListMyAccessHistory(ctx context.Context, request ListMyAccessHistoryRequestObject) (ListMyAccessHistoryResponseObject, error)
 	// CancelMyAccountDeletion アカウントの削除の予定を取り消す
 	// (POST /v1/me/account:cancel-deletion)
 	CancelMyAccountDeletion(ctx context.Context, request CancelMyAccountDeletionRequestObject) (CancelMyAccountDeletionResponseObject, error)
@@ -16833,6 +17151,32 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyAccessHistory operation middleware
+func (sh *strictHandler) ListMyAccessHistory(w http.ResponseWriter, r *http.Request, params ListMyAccessHistoryParams) {
+	var request ListMyAccessHistoryRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyAccessHistory(ctx, request.(ListMyAccessHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyAccessHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyAccessHistoryResponseObject); ok {
+		if err := validResponse.VisitListMyAccessHistoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

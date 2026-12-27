@@ -94,6 +94,8 @@ const (
 	StandardClaims = "standard_claims"
 	// SessionBinding はログインの後のセッションの端末・接続元の変化を見て、乗っ取りの兆候を見つける（ADR 0128）。
 	SessionBinding = "session_binding"
+	// AccessHistory は本人に見せるアクセス履歴（ログイン・サービスの利用・兆候を地域・回線・ブラウザ付きで）を監査ログから作る（ADR 0132）。
+	AccessHistory = "access_history"
 	// Entitlements は課金のプラン・利用権・シートの割り当てと、その判定（IAM の外の領域。ADR 0131）。
 	Entitlements = "entitlements"
 	// TakeoverResponse は本人が乗っ取りに気づいたときに、相手の系列を切り、端末を締め出し、相手が足したものを戻せるようにする（ADR 0133）。

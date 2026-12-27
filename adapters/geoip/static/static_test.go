@@ -17,6 +17,8 @@ const table = `# cidr,country,asn,lat,lon
 203.0.113.128/25,JP,64501,34.69,135.50
 198.51.100.0/24,US,,,
 2001:db8::/32,DE,64502,52.52,13.40
+192.0.2.0/25,JP,64503,,,JP-13,Example Net, Inc.
+192.0.2.128/25,JP,,,,JP-27
 `
 
 func TestLookup(t *testing.T) {
@@ -31,13 +33,15 @@ func TestLookup(t *testing.T) {
 		"::ffff:198.51.100.7": {Country: "US"},
 		"2001:db8:1::1":       {Country: "DE", ASN: 64502, HasCoordinates: true, Latitude: 52.52, Longitude: 13.40},
 		"2001:db8::1%eth0":    {Country: "DE", ASN: 64502, HasCoordinates: true, Latitude: 52.52, Longitude: 13.40},
+		"192.0.2.1":           {Country: "JP", ASN: 64503, Region: "JP-13", ASNOrg: "Example Net, Inc."}, // 事業者の名前は行の残り
+		"192.0.2.200":         {Country: "JP", Region: "JP-27"},
 	} {
 		got, ok, err := tb.Lookup(ctx, ip)
 		if err != nil || !ok || got != want {
 			t.Errorf("Lookup(%s) = %+v, %v, %v; want %+v", ip, got, ok, err, want)
 		}
 	}
-	for _, ip := range []string{"192.0.2.1", "not an ip", ""} {
+	for _, ip := range []string{"192.0.3.1", "not an ip", ""} {
 		if _, ok, err := tb.Lookup(ctx, ip); ok || err != nil {
 			t.Errorf("Lookup(%q) found, %v", ip, err)
 		}
@@ -56,6 +60,10 @@ func TestParseRejects(t *testing.T) {
 		"203.0.113.0/24,JP,1,NaN,0",       // NaN
 		"::ffff:203.0.113.0/120,JP,1,,",   // IPv4 射影
 		"203.0.113.0/24,JP,99999999999,,", // 32 bit を超える
+		"203.0.113.0/24,JP,1,,,jp-13",     // 地域が小文字
+		"203.0.113.0/24,JP,1,,,US-CA",     // 地域が国の外
+		"203.0.113.0/24,JP,1,,,JP",        // 地域の形
+		"203.0.113.0/24,JP,1,,,,a\tb",     // 事業者の名前に制御文字
 	} {
 		if _, err := static.Parse(strings.NewReader(line)); err == nil {
 			t.Errorf("Parse(%q) accepted", line)

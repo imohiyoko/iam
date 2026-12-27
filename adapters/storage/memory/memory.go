@@ -64,6 +64,10 @@ type state struct {
 	devices map[string]port.KnownDevice
 	// networkProfiles はユーザーが普段使う接続元の一覧（ADR 0128）。キーは realm と user の ID。
 	networkProfiles map[string]port.NetworkProfile
+	// accessHistory は本人に見せるアクセス履歴（ADR 0132）。キーは ID。
+	accessHistory map[string]port.AccessHistoryEntry
+	// accessHistoryPosition は監査ログを読んだ位置（キーは "" だけ）。
+	accessHistoryPosition map[string]port.AccessHistoryPosition
 	// deviceBlocks は本人が締め出した端末（ADR 0133）。キーは内部 ID。
 	deviceBlocks  map[string]port.DeviceBlock
 	recoveryCodes map[string]port.RecoveryCode
@@ -146,6 +150,7 @@ func New(clk clock.Clock) *Storage {
 		dataKeys: map[string]port.DataKey{}, auditKeys: map[string]port.DataKey{}, outboxIx: map[string]int{},
 		users: map[string]port.User{}, emails: map[string]port.UserEmail{}, identities: map[string]port.Identity{},
 		authnCreds: map[string]port.Credential{}, retiredLookups: map[string]port.RetiredLookup{}, devices: map[string]port.KnownDevice{}, networkProfiles: map[string]port.NetworkProfile{}, deviceBlocks: map[string]port.DeviceBlock{},
+		accessHistory: map[string]port.AccessHistoryEntry{}, accessHistoryPosition: map[string]port.AccessHistoryPosition{},
 		suspensions: map[string]port.Suspension{}, scheduled: map[string]port.ScheduledEvent{}, recoveryCodes: map[string]port.RecoveryCode{},
 		connections: map[string]port.Connection{}, sessions: map[string]port.Session{},
 		accounts: map[string]port.ServiceAccount{}, credentials: map[string]port.ServiceAccountCredential{},
@@ -218,6 +223,7 @@ func (t *tx) DirectoryGroups() port.DirectoryGroupRepo       { return dirGroups{
 func (t *tx) Credentials() port.CredentialRepo               { return authnCredentials{t} }
 func (t *tx) KnownDevices() port.KnownDeviceRepo             { return knownDevices{t} }
 func (t *tx) NetworkProfiles() port.NetworkProfileRepo       { return networkProfiles{t} }
+func (t *tx) AccessHistory() port.AccessHistoryRepo          { return accessHistory{t} }
 func (t *tx) DeviceBlocks() port.DeviceBlockRepo             { return deviceBlocks{t} }
 func (t *tx) RecoveryCodes() port.RecoveryCodeRepo           { return recoveryCodes{t} }
 func (t *tx) Suspensions() port.SuspensionRepo               { return suspensions{t} }

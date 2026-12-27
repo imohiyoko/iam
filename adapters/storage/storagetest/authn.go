@@ -38,6 +38,7 @@ var authnTests = []struct {
 	{"KnownDevices", testKnownDevices},
 	{"KnownDeviceLookupConcurrent", testKnownDeviceLookupConcurrent},
 	{"NetworkProfiles", testNetworkProfiles},
+	{"AccessHistory", testAccessHistory},
 	{"DeviceBlocks", testDeviceBlocks},
 	{"PersonalAccessTokens", testPersonalAccessTokens},
 	{"PersonalAccessTokenPolicies", testPersonalAccessTokenPolicies},
@@ -684,7 +685,8 @@ func testUserDeletion(t *testing.T, h Harness) {
 		for _, err := range []error{tx.Emails().Create(ctx, e), tx.Emails().Create(ctx, oe), tx.Sessions().Create(ctx, ses), tx.Sessions().Create(ctx, os),
 			tx.Credentials().Create(ctx, cr), tx.Credentials().Create(ctx, ocr), tx.KnownDevices().Create(ctx, dv), tx.KnownDevices().Create(ctx, odv),
 			tx.NetworkProfiles().Put(ctx, port.NetworkProfile{RealmID: r, UserID: u.ID, Data: []byte("np"), UpdatedAt: T0}),
-			tx.NetworkProfiles().Put(ctx, port.NetworkProfile{RealmID: r, UserID: other.ID, Data: []byte("np"), UpdatedAt: T0}), tx.DeviceBlocks().Create(ctx, newDeviceBlock(r, u.ID, "b")), tx.DeviceBlocks().Create(ctx, newDeviceBlock(r, other.ID, "b")), tx.PersonalAccessTokens().Create(ctx, pt), tx.PersonalAccessTokens().Create(ctx, opt), tx.RecoveryCodes().Replace(ctx, r, u.ID, []port.RecoveryCode{rc}),
+			tx.NetworkProfiles().Put(ctx, port.NetworkProfile{RealmID: r, UserID: other.ID, Data: []byte("np"), UpdatedAt: T0}), tx.DeviceBlocks().Create(ctx, newDeviceBlock(r, u.ID, "b")), tx.DeviceBlocks().Create(ctx, newDeviceBlock(r, other.ID, "b")), tx.AccessHistory().Add(ctx, newAccessEntry(r, u.ID, 1<<40+1, "login", "", T0)),
+			tx.AccessHistory().Add(ctx, newAccessEntry(r, other.ID, 1<<40+2, "login", "", T0)), tx.PersonalAccessTokens().Create(ctx, pt), tx.PersonalAccessTokens().Create(ctx, opt), tx.RecoveryCodes().Replace(ctx, r, u.ID, []port.RecoveryCode{rc}),
 			tx.RoleBindings().Create(ctx, rb), tx.Groups().Create(ctx, g), tx.Groups().Create(ctx, g2),
 			tx.Groups().AddMember(ctx, r, member(g.ID, u.ID)), tx.Groups().AddMember(ctx, r, member(g.ID, other.ID)),
 			tx.Groups().AddMember(ctx, r2, member(g2.ID, u.ID))} {
@@ -721,6 +723,12 @@ func testUserDeletion(t *testing.T, h Harness) {
 		}
 		if err := notFound("erased network profile", second(tx.NetworkProfiles().Get(ctx, r, u.ID))); err != nil {
 			return err
+		}
+		if es, err := tx.AccessHistory().List(ctx, port.AccessHistoryQuery{RealmID: r, UserID: u.ID, Limit: 10}); err != nil || len(es) != 0 {
+			return fmt.Errorf("erased access history = %d, %v", len(es), err)
+		}
+		if es, err := tx.AccessHistory().List(ctx, port.AccessHistoryQuery{RealmID: r, UserID: other.ID, Limit: 10}); err != nil || len(es) != 1 {
+			return fmt.Errorf("other user's access history = %d, %v", len(es), err)
 		}
 		if _, err := tx.NetworkProfiles().Get(ctx, r, other.ID); err != nil {
 			return fmt.Errorf("other network profile: %v", err)

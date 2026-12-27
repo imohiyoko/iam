@@ -604,6 +604,9 @@ func (r users) Erase(ctx context.Context, realmID, id string, at time.Time) erro
 	if err := q.DeleteNetworkProfile(ctx, db.DeleteNetworkProfileParams{RealmID: realmID, UserID: id}); err != nil {
 		return mapErr(err)
 	}
+	if _, err := q.DeleteAccessHistoryByUser(ctx, db.DeleteAccessHistoryByUserParams{RealmID: realmID, UserID: id}); err != nil {
+		return mapErr(err)
+	}
 	if _, err := q.DeleteDeviceBlocksByUser(ctx, db.DeleteDeviceBlocksByUserParams{RealmID: realmID, UserID: id}); err != nil {
 		return mapErr(err)
 	}

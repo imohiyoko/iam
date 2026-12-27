@@ -15,6 +15,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/imohiyoko/iam/authn/accesshistory"
 	"github.com/imohiyoko/iam/authn/attribute"
 	"github.com/imohiyoko/iam/authn/botcheck"
 	"github.com/imohiyoko/iam/authn/device"
@@ -121,6 +122,8 @@ var featureCatalog = map[string]struct {
 	feature.StandardClaims: {attribute.StandardClaimsFeature, module + "/features/standardclaims"},
 	// ADR 0128。
 	feature.SessionBinding: {sessionbinding.Feature, module + "/features/sessionbinding"},
+	// ADR 0132。
+	feature.AccessHistory: {accesshistory.Feature, module + "/features/accesshistory"},
 	// ADR 0116。
 	feature.WorkloadIdentity: {workloadidentity.Feature, module + "/features/workloadidentity"},
 	// ADR 0119。

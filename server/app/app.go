@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/imohiyoko/iam/authn/accesshistory"
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/attribute"
 	"github.com/imohiyoko/iam/authn/botcheck"
@@ -178,6 +179,8 @@ type App struct {
 	devices *device.Service
 	// binding はログインの後のセッションの端末・接続元の監視（フィーチャー session_binding。ADR 0128）。nil なら見ない。
 	binding *sessionbinding.Guard
+	// accessHistory は本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132）。nil なら動いていない。
+	accessHistory *accesshistory.Service
 	// takeover は「自分ではない」の報告と端末の締め出し（フィーチャー takeover_response。ADR 0133）。nil なら動いていない。
 	takeover *takeover.Service
 	bot      *botcheck.Guard
@@ -665,6 +668,7 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	}
 	a.loginProtection(cfg, d, plan)
 	a.sessionBinding(cfg, d, plan)
+	a.accessHistory = newAccessHistory(cfg, d, plan, a)
 	a.credentials.Lockout = a.lockout
 	if a.ciba != nil {
 		// 本人の端末（プッシュの承認）が CIBA の要求に答えたら、要求に判断を記録する（ADR 0114）。
@@ -910,6 +914,13 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 	} else {
 		close(ssfDone)
 	}
+	historyDone := make(chan struct{})
+	if a.accessHistory != nil {
+		// 監査ログから本人のアクセス履歴を作る（ADR 0132）。ログインの経路は待たない。
+		go func() { a.accessHistory.Run(ctx); close(historyDone) }()
+	} else {
+		close(historyDone)
+	}
 	ldapDone := make(chan struct{})
 	if a.plan.IsActive(feature.LDAP) {
 		// ディレクトリの同期（ADR 0102）。connection ごとの間隔は EphemeralStore の印で決め、ここは見回りの間隔。
@@ -963,6 +974,7 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 	<-subDone
 	<-ssfDone
 	<-recheckDone
+	<-historyDone
 	<-entDone
 	<-ldapDone
 	// 止める前に残りを送る（届かなければ次の起動で送る）。
