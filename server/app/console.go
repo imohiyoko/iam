@@ -47,6 +47,8 @@ type adminConsole struct {
 	api http.Handler
 	// apiBase は管理 API の外から見た URL（oidc.dpop.admin_url）。DPoP の証明の htu に使う。
 	apiBase string
+	// files は画面のファイル（web/console をビルドしたもの）。
+	files consoleFiles
 }
 
 // newAdminConsole はフィーチャー admin_console が動いていれば、組み込みのクライアントとリソースをそろえ、BFF を作る。
@@ -95,7 +97,8 @@ func newAdminConsole(ctx context.Context, cfg config.Config, d Deps, plan featur
 	if err != nil {
 		return nil, err
 	}
-	return &adminConsole{a: a, sessions: m, api: newAdminHandler(a), apiBase: strings.TrimSuffix(cfg.OIDC.DPoP.AdminURL, "/")}, nil
+	return &adminConsole{a: a, sessions: m, api: newAdminHandler(a), apiBase: strings.TrimSuffix(cfg.OIDC.DPoP.AdminURL, "/"),
+		files: newConsoleFiles()}, nil
 }
 
 // ensureConsoleClient は組み込みのクライアントとリソースを、設定のとおりに作るか直す。
@@ -169,10 +172,8 @@ func (c *adminConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case p == console.Prefix:
 		http.Redirect(w, r, console.Prefix+"/", http.StatusMovedPermanently) // #nosec G710 -- 決まった同じオリジンの道
-	case p == console.Prefix+"/" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-		serveConsoleFile(w, r, "index.html")
-	case strings.HasPrefix(p, console.Prefix+"/assets/") && r.Method == http.MethodGet:
-		serveConsoleFile(w, r, strings.TrimPrefix(p, console.Prefix+"/assets/"))
+	case (p == console.Prefix+"/" || strings.HasPrefix(p, console.Prefix+"/assets/")) && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+		c.files.serve(w, r)
 	case p == console.Prefix+"/auth/login" && r.Method == http.MethodGet:
 		c.sessions.Login(w, r)
 	case p == console.CallbackPath && r.Method == http.MethodGet:

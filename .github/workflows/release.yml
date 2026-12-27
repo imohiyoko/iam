@@ -92,6 +92,10 @@ jobs:
         # 本人の画面（ADR 0144）。ビルドしたものをバイナリに埋め込む
         working-directory: web/account
         run: npm ci --no-audit --no-fund && npm run build
+      - name: build the admin console
+        # 運営者の画面（ADR 0144、0145）
+        working-directory: web/console
+        run: npm ci --no-audit --no-fund && npm run build
       - name: build
         env:
           CGO_ENABLED: "0"

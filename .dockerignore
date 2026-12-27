@@ -9,3 +9,7 @@ web/account/node_modules
 web/account/public
 server/app/accountweb/assets
 server/app/accountweb/index.html
+web/console/node_modules
+web/console/public
+server/app/consoleweb/assets
+server/app/consoleweb/index.html

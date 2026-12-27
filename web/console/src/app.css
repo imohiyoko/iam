@@ -1,0 +1,26 @@
+/*
+ * React Aria が <style> で足す規則（index.html の react-aria-pressable-style を参照）。CSP で <style> を使えないので、ここに置く。
+ * ダブルタップでの拡大を待たずに押せるようにする。
+ */
+@layer {
+  [data-react-aria-pressable] {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+}
+
+/* 検索の入力を横に並べ、狭い画面では折り返す */
+.iam-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.iam-search > * {
+  flex: 1 1 16rem;
+}
+
+.iam-search > button {
+  flex: 0 0 auto;
+}

@@ -1,0 +1,26 @@
+{
+  "name": "iam-console",
+  "private": true,
+  "description": "運営者の画面。ビルドしたものを server/app/consoleweb に置き、IAM が go:embed で管理のリスナーで配る（ADR 0144、0145）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/prebuild.mjs && tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@imohiyoko/ui": "https://github.com/imohiyoko/imohiyoko-ui/releases/download/v0.2.0/imohiyoko-ui-0.2.0.tgz",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.6"
+  }
+}

@@ -6,3 +6,5 @@
 /dump.rdb
 /server/app/accountweb/*
 !/server/app/accountweb/.gitkeep
+/server/app/consoleweb/*
+!/server/app/consoleweb/.gitkeep
