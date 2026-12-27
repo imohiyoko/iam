@@ -49,6 +49,10 @@ iam は次の 2 つの役を持つ。
 - SET の `aud` はサービスアカウントの ID。受信側は 5 本、realm で 50 本まで。対象はストリームごとに 10 万まで
 - 対象は `email`（確認済みのメール）と、`iss` が自分の issuer の `iss_sub`（`sub` はユーザーの公開 ID）。知らない対象は 404。
   ストリームには公開 ID で持つ（メールが変わっても対象は同じ人）
+- （追記）ストリームの作成・変更で、iam の拡張の `default_subjects`（`ALL` / `NONE`。作成の既定は `NONE`、省けば変えない）を受ける。
+  `ALL` なら対象に足していない realm の全員のイベントも送る（従業員用の iam から自社の SaaS へ退職を知らせるとき、1 人ずつ足し忘れても
+  届くように）。受信側はもともと誰でも対象に足せるので、渡す範囲は広がらない。ストリームの設定の応答に `default_subjects` を返す。
+  対象の表に `*` の行として持つ（公開 ID は `*` にならない）。`/.well-known/ssf-configuration` の `default_subjects` は新しいストリームの既定なので `NONE` のまま
 - `verify` はストリームごとに 1 分に 5 回まで。`state` を verification のイベントで返す
 - 運営者の管理 API：`GET /v1/admin/ssf/streams`、`POST /v1/admin/ssf/streams/{id}:delete`（権限 `ssf:manage`。realm の owner と security）
 
