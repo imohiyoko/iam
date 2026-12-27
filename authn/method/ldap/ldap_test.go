@@ -49,6 +49,8 @@ func (f *fakeOrgSSO) SSODomainVerified(_ context.Context, _ port.Tx, _, _, email
 	return strings.HasSuffix(email, "@"+f.domain), nil
 }
 
+func (f *fakeOrgSSO) SSOSucceeded(context.Context, port.Tx, string, string, string) error { return nil }
+
 func (f *fakeOrgSSO) AdmitSSO(ctx context.Context, tx port.Tx, orgID string, u port.User, _, _ string) error {
 	now := u.CreatedAt
 	if err := tx.Memberships().Create(ctx, port.Membership{ID: id.New(id.Membership), PublicID: id.NewExternal(id.Membership), RealmID: u.RealmID,
