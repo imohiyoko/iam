@@ -403,6 +403,12 @@ func (s scimServer) createUser(ctx context.Context, tx port.Tx, c scimCall, _ *h
 }
 
 func (s scimServer) setActive(ctx context.Context, tx port.Tx, c scimCall, p org.Provisioned, active bool) (org.Provisioned, error) {
+	if !active {
+		// 止めると管理ユーザーはログインできなくなる。realm の運営者の権限を持つ人は止めない（Membership の停止と同じ）。
+		if err := s.a.guardManagedOperator(ctx, tx, c.actor.Principal, c.actor.Context, c.org, p.User.ID); err != nil {
+			return p, err
+		}
+	}
 	changed, err := s.a.orgs.SetProvisionedActive(ctx, tx, c.org, p, active, c.actor.Audit, c.actor.RequestID)
 	if err != nil || !changed {
 		return p, err

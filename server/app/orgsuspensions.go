@@ -9,6 +9,7 @@ import (
 
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/org"
+	"github.com/imohiyoko/iam/authz/check"
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/server/publicapi"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -47,6 +48,35 @@ func (s publicServer) orgTarget(ctx context.Context, tx port.Tx, au auth, orgPub
 	return o, m, org.ManageMember(actor, m)
 }
 
+// errTargetIsOperator は、Org の管理者が、自分の持たない realm の権限（運営者のロールなど）を持つ管理ユーザーを、
+// ログインできなくする操作（Membership の停止・有効期間・アカウントの削除）の対象にしたこと。
+var errTargetIsOperator = errs.WithCode(errs.KindFailedPrecondition, "target_is_operator", "target holds realm permissions the caller lacks")
+
+// guardManagedOperator は、対象がこの Org の管理ユーザーで、呼び出し側の持たない realm の範囲の権限を持つなら
+// errTargetIsOperator を返す。管理ユーザーは管理する Org に入れなければログインそのものができないので、Org の側の停止は
+// realm の運営者を締め出す・消す道になる（運営者の側の outranks と同じ確かめ）。管理ユーザーでなければ、Org の中の
+// 操作は Org の中だけに効くので確かめない。
+func (a *App) guardManagedOperator(ctx context.Context, tx port.Tx, caller check.Principal, cctx *check.AuthContext, o port.Org, userID string) error {
+	u, err := tx.Users().Get(ctx, a.realm.ID, userID)
+	if err != nil {
+		return err
+	}
+	if !org.IsManaged(u, o) {
+		return nil
+	}
+	p := adminPrincipal{Type: caller.Type, ID: caller.ID, Context: cctx}
+	err = a.outranksPrincipal(ctx, tx, p, check.Principal{Type: port.PrincipalUser, ID: userID}, "")
+	if errors.Is(err, errOutranked) {
+		return errTargetIsOperator
+	}
+	return err
+}
+
+// guardMember は guardManagedOperator を、本人のセッションの呼び出し側で行う。
+func (s publicServer) guardMember(ctx context.Context, tx port.Tx, au auth, o port.Org, userID string) error {
+	return s.a.guardManagedOperator(ctx, tx, check.Principal{Type: port.PrincipalUser, ID: au.PrincipalID}, sessionContext(au.Validated), o, userID)
+}
+
 func (s publicServer) UpdateOrgMember(ctx context.Context, req publicapi.UpdateOrgMemberRequestObject) (publicapi.UpdateOrgMemberResponseObject, error) {
 	au, ok := authFrom(ctx)
 	switch {
@@ -62,6 +92,9 @@ func (s publicServer) UpdateOrgMember(ctx context.Context, req publicapi.UpdateO
 	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, m, err := s.orgTarget(ctx, tx, au, req.Id, req.MembershipId, role.PermOrgInvite)
 		if err != nil {
+			return err
+		}
+		if err := s.guardMember(ctx, tx, au, o, m.UserID); err != nil {
 			return err
 		}
 		if m, err = s.a.orgs.SetMembershipValidity(ctx, tx, o, m, req.Body.ValidFrom, req.Body.ValidUntil, au.Actor(), requestID(ctx)); err != nil {
@@ -102,8 +135,11 @@ func (s publicServer) SuspendOrgMember(ctx context.Context, req publicapi.Suspen
 	var out publicapi.OrgSuspension
 	var userID string
 	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
-		_, m, err := s.orgTarget(ctx, tx, au, req.Id, req.MembershipId, role.PermOrgSuspend)
+		o, m, err := s.orgTarget(ctx, tx, au, req.Id, req.MembershipId, role.PermOrgSuspend)
 		if err != nil {
+			return err
+		}
+		if err := s.guardMember(ctx, tx, au, o, m.UserID); err != nil {
 			return err
 		}
 		sp, _, err := s.a.accounts.Suspend(ctx, tx, s.a.realm.ID, org.MembershipTarget(m), in, au.Actor(), requestID(ctx))
