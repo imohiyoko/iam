@@ -17,6 +17,7 @@ type Directory interface {
 // resolveUser は対象（利用者の部分）を realm の使えるユーザーにする。結び付かなければ ErrUnknownSubject。
 //   - email：確認済みのメール
 //   - iss_sub：ownIss が真なら sub はユーザーの公開 ID。そうでなく connectionID があれば、その connection の外部 ID の sub
+//   - connection があれば、その connection の外部 ID の iss_sub だけ（email と ownIss では引かない）
 //
 // 消したユーザーは結び付けない。
 func resolveUser(ctx context.Context, tx port.Tx, dir Directory, realmID string, s *Subject, ownIss func(*Subject) bool,
@@ -25,6 +26,14 @@ func resolveUser(ctx context.Context, tx port.Tx, dir Directory, realmID string,
 		return port.User{}, ErrUnknownSubject
 	}
 	var userID string
+	if connection != nil {
+		// subject_connection を置いた送信側（別の IdP。例：従業員用の iam）は、その connection の外部 ID の人だけを指せる。
+		// email や、この iam の公開 ID の iss_sub では引かない（送信側の鍵が漏れても、connection の外の利用者を止められない）。
+		ownIss = nil
+		if s.Format == FormatEmail {
+			return port.User{}, ErrUnknownSubject
+		}
+	}
 	switch s.Format {
 	case FormatEmail:
 		if dir == nil {
