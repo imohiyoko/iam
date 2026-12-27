@@ -257,7 +257,7 @@ func TestOfflineAccessLifetime(t *testing.T) {
 // Offline の認可の無操作の期限と寿命を短くすることを確かめる。メールのコードのログインは AAL1。
 func TestOfflineAccessLifetimeByAAL(t *testing.T) {
 	l := newOfflineEnvWith(t, true, func(c *config.Config) {
-		c.Security.Session.ByAAL = map[string]config.AALLimits{
+		c.Security.Session.ByAAL = map[string]config.LifetimeLimits{
 			"aal1": {OfflineIdleTTL: config.Duration(10 * 24 * time.Hour), OfflineMaxTTL: config.Duration(40 * 24 * time.Hour)},
 		}
 	})

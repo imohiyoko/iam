@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/imohiyoko/iam/authn/lifetime"
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/internal/testkit"
 	"github.com/imohiyoko/iam/shared/audit"
@@ -379,10 +380,11 @@ func issueWith(t *testing.T, k *testkit.Kit, m *session.Manager, u port.User, am
 // セッションを結んだ認証の強さ（AAL）ごとの寿命の上限（ADR 0134）。
 func TestLifetimeByAAL(t *testing.T) {
 	k, m, u := setup(t)
-	m.Config.ByAAL = map[int]session.Cap{
+	by := map[int]lifetime.Limits{
 		1: {AbsoluteLifetime: 24 * time.Hour, IdleTimeout: time.Hour},
 		3: {AbsoluteLifetime: 365 * 24 * time.Hour}, // realm の値より長い上限は効かない
 	}
+	m.Lifetimes = &lifetime.Resolver{Policy: lifetime.Policy{ByAAL: by}, Crypter: k.Crypter}
 	weak := issueWith(t, k, m, u, []string{"otp"}, "")           // AAL1
 	strong := issueWith(t, k, m, u, []string{"hwk", "user"}, "") // AAL2（上限なし）
 	if want := weak.Session.AuthenticatedAt.Add(24 * time.Hour); !weak.Session.ExpiresAt.Equal(want) {
@@ -408,7 +410,7 @@ func TestLifetimeByAAL(t *testing.T) {
 	mustValid(t, m, k.RealmID, up.Token)
 
 	// 上限を後から足せば、ValidityMaxDelay の内に既存のセッションにも効く。
-	m.Config.ByAAL[2] = session.Cap{IdleTimeout: time.Hour}
+	by[2] = lifetime.Limits{IdleTimeout: time.Hour}
 	k.Clock.Advance(cfg.ValidityMaxDelay)
 	mustInvalid(t, m, k.RealmID, strong.Token)
 }
