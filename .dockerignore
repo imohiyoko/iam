@@ -5,3 +5,7 @@ iam.yaml
 cmd/iam/iam
 bench.txt
 dump.rdb
+web/account/node_modules
+web/account/public
+server/app/accountweb/assets
+server/app/accountweb/index.html

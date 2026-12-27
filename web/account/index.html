@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>アカウント</title>
+    <!-- 表示設定を最初の描画の前に反映する（色のちらつきを防ぐ）。ビルドのときに @imohiyoko/ui から写す -->
+    <script src="./assets/display-init.js"></script>
+    <!--
+      React Aria は押せる要素のために <style id="react-aria-pressable-style"> を足すが、CSP（style-src 'self'）が止める。
+      同じ id の要素があれば足さないので、ここに置き、中身の規則は src/app.css に書く。
+    -->
+    <template id="react-aria-pressable-style"></template>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

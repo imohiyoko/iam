@@ -21,6 +21,13 @@ curl localhost:8080/healthz   # 公開 API
 curl localhost:8081/healthz   # 管理 API
 ```
 
+本人の画面（`/account/`。[ADR 0144](docs/adr/0144-account-screens-with-shared-ui.md)）は Node 22 以上でビルドしてから埋め込みます。
+ビルドしないまま動かすと、画面のパスだけが 503 を返します（API とログイン画面は変わりません）。
+
+```sh
+(cd web/account && npm ci && npm run build)   # server/app/accountweb に出力する
+```
+
 ## 構成を選んでビルドする
 
 使うフィーチャーとアダプタだけを含むバイナリは `iam build` で作ります（[build/minimal.yaml](build/minimal.yaml) が例）。

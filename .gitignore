@@ -4,3 +4,5 @@
 /bench.txt
 /cmd/iam/iam
 /dump.rdb
+/server/app/accountweb/*
+!/server/app/accountweb/.gitkeep

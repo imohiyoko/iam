@@ -1,0 +1,9 @@
+/*
+ * React Aria が <style> で足す規則（index.html の react-aria-pressable-style を参照）。CSP で <style> を使えないので、ここに置く。
+ * ダブルタップでの拡大を待たずに押せるようにする。
+ */
+@layer {
+  [data-react-aria-pressable] {
+    touch-action: pan-x pan-y pinch-zoom;
+  }
+}
