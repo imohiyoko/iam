@@ -17,9 +17,11 @@ import (
 	"github.com/imohiyoko/iam/authn/attribute"
 	"github.com/imohiyoko/iam/authn/credential"
 	"github.com/imohiyoko/iam/authn/dpop"
+	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authn/pat"
 	"github.com/imohiyoko/iam/authn/provider"
 	"github.com/imohiyoko/iam/authn/serviceaccount"
+	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/authn/vci"
 	"github.com/imohiyoko/iam/shared/acr"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -597,7 +599,12 @@ func (s *oidcServer) authorize(ctx context.Context, r *op.ClientRequest[oidc.Aut
 	}
 	au, ok := authFrom(ctx)
 	if ok && req.Fresh(au.AuthenticatedAt, now) && acrMet(req, au.AuthMethods) {
-		return s.complete(ctx, req, au)
+		red, err := s.complete(ctx, req, au)
+		if !errors.Is(err, session.ErrReauthRequired) {
+			return red, err
+		}
+		// 求められた Org の寿命を超えている（5.4）。ログインし直してもらう。
+		req.LoginAfter = &now
 	}
 	if slices.Contains(r.Data.Prompt, oidc.PromptNone) {
 		return nil, oidc.ErrLoginRequired()
@@ -647,6 +654,13 @@ func (s *oidcServer) authRequest(r *op.ClientRequest[oidc.AuthRequest]) (provide
 			req.Scopes = append(req.Scopes, sc)
 		}
 	}
+	if orgs := r.Form["org"]; s.a.orgs != nil && len(orgs) > 0 {
+		// どの Org に向けた認可か（ADR 0142）。入れるかは、本人が分かってから確かめる。
+		if len(orgs) != 1 || orgs[0] == "" || len(orgs[0]) > maxOrgParam {
+			return provider.AuthRequest{}, oidc.ErrInvalidRequest().WithDescription("org is malformed")
+		}
+		req.Org = orgs[0]
+	}
 	if s.a.acrActive() {
 		values, err := requestedACR(d.ACRValues, r.Form.Get("claims"))
 		if err != nil {
@@ -669,17 +683,73 @@ func (a *App) loginURL(rid string) string {
 	return a.base + "/login?" + url.Values{"return_to": {a.base + oidcResume + "?" + url.Values{"request": {rid}}.Encode()}}.Encode()
 }
 
-// complete はセッションで認可コードを発行し、連携先の戻り先への転送を返す。
+// maxOrgParam は認可要求の org（公開 ID）の長さの上限。
+const maxOrgParam = 64
+
+// requestOrg は認可コードを向ける Org の内部 ID を返す。要求の org が無いか active な Org と同じなら、セッションの active な Org。
+// 違う Org なら、切り替え（4.4）と同じ規則で入れることを確かめ、セッションの active な Org は替えない（ADR 0142）。
+// 入れなければ errOrgDenied（無い・所属していない・停止中・ログインポリシーを区別しない）、その Org の寿命を超えていれば
+// session.ErrReauthRequired。
+func (s *oidcServer) requestOrg(ctx context.Context, req provider.AuthRequest, au auth) (string, error) {
+	var orgID string
+	var err error
+	if req.Org != "" && s.a.orgs != nil {
+		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+			o, err := tx.Orgs().GetByPublicID(ctx, s.a.realm.ID, req.Org)
+			if err != nil {
+				return err
+			}
+			if orgID = o.ID; orgID == au.ActiveOrgID {
+				return nil
+			}
+			return s.a.sessions.CheckOrg(ctx, tx, s.a.realm.ID, au.SessionID, orgID, s.a.clientOf(ctx).IP, requestID(ctx))
+		})
+	} else {
+		orgID = au.ActiveOrgID
+	}
+	if d, ok := errors.AsType[errs.Denial](err); ok {
+		if slices.Contains(d.Reasons(), "policy."+org.PolicyPasskeyAuthenticator) {
+			// 認証器の判定は、切り替えと同じく別に記録する（ADR 0096）。
+			if rerr := s.a.orgs.RecordPasskeyDenied(ctx, s.a.deps.Storage, s.a.realm.ID, au.SessionID, orgID, requestID(ctx)); rerr != nil {
+				s.a.deps.Logger.WarnContext(ctx, "org: could not record the passkey policy decision", "error", rerr)
+			}
+		}
+		return "", errOrgDenied
+	}
+	switch {
+	case err == nil:
+	case errors.Is(err, session.ErrReauthRequired):
+		return "", session.ErrReauthRequired
+	case errors.Is(err, errs.NotFound), errors.Is(err, errs.PermissionDenied), errors.Is(err, errs.Unauthenticated), errors.Is(err, session.ErrPasskeyEnrollment):
+		return "", errOrgDenied
+	default:
+		return "", err
+	}
+	// active な Org が使えない（停止・有効期間の外など）セッションでは、その Org に向けて連携先に入れない（4.7）。
+	if orgID == au.ActiveOrgID && len(au.OrgUnavailable) > 0 {
+		return "", errOrgDenied
+	}
+	return orgID, nil
+}
+
+var errOrgDenied = errs.New(errs.KindPermissionDenied, "org denied")
+
+// complete はセッションで認可コードを発行し、連携先の戻り先への転送を返す。要求の org の寿命を超えていれば session.ErrReauthRequired。
 func (s *oidcServer) complete(ctx context.Context, req provider.AuthRequest, au auth) (*op.Redirect, error) {
 	// ログインの間にフィーチャー form_post が止まったら、預かった form_post の要求にはコードを出さない（ADR 0124）。
 	if req.ResponseMode == string(responseModeFormPost) && !s.a.formPost {
 		return s.errorRedirect(ctx, req, oidc.ErrInvalidRequest().WithDescription("response_mode is not supported"))
 	}
-	// active な Org が使えない（停止・有効期間の外など）セッションでは連携先に入れない（4.7）。
-	if len(au.OrgUnavailable) > 0 {
+	orgID, err := s.requestOrg(ctx, req, au)
+	switch {
+	case errors.Is(err, errOrgDenied):
 		return s.errorRedirect(ctx, req, oidc.ErrAccessDenied())
+	case errors.Is(err, session.ErrReauthRequired):
+		return nil, err
+	case err != nil:
+		return nil, s.fail(ctx, err)
 	}
-	c := provider.Code{AuthRequest: req, UserID: au.PrincipalID, OrgID: au.ActiveOrgID, SID: au.SID, AuthTime: au.AuthenticatedAt, AMR: au.AuthMethods, Credentials: codeCredentials(au.AuthCredentialIDs)}
+	c := provider.Code{AuthRequest: req, UserID: au.PrincipalID, OrgID: orgID, SID: au.SID, AuthTime: au.AuthenticatedAt, AMR: au.AuthMethods, Credentials: codeCredentials(au.AuthCredentialIDs)}
 	if s.a.acrActive() {
 		v, ok := acr.Select(req.ACR, au.AuthMethods)
 		if !ok {
@@ -787,6 +857,11 @@ func (s *oidcServer) resume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	red, err := s.complete(ctx, req, au)
+	if errors.Is(err, session.ErrReauthRequired) {
+		// 待つ間に、前からのセッションで戻ってきた。求められた Org の寿命の内でログインし直してもらう。
+		http.Redirect(w, r, s.a.loginURL(rid), http.StatusFound)
+		return
+	}
 	if err != nil {
 		op.WriteError(w, r, err, nil)
 		return

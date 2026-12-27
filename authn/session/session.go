@@ -1266,30 +1266,16 @@ func (m *Manager) SwitchOrg(ctx context.Context, realmID, sessionID, orgID, ip, 
 		if err != nil {
 			return err
 		}
-		var hits []warning.Warning
-		if len(old.Warnings) > 0 {
-			if err := json.Unmarshal(old.Warnings, &hits); err != nil {
-				return err
-			}
-		}
-		picked, err := m.Orgs.Pick(ctx, tx, u, OrgPick{Explicit: orgID, Credentials: old.AuthCredentialIDs, Warnings: hits, AuthMethods: old.AuthMethods, IP: ip, RequestID: requestID})
+		lim, err := m.enter(ctx, tx, u, old, orgID, ip, requestID, now)
 		if err != nil {
 			return err
 		}
-		// 切り替え先の Org の寿命を超えていれば再認証を求める（5.4）。
-		lim, err := m.limits(ctx, tx, realmID, picked.OrgID, old)
-		if err != nil {
-			return err
-		}
-		if lim.beyond(old.AuthenticatedAt, old.LastSeenAt, now) {
-			return ErrReauthRequired
-		}
-		o, err := tx.Orgs().Get(ctx, realmID, picked.OrgID)
+		o, err := tx.Orgs().Get(ctx, realmID, orgID)
 		if err != nil {
 			return err
 		}
 		s := old
-		s.ID, s.ActiveOrgID, s.CreatedAt, s.LastSeenAt, s.RevokedAt, s.RevokeReason = id.NewExternal(id.Session), picked.OrgID, successorTime(current.CreatedAt, now), now, nil, ""
+		s.ID, s.ActiveOrgID, s.CreatedAt, s.LastSeenAt, s.RevokedAt, s.RevokeReason = id.NewExternal(id.Session), orgID, successorTime(current.CreatedAt, now), now, nil, ""
 		if s.SID == "" {
 			s.SID = old.ID
 		}
@@ -1332,6 +1318,72 @@ func (m *Manager) SwitchOrg(ctx context.Context, realmID, sessionID, orgID, ip, 
 		m.forget(ctx, realmID, retired)
 	}
 	return out, nil
+}
+
+// enter は u がセッション s の認証のまま Org orgID（内部 ID）に入れるかを確かめ、その Org での寿命を返す。入れなければ OrgPicker の
+// エラー、その Org の寿命を超えていれば ErrReauthRequired（5.4）。
+func (m *Manager) enter(ctx context.Context, tx port.Tx, u port.User, s port.Session, orgID, ip, requestID string, now time.Time) (OrgLimits, error) {
+	var hits []warning.Warning
+	if len(s.Warnings) > 0 {
+		if err := json.Unmarshal(s.Warnings, &hits); err != nil {
+			return OrgLimits{}, err
+		}
+	}
+	if _, err := m.Orgs.Pick(ctx, tx, u, OrgPick{Explicit: orgID, Credentials: s.AuthCredentialIDs, Warnings: hits, AuthMethods: s.AuthMethods, IP: ip, RequestID: requestID}); err != nil {
+		return OrgLimits{}, err
+	}
+	lim, err := m.limits(ctx, tx, s.RealmID, orgID, s)
+	if err != nil {
+		return OrgLimits{}, err
+	}
+	if lim.beyond(s.AuthenticatedAt, s.LastSeenAt, now) {
+		return OrgLimits{}, ErrReauthRequired
+	}
+	return lim, nil
+}
+
+// CheckOrg は、セッションの active な Org を替えずに、その認証で Org orgID（内部 ID）に向けた認可を出してよいかを、SwitchOrg と同じ規則で
+// 確かめる（認可要求の org。ADR 0142）。
+func (m *Manager) CheckOrg(ctx context.Context, tx port.Tx, realmID, sessionID, orgID, ip, requestID string) error {
+	if m.Orgs == nil {
+		return errs.New(errs.KindNotFound, "org feature is off")
+	}
+	now := m.Clock.Now()
+	s, err := tx.Sessions().Get(ctx, realmID, sessionID)
+	if err != nil {
+		return err
+	}
+	if (s.RevokedAt != nil && !now.Before(*s.RevokedAt)) || !now.Before(s.ExpiresAt) || s.Restriction != port.RestrictionNone {
+		return ErrNotSwitchable
+	}
+	u, err := tx.Users().Get(ctx, realmID, s.PrincipalID)
+	if err != nil {
+		return err
+	}
+	_, err = m.enter(ctx, tx, u, s, orgID, ip, requestID, now)
+	return err
+}
+
+// OrgLifetime は、系列の今のセッション s（CheckLineage が返したもの）が、active でない Org orgID の寿命の内にあるかを確かめ、次に
+// 切れる時刻を返す。Org に向けた認可は、その Org の寿命でも切れる（ADR 0142）。超えていれば ErrInvalid。
+func (m *Manager) OrgLifetime(ctx context.Context, tx port.Tx, s port.Session, orgID string, now, next time.Time) (time.Time, error) {
+	lim, err := m.limits(ctx, tx, s.RealmID, orgID, s)
+	if errors.Is(err, errs.NotFound) {
+		return time.Time{}, ErrInvalid
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	if lim.beyond(s.AuthenticatedAt, s.LastSeenAt, now) {
+		return time.Time{}, ErrInvalid
+	}
+	if lim.AbsoluteLifetime > 0 {
+		next = earliest(next, s.AuthenticatedAt.Add(lim.AbsoluteLifetime))
+	}
+	if lim.IdleTimeout > 0 {
+		next = earliest(next, s.LastSeenAt.Add(lim.IdleTimeout))
+	}
+	return next, nil
 }
 
 // Revoke はセッションを失効させる。principalID が空でなければ、その主体のセッションに限る（本人による失効）。
