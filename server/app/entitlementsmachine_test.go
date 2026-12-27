@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/entitlements"
@@ -150,6 +151,35 @@ func TestEntitlementsServiceAccountSeats(t *testing.T) {
 		t.Fatalf("assign after grow: %d %v", code, out)
 	}
 
+	// Org やサービスアカウントの一時的な停止では、見直しで枠を空けない（人のシートと同じ。停止を解けば元の枠で使える）。
+	if err := l.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		o, err := tx.Orgs().GetByPublicID(ctx, l.a.realm.ID, team)
+		if err != nil {
+			return err
+		}
+		now := l.a.deps.Clock.Now()
+		end := now.Add(24 * time.Hour)
+		for _, x := range []struct {
+			typ port.SuspensionTarget
+			id  string
+		}{{port.SuspensionTargetOrg, o.ID}, {port.SuspensionTargetServiceAccount, bot1}} {
+			if err := tx.Suspensions().Create(ctx, port.Suspension{ID: id.New(id.Suspension), PublicID: id.NewExternal(id.Suspension),
+				RealmID: l.a.realm.ID, TargetType: x.typ, TargetID: x.id, Category: "billing", StartsAt: now, EndsAt: &end,
+				CreatedAt: now}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.a.entFollow.sweepSeats(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.openSeatsOf(t, entID); len(got) != 3 {
+		t.Fatalf("after suspending: %v", got)
+	}
+
 	// 削除したサービスアカウントの枠は、見直しで空く（理由 service_account_ended）。
 	if err := l.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		return tx.ServiceAccounts().SetDeleted(ctx, l.a.realm.ID, bot2, l.a.deps.Clock.Now())
@@ -177,7 +207,8 @@ func TestEntitlementsServiceAccountSeats(t *testing.T) {
 	if !ended {
 		t.Fatalf("bot2 seat: %v", list)
 	}
-	if ev := l.lastAudit(t, "entitlement_seat.released"); ev.Details["reason"] != entitlements.SeatReleasedServiceAccount {
+	if ev := l.lastAudit(t, "entitlement_seat.released"); ev.Details["reason"] != entitlements.SeatReleasedServiceAccount ||
+		ev.Details["service_account_id"] != bot2 || ev.Details["user_id"] != nil {
 		t.Fatalf("release audit: %v", ev.Details)
 	}
 }

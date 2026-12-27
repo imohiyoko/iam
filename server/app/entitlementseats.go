@@ -117,8 +117,10 @@ func memberState(ctx context.Context, tx port.Tx, realmID, orgID, userID string,
 	return holderUnusable, nil
 }
 
-// orgServiceAccountState はサービスアカウント（外部 ID）が Org（外部 ID）に属し、今使える（削除・停止されておらず、有効期間の
-// 中）かを返す（ADR 0147）。サービスアカウント・Org が無いか、Org を削除していれば false。
+// orgServiceAccountState はサービスアカウント（外部 ID）が Org（外部 ID）に属し、枠を持ち続けられる（削除しておらず、
+// 自身の有効期間の中）かを返す（ADR 0147）。人のシートと同じく、サービスアカウントや Org の一時的な停止では false にしない
+// （停止を解いたら元の枠で使えるように）。認証の可否（serviceaccount.Available）とは分ける。サービスアカウント・Org が
+// 無いか、Org を削除していれば false。
 func orgServiceAccountState(ctx context.Context, tx port.Tx, realmID, orgID, saID string, now time.Time) (bool, error) {
 	o, err := liveOrg(ctx, tx, realmID, orgID)
 	if errors.Is(err, errs.NotFound) {
@@ -126,7 +128,19 @@ func orgServiceAccountState(ctx context.Context, tx port.Tx, realmID, orgID, saI
 	} else if err != nil {
 		return false, err
 	}
-	return serviceAccountMember(ctx, tx, realmID, saID, o.ID, now)
+	sa, err := tx.ServiceAccounts().Get(ctx, realmID, saID)
+	if errors.Is(err, errs.NotFound) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	switch {
+	case sa.OrgID != o.ID, sa.DeletedAt != nil:
+		return false, nil
+	case sa.ValidFrom != nil && now.Before(*sa.ValidFrom), sa.ValidUntil != nil && !now.Before(*sa.ValidUntil):
+		return false, nil
+	}
+	return true, nil
 }
 
 // seatHolderState はシートの持ち主の今の状態を返す。サービスアカウントは使えるか使えないかだけ（統合は無い）。

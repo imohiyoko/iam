@@ -95,7 +95,7 @@ func (f *entFollower) noticeEvent(ctx context.Context, n entitlements.Notice) (a
 			return ev, false, err
 		}
 		ev.Type, ev.OrgID = "entitlement_seat.released", e.OrgID
-		ev.Details = map[string]any{"seat_id": a.ID, "entitlement_id": a.EntitlementID, "user_id": a.UserID, "reason": n.Reason}
+		ev.Details = seatDetails(a, map[string]any{"seat_id": a.ID, "entitlement_id": a.EntitlementID, "reason": n.Reason})
 	default:
 		f.Log.Error("entitlements: dropping notice of an unknown kind", "notice_id", n.ID, "kind", n.Kind)
 		return ev, false, nil
