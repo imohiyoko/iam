@@ -57,6 +57,8 @@ type Tx interface {
 	AccessHistory() AccessHistoryRepo
 	// DeviceBlocks は本人が締め出した端末（フィーチャー takeover_response。ADR 0133）。
 	DeviceBlocks() DeviceBlockRepo
+	// ImpersonationRequests はなりすまし（代理ログイン）の依頼（フィーチャー impersonation。ADR 0135）。
+	ImpersonationRequests() ImpersonationRequestRepo
 	RecoveryCodes() RecoveryCodeRepo
 	Suspensions() SuspensionRepo
 	ScheduledEvents() ScheduledEventRepo
@@ -288,16 +290,18 @@ type EphemeralStore interface {
 
 // Notification は通知すべき出来事（design.md 2.4）。秘密と宛先は入れない。
 type Notification struct {
-	ID        string     `json:"notification_id"`
-	Type      string     `json:"type"`
-	RealmID   string     `json:"realm_id"`
-	UserID    string     `json:"user_id,omitempty"` // 公開 ID（ADR 0045）
-	OrgID     string     `json:"org_id,omitempty"`
-	Locale    string     `json:"locale,omitempty"`
-	Category  string     `json:"category,omitempty"`  // suspended の種別
-	DeviceID  string     `json:"device_id,omitempty"` // new_device_login の端末（公開 ID。ADR 0105）
-	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-	HasSecret bool       `json:"has_secret"`
+	ID       string `json:"notification_id"`
+	Type     string `json:"type"`
+	RealmID  string `json:"realm_id"`
+	UserID   string `json:"user_id,omitempty"` // 公開 ID（ADR 0045）
+	OrgID    string `json:"org_id,omitempty"`
+	Locale   string `json:"locale,omitempty"`
+	Category string `json:"category,omitempty"`  // suspended の種別
+	DeviceID string `json:"device_id,omitempty"` // new_device_login の端末（公開 ID。ADR 0105）
+	// ImpersonationRequestID はなりすまし（代理ログイン）の依頼の公開 ID（impersonation_requested などの知らせ。ADR 0135）。
+	ImpersonationRequestID string     `json:"impersonation_request_id,omitempty"`
+	ExpiresAt              *time.Time `json:"expires_at,omitempty"`
+	HasSecret              bool       `json:"has_secret"`
 }
 
 // Notifier は出来事を外部に渡す。文面・URL・配送は外部が行う（ADR 0031）。

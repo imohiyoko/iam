@@ -35,6 +35,7 @@ func (s *oidcServer) TokenExchange(ctx context.Context, r *op.ClientRequest[oidc
 		Scopes: d.Scopes}
 	if r.Form != nil {
 		in.RequestedSubject = r.Form.Get("requested_subject")
+		in.ImpersonationRequest = r.Form.Get("impersonation_request")
 	}
 	var err error
 	if in.Binding, err = s.tokenBinding(ctx, r.Method, r.URL.Path, r.Header, cl); err != nil {
@@ -145,6 +146,12 @@ func exchangePolicyOut(p provider.ExchangePolicy) adminapi.TokenExchangePolicy {
 	if p.Impersonation {
 		out.Impersonation = &p.Impersonation
 	}
+	if p.ImpersonationWindowDefault != 0 {
+		out.ImpersonationWindowDefault = new(p.ImpersonationWindowDefault)
+	}
+	if p.ImpersonationWindowMax != 0 {
+		out.ImpersonationWindowMax = new(p.ImpersonationWindowMax)
+	}
 	return out
 }
 
@@ -202,6 +209,7 @@ func (s adminServer) SetClientTokenExchange(ctx context.Context, req adminapi.Se
 		if req.Body.Impersonation != nil {
 			in.Impersonation = *req.Body.Impersonation
 		}
+		in.ImpersonationWindowDefault, in.ImpersonationWindowMax = deref(req.Body.ImpersonationWindowDefault), deref(req.Body.ImpersonationWindowMax)
 		c, err := tx.Clients().GetByPublicID(ctx, s.a.realm.ID, req.Id)
 		if err != nil {
 			return err
@@ -328,26 +336,40 @@ var exchangeCleaner = cleaner{
 	},
 }
 
-// impersonationCleaner はフィーチャー impersonation の片付け。連携先のなりすましの許可と、なりすましの認可を消す。
+// impersonationCleaner はフィーチャー impersonation の片付け。連携先のなりすましの許可（代理できる時間の設定も）と、
+// なりすましの認可と、依頼（ADR 0135）を消す。
 var impersonationCleaner = cleaner{
 	Count: func(ctx context.Context, tx port.Tx) (int, error) {
-		n, err := eachExchangePolicy(ctx, tx, -1, time.Time{}, false, func(p *provider.ExchangePolicy) bool { return p.Impersonation })
+		n, err := eachExchangePolicy(ctx, tx, -1, time.Time{}, false, impersonationAllowed)
 		if err != nil {
 			return 0, err
 		}
 		c, err := tx.Grants().CountExchanged(ctx, port.ExchangeImpersonation)
-		return n + c, err
+		if err != nil {
+			return 0, err
+		}
+		r, err := tx.ImpersonationRequests().Count(ctx)
+		return n + c + r, err
 	},
 	Purge: func(ctx context.Context, tx port.Tx, now time.Time, limit int) (int, error) {
 		n, err := eachExchangePolicy(ctx, tx, limit, now, true, func(p *provider.ExchangePolicy) bool {
-			was := p.Impersonation
-			p.Impersonation = false
+			was := impersonationAllowed(p)
+			p.Impersonation, p.ImpersonationWindowDefault, p.ImpersonationWindowMax = false, 0, 0
 			return was
 		})
 		if err != nil || n >= limit {
 			return n, err
 		}
 		c, err := tx.Grants().PurgeExchanged(ctx, port.ExchangeImpersonation, limit-n)
-		return n + c, err
+		if err != nil || n+c >= limit {
+			return n + c, err
+		}
+		r, err := tx.ImpersonationRequests().Purge(ctx, limit-n-c)
+		return n + c + r, err
 	},
+}
+
+// impersonationAllowed は連携先の許可に、なりすましに関わる設定があるか。
+func impersonationAllowed(p *provider.ExchangePolicy) bool {
+	return p.Impersonation || p.ImpersonationWindowDefault != 0 || p.ImpersonationWindowMax != 0
 }

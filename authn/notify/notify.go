@@ -33,6 +33,11 @@ const (
 	TypeAccountRecovered = "account_recovered"
 	// TypeImpersonated は運営者が本人になりすましたことの知らせ（確認済みの全メールへ。ADR 0099）。
 	TypeImpersonated = "impersonated"
+	// TypeImpersonationRequested は運営者がなりすまし（代理ログイン）を依頼したことの知らせ（確認済みの全メールへ。ADR 0135）。
+	// impersonation_request_id は依頼の ID。本人は /v1/me/impersonation-requests で承認・拒否する。
+	TypeImpersonationRequested = "impersonation_requested"
+	// TypeImpersonationDisclosed は、本人への通知を保留していた依頼の保留が終わったことの知らせ（ADR 0135）。
+	TypeImpersonationDisclosed = "impersonation_disclosed"
 	// TypeLockRelease は本人によるロックの解除のリンク（停止より前に確認済みだったメールへ。ADR 0130）。category は停止の種別。
 	TypeLockRelease = "lock_release"
 )

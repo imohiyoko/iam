@@ -157,6 +157,54 @@ func (e MethodPendingStatus) Valid() bool {
 	}
 }
 
+// Defines values for MyImpersonationRequestApproval.
+const (
+	MyImpersonationRequestApprovalOperators MyImpersonationRequestApproval = "operators"
+	MyImpersonationRequestApprovalUser      MyImpersonationRequestApproval = "user"
+)
+
+// Valid indicates whether the value is a known member of the MyImpersonationRequestApproval enum.
+func (e MyImpersonationRequestApproval) Valid() bool {
+	switch e {
+	case MyImpersonationRequestApprovalOperators:
+		return true
+	case MyImpersonationRequestApprovalUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MyImpersonationRequestStatus.
+const (
+	MyImpersonationRequestStatusApproved MyImpersonationRequestStatus = "approved"
+	MyImpersonationRequestStatusDenied   MyImpersonationRequestStatus = "denied"
+	MyImpersonationRequestStatusEnded    MyImpersonationRequestStatus = "ended"
+	MyImpersonationRequestStatusExpired  MyImpersonationRequestStatus = "expired"
+	MyImpersonationRequestStatusPending  MyImpersonationRequestStatus = "pending"
+	MyImpersonationRequestStatusRevoked  MyImpersonationRequestStatus = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the MyImpersonationRequestStatus enum.
+func (e MyImpersonationRequestStatus) Valid() bool {
+	switch e {
+	case MyImpersonationRequestStatusApproved:
+		return true
+	case MyImpersonationRequestStatusDenied:
+		return true
+	case MyImpersonationRequestStatusEnded:
+		return true
+	case MyImpersonationRequestStatusExpired:
+		return true
+	case MyImpersonationRequestStatusPending:
+		return true
+	case MyImpersonationRequestStatusRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MyOrgKind.
 const (
 	MyOrgKindPersonal MyOrgKind = "personal"
@@ -411,22 +459,22 @@ func (e PasskeyPolicyMinCertificationLevel) Valid() bool {
 
 // Defines values for PersonalAccessTokenRevokeReason.
 const (
-	Merged    PersonalAccessTokenRevokeReason = "merged"
-	Operator  PersonalAccessTokenRevokeReason = "operator"
-	RevokeAll PersonalAccessTokenRevokeReason = "revoke_all"
-	User      PersonalAccessTokenRevokeReason = "user"
+	PersonalAccessTokenRevokeReasonMerged    PersonalAccessTokenRevokeReason = "merged"
+	PersonalAccessTokenRevokeReasonOperator  PersonalAccessTokenRevokeReason = "operator"
+	PersonalAccessTokenRevokeReasonRevokeAll PersonalAccessTokenRevokeReason = "revoke_all"
+	PersonalAccessTokenRevokeReasonUser      PersonalAccessTokenRevokeReason = "user"
 )
 
 // Valid indicates whether the value is a known member of the PersonalAccessTokenRevokeReason enum.
 func (e PersonalAccessTokenRevokeReason) Valid() bool {
 	switch e {
-	case Merged:
+	case PersonalAccessTokenRevokeReasonMerged:
 		return true
-	case Operator:
+	case PersonalAccessTokenRevokeReasonOperator:
 		return true
-	case RevokeAll:
+	case PersonalAccessTokenRevokeReasonRevokeAll:
 		return true
-	case User:
+	case PersonalAccessTokenRevokeReasonUser:
 		return true
 	default:
 		return false
@@ -1094,6 +1142,46 @@ type MyIdentity struct {
 	// Id 公開の外部 ID の紐付けの ID（idn_…）
 	Id string `json:"id"`
 }
+
+// MyImpersonationRequest defines model for MyImpersonationRequest.
+type MyImpersonationRequest struct {
+	// Approval user は本人の承認が要る依頼、operators は本人の許諾なしの依頼
+	Approval   MyImpersonationRequestApproval `json:"approval"`
+	ApprovedAt *time.Time                     `json:"approved_at,omitempty"`
+
+	// ClientId 運営者が使う連携先の client_id
+	ClientId string `json:"client_id"`
+
+	// ClientName 連携先の名前（消した連携先なら無い）
+	ClientName  *string    `json:"client_name,omitempty"`
+	ConsentedAt *time.Time `json:"consented_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	DeniedAt    *time.Time `json:"denied_at,omitempty"`
+
+	// EndsAt 代理できる時間の終わり
+	EndsAt *time.Time `json:"ends_at,omitempty"`
+	Id     string     `json:"id"`
+
+	// PendingUntil 承認待ちの期限
+	PendingUntil time.Time `json:"pending_until"`
+
+	// Reason 依頼の理由
+	Reason string `json:"reason"`
+
+	// Reference 根拠の参照（問い合わせや令状の番号など）
+	Reference *string                      `json:"reference,omitempty"`
+	RevokedAt *time.Time                   `json:"revoked_at,omitempty"`
+	Status    MyImpersonationRequestStatus `json:"status"`
+
+	// WindowSeconds 承認してから代理できる時間（秒）
+	WindowSeconds int64 `json:"window_seconds"`
+}
+
+// MyImpersonationRequestApproval user は本人の承認が要る依頼、operators は本人の許諾なしの依頼
+type MyImpersonationRequestApproval string
+
+// MyImpersonationRequestStatus defines model for MyImpersonationRequest.Status.
+type MyImpersonationRequestStatus string
 
 // MyOrg defines model for MyOrg.
 type MyOrg struct {
@@ -1902,6 +1990,11 @@ type CompleteLinkIdentityJSONBody struct {
 	State  string  `json:"state"`
 }
 
+// ApproveMyImpersonationRequestJSONBody defines parameters for ApproveMyImpersonationRequest.
+type ApproveMyImpersonationRequestJSONBody struct {
+	WindowSeconds *int64 `json:"window_seconds,omitempty"`
+}
+
 // MergeIntoMeJSONBody defines parameters for MergeIntoMe.
 type MergeIntoMeJSONBody struct {
 	Token string `json:"token"`
@@ -2196,6 +2289,9 @@ type StartLinkIdentityJSONRequestBody StartLinkIdentityJSONBody
 // CompleteLinkIdentityJSONRequestBody defines body for CompleteLinkIdentity for application/json ContentType.
 type CompleteLinkIdentityJSONRequestBody CompleteLinkIdentityJSONBody
 
+// ApproveMyImpersonationRequestJSONRequestBody defines body for ApproveMyImpersonationRequest for application/json ContentType.
+type ApproveMyImpersonationRequestJSONRequestBody ApproveMyImpersonationRequestJSONBody
+
 // MergeIntoMeJSONRequestBody defines body for MergeIntoMe for application/json ContentType.
 type MergeIntoMeJSONRequestBody MergeIntoMeJSONBody
 
@@ -2465,6 +2561,18 @@ type ServerInterface interface {
 	// CompleteLinkIdentity プロバイダからの戻りで連携を完了する
 	// (POST /v1/me/identities:complete)
 	CompleteLinkIdentity(w http.ResponseWriter, r *http.Request)
+	// ListMyImpersonationRequests 自分あてのなりすまし（代理ログイン）の依頼（ADR 0135）
+	// (GET /v1/me/impersonation-requests)
+	ListMyImpersonationRequests(w http.ResponseWriter, r *http.Request)
+	// ApproveMyImpersonationRequest 自分あてのなりすましの依頼を承認する（ADR 0135）
+	// (POST /v1/me/impersonation-requests/{id}:approve)
+	ApproveMyImpersonationRequest(w http.ResponseWriter, r *http.Request, id string)
+	// DenyMyImpersonationRequest 自分あてのなりすましの依頼を拒否する（ADR 0135）
+	// (POST /v1/me/impersonation-requests/{id}:deny)
+	DenyMyImpersonationRequest(w http.ResponseWriter, r *http.Request, id string)
+	// RevokeMyImpersonationRequest 自分あてのなりすましの依頼を取り消す（ADR 0135）
+	// (POST /v1/me/impersonation-requests/{id}:revoke)
+	RevokeMyImpersonationRequest(w http.ResponseWriter, r *http.Request, id string)
 	// CreateMyMergeToken 統合トークンを発行する（統合元。design.md 11.6、ADR 0082）
 	// (POST /v1/me/merge-tokens)
 	CreateMyMergeToken(w http.ResponseWriter, r *http.Request)
@@ -3955,6 +4063,98 @@ func (siw *ServerInterfaceWrapper) CompleteLinkIdentity(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CompleteLinkIdentity(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyImpersonationRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListMyImpersonationRequests(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyImpersonationRequests(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveMyImpersonationRequest operation middleware
+func (siw *ServerInterfaceWrapper) ApproveMyImpersonationRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveMyImpersonationRequest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DenyMyImpersonationRequest operation middleware
+func (siw *ServerInterfaceWrapper) DenyMyImpersonationRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DenyMyImpersonationRequest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeMyImpersonationRequest operation middleware
+func (siw *ServerInterfaceWrapper) RevokeMyImpersonationRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeMyImpersonationRequest(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6379,6 +6579,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/devices", wrapper.ListMyDevices)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/devices/{id}", wrapper.ForgetMyDevice)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/access-history", wrapper.ListMyAccessHistory)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/impersonation-requests", wrapper.ListMyImpersonationRequests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/impersonation-requests/{id}:approve", wrapper.ApproveMyImpersonationRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/impersonation-requests/{id}:deny", wrapper.DenyMyImpersonationRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/impersonation-requests/{id}:revoke", wrapper.RevokeMyImpersonationRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/methods", wrapper.ListMyMethods)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/emails:start", wrapper.StartAddEmail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/emails:verify", wrapper.VerifyAddEmail)
@@ -9974,6 +10178,264 @@ func (response CompleteLinkIdentity401JSONResponse) VisitCompleteLinkIdentityRes
 type CompleteLinkIdentity409JSONResponse struct{ ConflictJSONResponse }
 
 func (response CompleteLinkIdentity409JSONResponse) VisitCompleteLinkIdentityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyImpersonationRequestsRequestObject struct {
+}
+
+type ListMyImpersonationRequestsResponseObject interface {
+	VisitListMyImpersonationRequestsResponse(w http.ResponseWriter) error
+}
+
+type ListMyImpersonationRequests200JSONResponse struct {
+	Requests []MyImpersonationRequest `json:"requests"`
+}
+
+func (response ListMyImpersonationRequests200JSONResponse) VisitListMyImpersonationRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyImpersonationRequests401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMyImpersonationRequests401JSONResponse) VisitListMyImpersonationRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyImpersonationRequests404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMyImpersonationRequests404JSONResponse) VisitListMyImpersonationRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveMyImpersonationRequestRequestObject struct {
+	Id   string `json:"id"`
+	Body *ApproveMyImpersonationRequestJSONRequestBody
+}
+
+type ApproveMyImpersonationRequestResponseObject interface {
+	VisitApproveMyImpersonationRequestResponse(w http.ResponseWriter) error
+}
+
+type ApproveMyImpersonationRequest200JSONResponse MyImpersonationRequest
+
+func (response ApproveMyImpersonationRequest200JSONResponse) VisitApproveMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveMyImpersonationRequest400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ApproveMyImpersonationRequest400JSONResponse) VisitApproveMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveMyImpersonationRequest401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ApproveMyImpersonationRequest401JSONResponse) VisitApproveMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveMyImpersonationRequest404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ApproveMyImpersonationRequest404JSONResponse) VisitApproveMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ApproveMyImpersonationRequest409JSONResponse struct{ ConflictJSONResponse }
+
+func (response ApproveMyImpersonationRequest409JSONResponse) VisitApproveMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyMyImpersonationRequestRequestObject struct {
+	Id string `json:"id"`
+}
+
+type DenyMyImpersonationRequestResponseObject interface {
+	VisitDenyMyImpersonationRequestResponse(w http.ResponseWriter) error
+}
+
+type DenyMyImpersonationRequest200JSONResponse MyImpersonationRequest
+
+func (response DenyMyImpersonationRequest200JSONResponse) VisitDenyMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyMyImpersonationRequest401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DenyMyImpersonationRequest401JSONResponse) VisitDenyMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyMyImpersonationRequest404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DenyMyImpersonationRequest404JSONResponse) VisitDenyMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DenyMyImpersonationRequest409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DenyMyImpersonationRequest409JSONResponse) VisitDenyMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyImpersonationRequestRequestObject struct {
+	Id string `json:"id"`
+}
+
+type RevokeMyImpersonationRequestResponseObject interface {
+	VisitRevokeMyImpersonationRequestResponse(w http.ResponseWriter) error
+}
+
+type RevokeMyImpersonationRequest200JSONResponse MyImpersonationRequest
+
+func (response RevokeMyImpersonationRequest200JSONResponse) VisitRevokeMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyImpersonationRequest401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RevokeMyImpersonationRequest401JSONResponse) VisitRevokeMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyImpersonationRequest404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RevokeMyImpersonationRequest404JSONResponse) VisitRevokeMyImpersonationRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMyImpersonationRequest409JSONResponse struct{ ConflictJSONResponse }
+
+func (response RevokeMyImpersonationRequest409JSONResponse) VisitRevokeMyImpersonationRequestResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -16012,6 +16474,18 @@ type StrictServerInterface interface {
 	// CompleteLinkIdentity プロバイダからの戻りで連携を完了する
 	// (POST /v1/me/identities:complete)
 	CompleteLinkIdentity(ctx context.Context, request CompleteLinkIdentityRequestObject) (CompleteLinkIdentityResponseObject, error)
+	// ListMyImpersonationRequests 自分あてのなりすまし（代理ログイン）の依頼（ADR 0135）
+	// (GET /v1/me/impersonation-requests)
+	ListMyImpersonationRequests(ctx context.Context, request ListMyImpersonationRequestsRequestObject) (ListMyImpersonationRequestsResponseObject, error)
+	// ApproveMyImpersonationRequest 自分あてのなりすましの依頼を承認する（ADR 0135）
+	// (POST /v1/me/impersonation-requests/{id}:approve)
+	ApproveMyImpersonationRequest(ctx context.Context, request ApproveMyImpersonationRequestRequestObject) (ApproveMyImpersonationRequestResponseObject, error)
+	// DenyMyImpersonationRequest 自分あてのなりすましの依頼を拒否する（ADR 0135）
+	// (POST /v1/me/impersonation-requests/{id}:deny)
+	DenyMyImpersonationRequest(ctx context.Context, request DenyMyImpersonationRequestRequestObject) (DenyMyImpersonationRequestResponseObject, error)
+	// RevokeMyImpersonationRequest 自分あてのなりすましの依頼を取り消す（ADR 0135）
+	// (POST /v1/me/impersonation-requests/{id}:revoke)
+	RevokeMyImpersonationRequest(ctx context.Context, request RevokeMyImpersonationRequestRequestObject) (RevokeMyImpersonationRequestResponseObject, error)
 	// CreateMyMergeToken 統合トークンを発行する（統合元。design.md 11.6、ADR 0082）
 	// (POST /v1/me/merge-tokens)
 	CreateMyMergeToken(ctx context.Context, request CreateMyMergeTokenRequestObject) (CreateMyMergeTokenResponseObject, error)
@@ -17858,6 +18332,118 @@ func (sh *strictHandler) CompleteLinkIdentity(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CompleteLinkIdentityResponseObject); ok {
 		if err := validResponse.VisitCompleteLinkIdentityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyImpersonationRequests operation middleware
+func (sh *strictHandler) ListMyImpersonationRequests(w http.ResponseWriter, r *http.Request) {
+	var request ListMyImpersonationRequestsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyImpersonationRequests(ctx, request.(ListMyImpersonationRequestsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyImpersonationRequests")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyImpersonationRequestsResponseObject); ok {
+		if err := validResponse.VisitListMyImpersonationRequestsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveMyImpersonationRequest operation middleware
+func (sh *strictHandler) ApproveMyImpersonationRequest(w http.ResponseWriter, r *http.Request, id string) {
+	var request ApproveMyImpersonationRequestRequestObject
+
+	request.Id = id
+
+	var body ApproveMyImpersonationRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApproveMyImpersonationRequest(ctx, request.(ApproveMyImpersonationRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveMyImpersonationRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveMyImpersonationRequestResponseObject); ok {
+		if err := validResponse.VisitApproveMyImpersonationRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DenyMyImpersonationRequest operation middleware
+func (sh *strictHandler) DenyMyImpersonationRequest(w http.ResponseWriter, r *http.Request, id string) {
+	var request DenyMyImpersonationRequestRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DenyMyImpersonationRequest(ctx, request.(DenyMyImpersonationRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DenyMyImpersonationRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DenyMyImpersonationRequestResponseObject); ok {
+		if err := validResponse.VisitDenyMyImpersonationRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeMyImpersonationRequest operation middleware
+func (sh *strictHandler) RevokeMyImpersonationRequest(w http.ResponseWriter, r *http.Request, id string) {
+	var request RevokeMyImpersonationRequestRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevokeMyImpersonationRequest(ctx, request.(RevokeMyImpersonationRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeMyImpersonationRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeMyImpersonationRequestResponseObject); ok {
+		if err := validResponse.VisitRevokeMyImpersonationRequestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

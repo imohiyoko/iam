@@ -717,6 +717,11 @@ type Introspection struct {
 	Act json.RawMessage `json:"act,omitempty"`
 	// Impersonation は運営者のなりすましのトークンか（act.sub が運営者。sid は出さない）。
 	Impersonation bool `json:"impersonation,omitempty"`
+	// ImpersonationRequest・ImpersonationConsented・ImpersonationEndsAt は、なりすましを許した依頼の ID、本人が承認したか、
+	// 代理できる時間の終わり（ADR 0135）。
+	ImpersonationRequest   string `json:"impersonation_request,omitempty"`
+	ImpersonationConsented *bool  `json:"impersonation_consented,omitempty"`
+	ImpersonationEndsAt    int64  `json:"impersonation_ends_at,omitempty"`
 	// Cnf はトークンを結び付けた DPoP の鍵（jkt）とクライアント証明書（x5t#S256）（RFC 9449 6.2、RFC 8705 3.2。ADR 0113）。
 	Cnf *Confirmation `json:"cnf,omitempty"`
 }
@@ -775,7 +780,7 @@ func (t *Tokens) Introspect(ctx context.Context, tx port.Tx, realmID, token stri
 		// 自前の API に向けた認可の aud はリソースの URI（RFC 8707、ADR 0112）。
 		out.Aud = slices.Clone(g.Audiences)
 	}
-	return out, exchangeIntrospection(&out, g)
+	return out, exchangeIntrospection(ctx, tx, &out, g)
 }
 
 // LineageRisk はログインの系列 sid の今のセッションのリスクの点数（一覧で有効な種類だけ）。今のセッションが無ければ nil。

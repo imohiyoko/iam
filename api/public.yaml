@@ -1254,6 +1254,105 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/me/impersonation-requests:
+    get:
+      operationId: listMyImpersonationRequests
+      summary: 自分あてのなりすまし（代理ログイン）の依頼（ADR 0135）
+      description: |
+        運営者が本人として操作するための依頼を、作成の新しい順に最大 50 件返す。本人への通知を保留している依頼は、保留の間は
+        返さない。依頼した運営者の ID は返さない。`approval` が `user` の依頼は本人が承認・拒否・取り消しできる。`operators` の
+        依頼（本人の許諾なし）は見るだけ。フィーチャー `impersonation` が動いていなければ 404。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 新しい順
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items: { $ref: "#/components/schemas/MyImpersonationRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/me/impersonation-requests/{id}:approve:
+    post:
+      operationId: approveMyImpersonationRequest
+      summary: 自分あてのなりすましの依頼を承認する（ADR 0135）
+      description: |
+        直近の本人確認が要る（`max_auth_age` と名前空間 `me` の要件 `me:impersonation`。満たさなければ `401 reauthentication_required`）。
+        承認した時点から `window_seconds`（省略で依頼の時間。依頼の時間より長くはできない。違えば `400 invalid_window`）だけ、
+        運営者が本人として操作できる。承認待ちでなければ `409 request_not_pending`、`operators` の依頼は `409 wrong_approval_path`。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                window_seconds: { type: integer, format: int64, minimum: 60, maximum: 86400 }
+      responses:
+        "200":
+          description: 承認した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyImpersonationRequest" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/impersonation-requests/{id}:deny:
+    post:
+      operationId: denyMyImpersonationRequest
+      summary: 自分あてのなりすましの依頼を拒否する（ADR 0135）
+      description: 承認待ちでなければ `409 request_not_pending`、`operators` の依頼は `409 wrong_approval_path`。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 拒否した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyImpersonationRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/me/impersonation-requests/{id}:revoke:
+    post:
+      operationId: revokeMyImpersonationRequest
+      summary: 自分あてのなりすましの依頼を取り消す（ADR 0135）
+      description: |
+        承認待ちか承認済みの依頼を取り消す。運営者が既に得たなりすましのトークンも、次の検証から使えない。既に取り消していれば
+        何もせず 200。拒否・期限切れ・時間切れの依頼は `409 request_not_active`、`operators` の依頼は `409 wrong_approval_path`。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 取り消した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MyImpersonationRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /v1/me/methods:
     get:
       operationId: listMyMethods
@@ -3846,6 +3945,30 @@ components:
         country: { type: string, description: 最後のログインの国（ISO 3166-1 alpha-2。フィーチャー login_risk と GeoIP があるときだけ） }
         confirmed: { type: boolean, description: 強い認証（AAL2 以上）のログインに使われたか }
         current: { type: boolean, description: 今のリクエストの端末か }
+    MyImpersonationRequest:
+      type: object
+      required: [id, client_id, reason, approval, status, window_seconds, created_at, pending_until]
+      properties:
+        id: { type: string }
+        client_id: { type: string, description: 運営者が使う連携先の client_id }
+        client_name: { type: string, description: 連携先の名前（消した連携先なら無い） }
+        reason: { type: string, description: 依頼の理由 }
+        reference: { type: string, description: 根拠の参照（問い合わせや令状の番号など） }
+        approval:
+          type: string
+          enum: [user, operators]
+          description: user は本人の承認が要る依頼、operators は本人の許諾なしの依頼
+        status:
+          type: string
+          enum: [pending, approved, denied, revoked, expired, ended]
+        window_seconds: { type: integer, format: int64, description: 承認してから代理できる時間（秒） }
+        created_at: { type: string, format: date-time }
+        pending_until: { type: string, format: date-time, description: 承認待ちの期限 }
+        approved_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time, description: 代理できる時間の終わり }
+        consented_at: { type: string, format: date-time }
+        denied_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
     AccessHistoryEntry:
       type: object
       required: [id, kind, occurred_at, proxy, unusual]

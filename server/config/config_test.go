@@ -119,6 +119,12 @@ func TestParseRejects(t *testing.T) {
 		"class aal range":         "dev: true\nsecurity: {session: {lifetime_classes: [{name: x, aal: 4}]}}\n",
 		"class bad aaguid":        "dev: true\nsecurity: {session: {lifetime_classes: [{name: x, aal: 2, passkey: {aaguids: [apple]}}]}}\n",
 		"class negative":          "dev: true\nsecurity: {session: {lifetime_classes: [{name: x, aal: 2, idle_timeout: -1h}]}}\n",
+		"imp pending short":       "dev: true\noidc: {impersonation: {request: {pending_ttl: 30m}}}\n",
+		"imp window over max":     "dev: true\noidc: {impersonation: {request: {window_default: 3h, window_max: 2h}}}\n",
+		"imp window max long":     "dev: true\noidc: {impersonation: {request: {window_max: 25h}}}\n",
+		"imp approvers":           "dev: true\noidc: {impersonation: {unconsented: {approvers: 4}}}\n",
+		"imp approvers negative":  "dev: true\noidc: {impersonation: {unconsented: {approvers: -1}}}\n",
+		"imp hold long":           "dev: true\noidc: {impersonation: {unconsented: {notify_hold_max: 400d}}}\n",
 		"stale_after negative":    "dev: true\nsecurity: {takeover: {stale_after: -1h}}\n",
 		"mtls same addr":          "dev: true\nserver: {public_addr: ':1', admin_addr: ':2', client_certificates: {mtls_addr: ':1', cert_file: a, key_file: b}}\n",
 	}

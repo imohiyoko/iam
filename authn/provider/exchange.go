@@ -72,6 +72,8 @@ const (
 	ImpersonationDeniedOutranked  = "outranked"
 	ImpersonationDeniedRateLimit  = "rate_limited"
 	ImpersonationDeniedSubject    = "subject_unavailable"
+	// ImpersonationDeniedRequest は、依頼が無い・承認済みで窓の内に無い・依頼者・本人・連携先が合わない（ADR 0135）。
+	ImpersonationDeniedRequest = "request_unavailable"
 )
 
 // ImpersonationDenied はなりすましを拒んだこと。呼び出し側はトランザクションを取り消した後に RecordImpersonationDenied で
@@ -93,7 +95,14 @@ type ExchangePolicy struct {
 	Audiences []string `json:"audiences,omitempty"`
 	// Impersonation はなりすまし（フィーチャー impersonation）を許すか。
 	Impersonation bool `json:"impersonation,omitempty"`
+	// ImpersonationWindowDefault・ImpersonationWindowMax は、この連携先の依頼の代理できる時間の既定と上限（秒。ADR 0135）。
+	// 0 なら realm の設定。上限は realm の上限を超えない（小さいほうを使う）。
+	ImpersonationWindowDefault int64 `json:"impersonation_window_default,omitempty"`
+	ImpersonationWindowMax     int64 `json:"impersonation_window_max,omitempty"`
 }
+
+// MaxImpersonationWindow は代理できる時間の上限の上限（連携先と realm の設定。ADR 0135）。
+const MaxImpersonationWindow = 24 * time.Hour
 
 // ParseExchangePolicy は連携先の許可を読む。無い・読めないなら false（何も許さない）。
 func ParseExchangePolicy(b []byte) (ExchangePolicy, bool) {
@@ -108,6 +117,20 @@ func ParseExchangePolicy(b []byte) (ExchangePolicy, bool) {
 func (p ExchangePolicy) normalize(ctx context.Context, tx port.Tx, realmID string) (*ExchangePolicy, error) {
 	if len(p.SubjectClients) > MaxPolicyEntries || len(p.Audiences) > MaxPolicyEntries {
 		return nil, invalidClient("token_exchange: too many entries")
+	}
+	if p.ImpersonationWindowDefault != 0 || p.ImpersonationWindowMax != 0 {
+		maxSec, minSec := int64(MaxImpersonationWindow/time.Second), int64(MinImpersonationWindow/time.Second)
+		for _, w := range []int64{p.ImpersonationWindowDefault, p.ImpersonationWindowMax} {
+			if w != 0 && (w < minSec || w > maxSec) {
+				return nil, invalidClient("token_exchange: impersonation window must be between 60 and 86400 seconds")
+			}
+		}
+		if !p.Impersonation {
+			return nil, invalidClient("token_exchange: impersonation window requires impersonation")
+		}
+		if p.ImpersonationWindowMax != 0 && p.ImpersonationWindowDefault > p.ImpersonationWindowMax {
+			return nil, invalidClient("token_exchange: impersonation window default exceeds the maximum")
+		}
 	}
 	if len(p.Audiences) == 0 {
 		if len(p.SubjectClients) > 0 || p.Impersonation {
@@ -150,7 +173,7 @@ func compactStrings(ss []string) []string {
 // なりすましを許す設定は持てない（呼び出し側がフィーチャーで決める）。
 func (c *Clients) SetTokenExchange(ctx context.Context, tx port.Tx, cl port.Client, p ExchangePolicy, impersonation bool, actor audit.Actor,
 	requestID string) (port.Client, *ExchangePolicy, error) {
-	if p.Impersonation && !impersonation {
+	if (p.Impersonation || p.ImpersonationWindowDefault != 0 || p.ImpersonationWindowMax != 0) && !impersonation {
 		return port.Client{}, nil, invalidClient("token_exchange: impersonation is not enabled")
 	}
 	if cl.AuthMethod == port.ClientAuthNone && (p.Impersonation || len(p.Audiences) > 0 || len(p.SubjectClients) > 0) {
@@ -173,6 +196,12 @@ func (c *Clients) SetTokenExchange(ctx context.Context, tx port.Tx, cl port.Clie
 	details := map[string]any{"client_id": cl.PublicID, "enabled": np != nil}
 	if np != nil {
 		details["audiences"], details["subject_clients"], details["impersonation"] = np.Audiences, np.SubjectClients, np.Impersonation
+		if np.ImpersonationWindowDefault != 0 {
+			details["impersonation_window_default"] = np.ImpersonationWindowDefault
+		}
+		if np.ImpersonationWindowMax != 0 {
+			details["impersonation_window_max"] = np.ImpersonationWindowMax
+		}
 	}
 	_, err = eventlog.Record(ctx, tx, c.Clock, audit.Event{Type: "client.token_exchange_updated", Result: audit.ResultSuccess, RealmID: cl.RealmID,
 		Actor: actor, RequestID: requestID, Details: details})
@@ -192,6 +221,8 @@ type ExchangeRequest struct {
 	Scopes               []string
 	// RequestedSubject はなりすます本人（ユーザーの公開 ID。拡張のパラメーター requested_subject）。空なら委任。
 	RequestedSubject string
+	// ImpersonationRequest はなりすましを許した依頼の ID（拡張のパラメーター impersonation_request。なりすましでは必須。ADR 0135）。
+	ImpersonationRequest string
 }
 
 // ImpersonationCheck は server に渡す、なりすましの判定の材料。
@@ -213,6 +244,8 @@ type Impersonation struct {
 	// Authorize は運営者がなりすましてよいかを確かめ、拒むなら理由（ImpersonationDenied*）を返す（権限・outranks・step-up・
 	// レートリミット）。authn は authz を import しないので server が判定する。
 	Authorize func(ctx context.Context, tx port.Tx, in ImpersonationCheck) (string, error)
+	// Requests は依頼の時間と承認の設定（ADR 0135）。
+	Requests RequestPolicy
 }
 
 // subjectToken は検証した subject_token。
@@ -239,6 +272,9 @@ func (t *Tokens) ExchangeToken(ctx context.Context, tx port.Tx, cl port.Client, 
 		return Issued{}, err
 	}
 	now := t.Clock.Now()
+	if in.ImpersonationRequest != "" && in.RequestedSubject == "" {
+		return Issued{}, ErrUnsupportedTokenType // 依頼は、なりすまし（requested_subject）とだけ使う
+	}
 	if in.RequestedSubject != "" {
 		return t.impersonate(ctx, tx, cl, pol, in, aud, requestID, now)
 	}
@@ -589,6 +625,14 @@ func (t *Tokens) impersonate(ctx context.Context, tx port.Tx, cl port.Client, po
 	if !usable {
 		return Issued{}, deny(ImpersonationDeniedSubject)
 	}
+	// 承認済みで窓の内にある、この運営者・本人・連携先の依頼があること（ADR 0135）。
+	req, ok, err := impersonationRequestFor(ctx, tx, cl.RealmID, in.ImpersonationRequest, operator, target, cl, now)
+	if err != nil {
+		return Issued{}, err
+	}
+	if !ok {
+		return Issued{}, deny(ImpersonationDeniedRequest)
+	}
 	scopes, err := narrow(g.Scopes, in.Scopes)
 	if err != nil {
 		return Issued{}, err
@@ -600,8 +644,8 @@ func (t *Tokens) impersonate(ctx context.Context, tx port.Tx, cl port.Client, po
 	}
 	ng := port.Grant{ID: id.New(id.Grant), RealmID: cl.RealmID, ClientID: cl.ID, UserID: target.ID, SID: g.SID, Scopes: scopes,
 		AuthMethods: s.AuthMethods, AuthTime: s.AuthenticatedAt, CreatedAt: now,
-		ExpiresAt: earliestOf(now.Add(ttlOr(imp.TTL, DefaultImpersonationTTL)), tok.ExpiresAt),
-		Exchange:  port.ExchangeImpersonation, ParentID: g.ID, ActorUserID: operator.ID, Act: act, Audiences: aud}
+		ExpiresAt: earliestOf(earliestOf(now.Add(ttlOr(imp.TTL, DefaultImpersonationTTL)), tok.ExpiresAt), *req.EndsAt),
+		Exchange:  port.ExchangeImpersonation, ParentID: g.ID, ActorUserID: operator.ID, Act: act, Audiences: aud, ImpersonationRequestID: req.ID}
 	out, err := t.issueExchanged(ctx, tx, ng, in.Binding, now)
 	if err != nil {
 		return Issued{}, err
@@ -610,24 +654,33 @@ func (t *Tokens) impersonate(ctx context.Context, tx port.Tx, cl port.Client, po
 		Type: "oidc.impersonated", Result: audit.ResultSuccess, RealmID: cl.RealmID, Actor: audit.Actor{Type: "user", ID: operator.PublicID},
 		SessionID: g.SID, RequestID: requestID,
 		Details: map[string]any{"client_id": cl.PublicID, "user_id": target.PublicID, "audiences": aud, "scopes": scopes,
-			"expires_at": ng.ExpiresAt.UTC().Format(time.RFC3339)},
+			"expires_at": ng.ExpiresAt.UTC().Format(time.RFC3339), "request_id": req.PublicID},
 	}); err != nil {
 		return Issued{}, err
 	}
-	return out, t.notifyImpersonated(ctx, tx, imp, target, now)
+	if NotifyHeld(req, now) {
+		return out, nil // 本人への通知を保留している依頼（ADR 0135）
+	}
+	return out, t.notifyImpersonated(ctx, tx, imp, target, req.PublicID, now)
 }
 
 // notifyImpersonated は本人に、なりすましを知らせる（確認済みの全メールへ。宛先は claim で取り出させる。復旧の完了と同じ形。
 // アドレスを保存しない構成のメールがあれば、宛先なしの通知を1件出し、外部が user_id から宛先を解決する）。
-func (t *Tokens) notifyImpersonated(ctx context.Context, tx port.Tx, imp *Impersonation, u port.User, now time.Time) error {
+func (t *Tokens) notifyImpersonated(ctx context.Context, tx port.Tx, imp *Impersonation, u port.User, requestPublicID string, now time.Time) error {
 	if imp.Notify == nil {
 		return nil
 	}
+	return t.enqueueToVerified(ctx, tx, imp.Notify,
+		port.Notification{Type: notify.TypeImpersonated, RealmID: u.RealmID, UserID: u.PublicID, ImpersonationRequestID: requestPublicID}, u, now)
+}
+
+// enqueueToVerified は通知 n を本人の確認済みの全メールへ出す（宛先は claim で取り出させる。アドレスを保存しない構成のメールが
+// あるか、確認済みのメールが無ければ、宛先なしの通知を1件出し、外部が user_id から宛先を解決する）。
+func (t *Tokens) enqueueToVerified(ctx context.Context, tx port.Tx, svc *notify.Service, n port.Notification, u port.User, now time.Time) error {
 	es, err := tx.Emails().ListByUser(ctx, u.RealmID, u.ID)
 	if err != nil {
 		return err
 	}
-	n := port.Notification{Type: notify.TypeImpersonated, RealmID: u.RealmID, UserID: u.PublicID}
 	unresolved, sent := false, false
 	for _, e := range es {
 		if e.VerifiedAt == nil {
@@ -641,13 +694,13 @@ func (t *Tokens) notifyImpersonated(ctx context.Context, tx port.Tx, imp *Impers
 		if err != nil {
 			return err
 		}
-		if _, err := imp.Notify.Enqueue(ctx, tx, n, &notify.Secret{To: addr, ExpiresAt: now.Add(24 * time.Hour)}); err != nil {
+		if _, err := svc.Enqueue(ctx, tx, n, &notify.Secret{To: addr, ExpiresAt: now.Add(24 * time.Hour)}); err != nil {
 			return err
 		}
 		sent = true
 	}
 	if unresolved || !sent {
-		_, err = imp.Notify.Enqueue(ctx, tx, n, nil)
+		_, err = svc.Enqueue(ctx, tx, n, nil)
 	}
 	return err
 }
@@ -765,6 +818,18 @@ func (t *Tokens) grantStateUntil(ctx context.Context, tx port.Tx, g port.Grant, 
 		return time.Time{}, err
 	}
 	next = earliestOf(next, at)
+	// 依頼が取り消し・期限切れなら使えない（ADR 0135）。依頼の無いなりすましの認可（依頼を入れる前のもの）も使えない。
+	req, err := tx.ImpersonationRequests().Get(ctx, g.RealmID, g.ImpersonationRequestID)
+	if errors.Is(err, errs.NotFound) {
+		return time.Time{}, ErrInvalidToken
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	if ImpersonationStatus(req, now) != RequestApproved || req.UserID != g.UserID || req.RequesterID != g.ActorUserID {
+		return time.Time{}, ErrInvalidToken
+	}
+	next = earliestOf(next, *req.EndsAt)
 	u, err := tx.Users().Get(ctx, g.RealmID, g.UserID)
 	if errors.Is(err, errs.NotFound) {
 		return time.Time{}, ErrInvalidToken
@@ -788,8 +853,8 @@ func (t *Tokens) grantStateUntil(ctx context.Context, tx port.Tx, g port.Grant, 
 	return next, nil
 }
 
-// exchangeIntrospection は交換の認可のイントロスペクションの項目（act、なりすましの印）を足す。
-func exchangeIntrospection(out *Introspection, g port.Grant) error {
+// exchangeIntrospection は交換の認可のイントロスペクションの項目（act、なりすましの印と依頼）を足す。
+func exchangeIntrospection(ctx context.Context, tx port.Tx, out *Introspection, g port.Grant) error {
 	if g.Exchange == "" {
 		return nil
 	}
@@ -800,6 +865,15 @@ func exchangeIntrospection(out *Introspection, g port.Grant) error {
 	if g.Exchange == port.ExchangeImpersonation {
 		// sid は運営者のログインの系列なので、本人の sid として出さない。
 		out.Impersonation, out.SID = true, ""
+		// アプリが代理中の表示・危ない項目の非表示・閲覧だけの制限を決められるように、依頼と本人の承認を返す（ADR 0135）。
+		req, err := tx.ImpersonationRequests().Get(ctx, g.RealmID, g.ImpersonationRequestID)
+		if err != nil {
+			return err
+		}
+		out.ImpersonationRequest, out.ImpersonationConsented = req.PublicID, new(req.ConsentedAt != nil)
+		if req.EndsAt != nil {
+			out.ImpersonationEndsAt = req.EndsAt.Unix()
+		}
 	}
 	if out.Aud == nil {
 		return fmt.Errorf("provider: exchanged grant %s has no audience", g.ID)

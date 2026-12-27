@@ -64,6 +64,8 @@ type state struct {
 	devices map[string]port.KnownDevice
 	// networkProfiles はユーザーが普段使う接続元の一覧（ADR 0128）。キーは realm と user の ID。
 	networkProfiles map[string]port.NetworkProfile
+	// impersonationRequests はなりすましの依頼（ADR 0135）。キーは内部 ID。
+	impersonationRequests map[string]port.ImpersonationRequest
 	// accessHistory は本人に見せるアクセス履歴（ADR 0132）。キーは ID。
 	accessHistory map[string]port.AccessHistoryEntry
 	// accessHistoryPosition は監査ログを読んだ位置（キーは "" だけ）。
@@ -150,7 +152,7 @@ func New(clk clock.Clock) *Storage {
 		dataKeys: map[string]port.DataKey{}, auditKeys: map[string]port.DataKey{}, outboxIx: map[string]int{},
 		users: map[string]port.User{}, emails: map[string]port.UserEmail{}, identities: map[string]port.Identity{},
 		authnCreds: map[string]port.Credential{}, retiredLookups: map[string]port.RetiredLookup{}, devices: map[string]port.KnownDevice{}, networkProfiles: map[string]port.NetworkProfile{}, deviceBlocks: map[string]port.DeviceBlock{},
-		accessHistory: map[string]port.AccessHistoryEntry{}, accessHistoryPosition: map[string]port.AccessHistoryPosition{},
+		accessHistory: map[string]port.AccessHistoryEntry{}, accessHistoryPosition: map[string]port.AccessHistoryPosition{}, impersonationRequests: map[string]port.ImpersonationRequest{},
 		suspensions: map[string]port.Suspension{}, scheduled: map[string]port.ScheduledEvent{}, recoveryCodes: map[string]port.RecoveryCode{},
 		connections: map[string]port.Connection{}, sessions: map[string]port.Session{},
 		accounts: map[string]port.ServiceAccount{}, credentials: map[string]port.ServiceAccountCredential{},
@@ -216,38 +218,39 @@ func (t *tx) EventSubscriptions() port.EventSubscriptionRepo {
 	return eventSubs{t}
 }
 
-func (t *tx) Users() port.UserRepo                           { return users{t} }
-func (t *tx) Emails() port.EmailRepo                         { return emails{t} }
-func (t *tx) Identities() port.IdentityRepo                  { return identities{t} }
-func (t *tx) DirectoryGroups() port.DirectoryGroupRepo       { return dirGroups{t} }
-func (t *tx) Credentials() port.CredentialRepo               { return authnCredentials{t} }
-func (t *tx) KnownDevices() port.KnownDeviceRepo             { return knownDevices{t} }
-func (t *tx) NetworkProfiles() port.NetworkProfileRepo       { return networkProfiles{t} }
-func (t *tx) AccessHistory() port.AccessHistoryRepo          { return accessHistory{t} }
-func (t *tx) DeviceBlocks() port.DeviceBlockRepo             { return deviceBlocks{t} }
-func (t *tx) RecoveryCodes() port.RecoveryCodeRepo           { return recoveryCodes{t} }
-func (t *tx) Suspensions() port.SuspensionRepo               { return suspensions{t} }
-func (t *tx) ScheduledEvents() port.ScheduledEventRepo       { return scheduledEvents{t} }
-func (t *tx) Connections() port.ConnectionRepo               { return connections{t} }
-func (t *tx) Sessions() port.SessionRepo                     { return sessions{t} }
-func (t *tx) Orgs() port.OrgRepo                             { return orgs{t} }
-func (t *tx) Memberships() port.MembershipRepo               { return memberships{t} }
-func (t *tx) Invitations() port.InvitationRepo               { return invitations{t} }
-func (t *tx) QuotaGrants() port.QuotaGrantRepo               { return quotaGrants{t} }
-func (t *tx) OrgDomains() port.OrgDomainRepo                 { return orgDomains{t} }
-func (t *tx) ServiceAccounts() port.ServiceAccountRepo       { return accounts{t} }
-func (t *tx) RoleBindings() port.RoleBindingRepo             { return roleBindings{t} }
-func (t *tx) Roles() port.RoleRepo                           { return roles{t} }
-func (t *tx) Groups() port.GroupRepo                         { return groups{t} }
-func (t *tx) Attributes() port.AttributeRepo                 { return attributes{t} }
-func (t *tx) RiskTypes() port.RiskTypeRepo                   { return riskTypes{t} }
-func (t *tx) ActionNamespaces() port.ActionNamespaceRepo     { return actionNamespaces{t} }
-func (t *tx) PermissionCatalogs() port.PermissionCatalogRepo { return permissionCatalogs{t} }
-func (t *tx) Clients() port.ClientRepo                       { return clients{t} }
-func (t *tx) SigningKeys() port.SigningKeyRepo               { return signingKeys{t} }
-func (t *tx) Grants() port.GrantRepo                         { return grants{t} }
-func (t *tx) OIDCTokens() port.OIDCTokenRepo                 { return oidcTokens{t} }
-func (t *tx) WSFed() port.WSFedRepo                          { return wsfed{t} }
+func (t *tx) Users() port.UserRepo                                 { return users{t} }
+func (t *tx) Emails() port.EmailRepo                               { return emails{t} }
+func (t *tx) Identities() port.IdentityRepo                        { return identities{t} }
+func (t *tx) DirectoryGroups() port.DirectoryGroupRepo             { return dirGroups{t} }
+func (t *tx) Credentials() port.CredentialRepo                     { return authnCredentials{t} }
+func (t *tx) KnownDevices() port.KnownDeviceRepo                   { return knownDevices{t} }
+func (t *tx) NetworkProfiles() port.NetworkProfileRepo             { return networkProfiles{t} }
+func (t *tx) AccessHistory() port.AccessHistoryRepo                { return accessHistory{t} }
+func (t *tx) DeviceBlocks() port.DeviceBlockRepo                   { return deviceBlocks{t} }
+func (t *tx) ImpersonationRequests() port.ImpersonationRequestRepo { return impersonationRequests{t} }
+func (t *tx) RecoveryCodes() port.RecoveryCodeRepo                 { return recoveryCodes{t} }
+func (t *tx) Suspensions() port.SuspensionRepo                     { return suspensions{t} }
+func (t *tx) ScheduledEvents() port.ScheduledEventRepo             { return scheduledEvents{t} }
+func (t *tx) Connections() port.ConnectionRepo                     { return connections{t} }
+func (t *tx) Sessions() port.SessionRepo                           { return sessions{t} }
+func (t *tx) Orgs() port.OrgRepo                                   { return orgs{t} }
+func (t *tx) Memberships() port.MembershipRepo                     { return memberships{t} }
+func (t *tx) Invitations() port.InvitationRepo                     { return invitations{t} }
+func (t *tx) QuotaGrants() port.QuotaGrantRepo                     { return quotaGrants{t} }
+func (t *tx) OrgDomains() port.OrgDomainRepo                       { return orgDomains{t} }
+func (t *tx) ServiceAccounts() port.ServiceAccountRepo             { return accounts{t} }
+func (t *tx) RoleBindings() port.RoleBindingRepo                   { return roleBindings{t} }
+func (t *tx) Roles() port.RoleRepo                                 { return roles{t} }
+func (t *tx) Groups() port.GroupRepo                               { return groups{t} }
+func (t *tx) Attributes() port.AttributeRepo                       { return attributes{t} }
+func (t *tx) RiskTypes() port.RiskTypeRepo                         { return riskTypes{t} }
+func (t *tx) ActionNamespaces() port.ActionNamespaceRepo           { return actionNamespaces{t} }
+func (t *tx) PermissionCatalogs() port.PermissionCatalogRepo       { return permissionCatalogs{t} }
+func (t *tx) Clients() port.ClientRepo                             { return clients{t} }
+func (t *tx) SigningKeys() port.SigningKeyRepo                     { return signingKeys{t} }
+func (t *tx) Grants() port.GrantRepo                               { return grants{t} }
+func (t *tx) OIDCTokens() port.OIDCTokenRepo                       { return oidcTokens{t} }
+func (t *tx) WSFed() port.WSFedRepo                                { return wsfed{t} }
 
 // OAuthResources は自前の API（リソースサーバー）の登録（ADR 0112）。
 func (t *tx) OAuthResources() port.OAuthResourceRepo { return oauthResources{t} }
