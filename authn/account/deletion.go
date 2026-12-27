@@ -163,6 +163,10 @@ func (s *Service) purge(ctx context.Context, tx port.Tx, u port.User, actor audi
 	if _, err := tx.DevicePostures().DeleteByUser(ctx, u.RealmID, u.ID); err != nil {
 		return err
 	}
+	// 連携先を使える相手からも外す（連携先の絞り込みは残る。ADR 0149）。
+	if _, err := tx.AppAccess().DeleteSubject(ctx, u.RealmID, port.AppSubject{Type: port.AppSubjectUser, ID: u.ID}); err != nil {
+		return err
+	}
 	return tx.DataKeys().Delete(ctx, u.ID)
 }
 

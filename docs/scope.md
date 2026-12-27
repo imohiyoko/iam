@@ -89,6 +89,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | ロール・Group のクレーム | P | △ | `pre_token` フックで足せる |
 | SAML 2.0 IdP（Web Browser SSO・Single Logout の受け側） | S P C | ✅ | フィーチャー `saml_idp`（ADR 0115）。署名は ECDSA。フィーチャー `rs256` なら SP ごとに RSA-SHA256（ADR 0125） |
 | WS-Federation（パッシブ要求者プロファイル。SAML 1.1 / 2.0 のトークン） | P | ✅ | フィーチャー `wsfed`（ADR 0110）。署名は ECDSA。フィーチャー `rs256` なら RP ごとに RSA-SHA256（ADR 0125） |
+| 連携先ごとに使える Org・Group・人の絞り込み | P | ✅ | ADR 0149。OIDC・SAML・WS-Federation で同じ。運営者の画面からの操作と、本人が使えるツールの一覧は無い |
 | CAS | P | ❌ | |
 | OAuth AS メタデータ（RFC 8414）、Protected Resource Metadata（RFC 9728） | S | ✅ | ADR 0112。9728 は IAM 自身の API（UserInfo）の分 |
 | Device Authorization Grant（RFC 8628） | S P | ✅ | フィーチャー `device_flow`（ADR 0095） |

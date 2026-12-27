@@ -506,6 +506,10 @@ func (s *Service) DeleteGroup(ctx context.Context, tx port.Tx, sc Scope, a Actor
 	if err := tx.Groups().Delete(ctx, sc.RealmID, g.ID); err != nil {
 		return err
 	}
+	// 連携先を使える相手からも外す（連携先の絞り込みは残る。ADR 0149）。
+	if _, err := tx.AppAccess().DeleteSubject(ctx, sc.RealmID, port.AppSubject{Type: port.AppSubjectGroup, ID: g.ID}); err != nil {
+		return err
+	}
 	// SCIM の対応も外す（ADR 0137）。
 	if sc.OrgID != "" {
 		if err := tx.SCIMResources().Delete(ctx, sc.RealmID, sc.OrgID, port.SCIMGroup, g.ID); err != nil && !errors.Is(err, errs.NotFound) {

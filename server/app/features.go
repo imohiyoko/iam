@@ -212,10 +212,11 @@ var cleaners = map[string]cleaner{
 		})
 	}},
 	// WS-Federation の RP と署名の証明書を消す（ADR 0110）。ログイン画面で待つ間の要求は EphemeralStore にあり、期限で消える。
-	feature.WSFed: {Count: func(ctx context.Context, tx port.Tx) (int, error) { return tx.WSFed().Count(ctx) },
+	// RP の絞り込み（ADR 0149）は、RP の後に消す。
+	feature.WSFed: withAppAccess(port.AppWSFedRP, cleaner{Count: func(ctx context.Context, tx port.Tx) (int, error) { return tx.WSFed().Count(ctx) },
 		Purge: func(ctx context.Context, tx port.Tx, _ time.Time, limit int) (int, error) {
 			return tx.WSFed().Purge(ctx, limit)
-		}},
+		}}),
 	// 本人の Personal Access Token と realm のポリシーを消す（ADR 0109）。
 	feature.PersonalAccessTokens: patCleaner,
 	// DPoP と OAuth の mTLS（ADR 0113）。連携先の設定を外し、結び付けたトークンを消す。
@@ -262,10 +263,11 @@ var cleaners = map[string]cleaner{
 		})
 	}},
 	// SAML の SP の登録と IdP の署名の証明書を消す（ADR 0115）。ログイン画面で待つ間の要求は EphemeralStore にあり、期限で消える。
-	feature.SAMLIdP: {Count: func(ctx context.Context, tx port.Tx) (int, error) { return tx.SAMLIdP().Count(ctx) },
+	// SP の絞り込み（ADR 0149）は、SP の後に消す。
+	feature.SAMLIdP: withAppAccess(port.AppSAMLSP, cleaner{Count: func(ctx context.Context, tx port.Tx) (int, error) { return tx.SAMLIdP().Count(ctx) },
 		Purge: func(ctx context.Context, tx port.Tx, _ time.Time, limit int) (int, error) {
 			return tx.SAMLIdP().Purge(ctx, limit)
-		}},
+		}}),
 	// 連携先の JWT のアクセストークンを外す（ADR 0123）。発行済みの JWT は無効化の後は受けない（期限で消える）。
 	// 連携先の offline_access を外し、Offline の認可を消す（ADR 0126）。
 	feature.OfflineAccess: offlineCleaner,
@@ -398,6 +400,25 @@ func eachRealmFlag(ctx context.Context, tx port.Tx, key string, limit int, now t
 		}
 	}
 	return n, nil
+}
+
+// withAppAccess は、連携先の登録の片付け c に、その種類の絞り込み（ADR 0149）を足す。登録が残っている間に絞り込みだけが
+// 消えて開かないように、登録をすべて消してから絞り込みを消す。
+func withAppAccess(kind port.AppKind, c cleaner) cleaner {
+	return cleaner{Count: func(ctx context.Context, tx port.Tx) (int, error) {
+		n, err := c.Count(ctx, tx)
+		if err != nil {
+			return 0, err
+		}
+		m, err := tx.AppAccess().Count(ctx, kind)
+		return n + m, err
+	}, Purge: func(ctx context.Context, tx port.Tx, now time.Time, limit int) (int, error) {
+		n, err := c.Purge(ctx, tx, now, limit)
+		if err != nil || n > 0 {
+			return n, err
+		}
+		return tx.AppAccess().Purge(ctx, kind, limit)
+	}}
 }
 
 // eachClient は全 realm の連携先に fn を呼び、true を返した数を数える。limit が 0 以上なら、その数で止める。

@@ -761,6 +761,14 @@ func (s *oidcServer) complete(ctx context.Context, req provider.AuthRequest, au 
 	case err != nil:
 		return nil, s.fail(ctx, err)
 	}
+	// この連携先を使える相手（会社・Group・人）に当たらなければ入れない（ADR 0149）。
+	denied, err := s.a.clientDenied(ctx, req.ClientID, au, orgID)
+	if err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	if denied {
+		return s.errorRedirect(ctx, req, oidc.ErrAccessDenied())
+	}
 	c := provider.Code{AuthRequest: req, UserID: au.PrincipalID, OrgID: orgID, SID: au.SID, AuthTime: au.AuthenticatedAt, AMR: au.AuthMethods, Credentials: codeCredentials(au.AuthCredentialIDs)}
 	if s.a.acrActive() {
 		v, ok := acr.Select(req.ACR, au.AuthMethods)

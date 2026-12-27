@@ -142,6 +142,10 @@ func (s *Service) purge(ctx context.Context, tx port.Tx, o port.Org, actor audit
 	if err := tx.AccessReviews().DeleteByOrg(ctx, o.RealmID, o.ID); err != nil {
 		return err
 	}
+	// 連携先を使える相手からも外す（連携先の絞り込みは残る。ADR 0149）。
+	if _, err := tx.AppAccess().DeleteSubject(ctx, o.RealmID, port.AppSubject{Type: port.AppSubjectOrg, ID: o.ID}); err != nil {
+		return err
+	}
 	invs, err := tx.Invitations().ListByOrg(ctx, o.RealmID, o.ID)
 	if err != nil {
 		return err

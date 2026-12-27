@@ -130,6 +130,27 @@ func (e AdminUserSummaryStatus) Valid() bool {
 	}
 }
 
+// Defines values for AppKind.
+const (
+	AppKindClient  AppKind = "client"
+	AppKindSamlSp  AppKind = "saml_sp"
+	AppKindWsfedRp AppKind = "wsfed_rp"
+)
+
+// Valid indicates whether the value is a known member of the AppKind enum.
+func (e AppKind) Valid() bool {
+	switch e {
+	case AppKindClient:
+		return true
+	case AppKindSamlSp:
+		return true
+	case AppKindWsfedRp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AttributeDefType.
 const (
 	AttributeDefTypeBoolean AttributeDefType = "boolean"
@@ -1649,6 +1670,34 @@ type AdminUserSummary struct {
 
 // AdminUserSummaryStatus defines model for AdminUserSummary.Status.
 type AdminUserSummaryStatus string
+
+// AppAccess defines model for AppAccess.
+type AppAccess struct {
+	Groups []string `json:"groups"`
+	Orgs   []string `json:"orgs"`
+
+	// Restricted 絞っているか。false なら realm の全員が使える
+	Restricted bool `json:"restricted"`
+
+	// UpdatedAt 絞り込みを置き換えた時刻
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	Users     []string   `json:"users"`
+}
+
+// AppAccessInput defines model for AppAccessInput.
+type AppAccessInput struct {
+	// Groups 使える Group の ID（Org のものも realm のものも）
+	Groups []string `json:"groups"`
+
+	// Orgs 使える Org の ID
+	Orgs []string `json:"orgs"`
+
+	// Users 使える人の ID
+	Users []string `json:"users"`
+}
+
+// AppKind 連携先の種類。client は OIDC の連携先、saml_sp は SAML の SP、wsfed_rp は WS-Federation の RP
+type AppKind string
 
 // AttributeDef defines model for AttributeDef.
 type AttributeDef struct {
@@ -4278,6 +4327,9 @@ type ListVCICredentialsParams struct {
 // PutActionNamespaceJSONRequestBody defines body for PutActionNamespace for application/json ContentType.
 type PutActionNamespaceJSONRequestBody = ActionNamespaceInput
 
+// PutAppAccessJSONRequestBody defines body for PutAppAccess for application/json ContentType.
+type PutAppAccessJSONRequestBody = AppAccessInput
+
 // CreateAttributeDefJSONRequestBody defines body for CreateAttributeDef for application/json ContentType.
 type CreateAttributeDefJSONRequestBody = AttributeDefInput
 
@@ -4529,6 +4581,15 @@ type ServerInterface interface {
 	// PutActionNamespace 操作の名前空間の設定を置き換える（ADR 0084）
 	// (PUT /v1/admin/action-namespaces/{name})
 	PutActionNamespace(w http.ResponseWriter, r *http.Request, name string)
+	// GetAppAccess 連携先を使える会社・Group・人の絞り込みを返す（ADR 0149）
+	// (GET /v1/admin/app-access/{kind}/{id})
+	GetAppAccess(w http.ResponseWriter, r *http.Request, kind AppKind, id string)
+	// PutAppAccess 連携先を使える会社・Group・人を置き換える（ADR 0149）
+	// (PUT /v1/admin/app-access/{kind}/{id})
+	PutAppAccess(w http.ResponseWriter, r *http.Request, kind AppKind, id string)
+	// DeleteAppAccess 連携先の絞り込みを外す（ADR 0149）
+	// (POST /v1/admin/app-access/{kind}/{id}:delete)
+	DeleteAppAccess(w http.ResponseWriter, r *http.Request, kind AppKind, id string)
 	// ListAttributeDefs カスタム属性の定義の一覧（design.md 11.7、ADR 0080）
 	// (GET /v1/admin/attributes)
 	ListAttributeDefs(w http.ResponseWriter, r *http.Request)
@@ -5182,6 +5243,111 @@ func (siw *ServerInterfaceWrapper) PutActionNamespace(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutActionNamespace(w, r, name)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAppAccess operation middleware
+func (siw *ServerInterfaceWrapper) GetAppAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind AppKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAppAccess(w, r, kind, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutAppAccess operation middleware
+func (siw *ServerInterfaceWrapper) PutAppAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind AppKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutAppAccess(w, r, kind, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteAppAccess operation middleware
+func (siw *ServerInterfaceWrapper) DeleteAppAccess(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "kind" -------------
+	var kind AppKind
+
+	err = runtime.BindStyledParameterWithOptions("simple", "kind", r.PathValue("kind"), &kind, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "kind", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteAppAccess(w, r, kind, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10555,6 +10721,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/saml/service-providers/{id}", wrapper.GetSAMLServiceProvider)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/saml/service-providers/{id}", wrapper.UpdateSAMLServiceProvider)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/saml/service-providers/{id}:delete", wrapper.DeleteSAMLServiceProvider)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/app-access/{kind}/{id}", wrapper.GetAppAccess)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/app-access/{kind}/{id}", wrapper.PutAppAccess)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/app-access/{kind}/{id}:delete", wrapper.DeleteAppAccess)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/permission-catalogs", wrapper.ListPermissionCatalogs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/permission-catalogs", wrapper.CreatePermissionCatalog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/permission-catalogs/{prefix}", wrapper.GetPermissionCatalog)
@@ -10783,6 +10952,210 @@ func (response PutActionNamespace409JSONResponse) VisitPutActionNamespaceRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAppAccessRequestObject struct {
+	Kind AppKind `json:"kind"`
+	Id   string  `json:"id"`
+}
+
+type GetAppAccessResponseObject interface {
+	VisitGetAppAccessResponse(w http.ResponseWriter) error
+}
+
+type GetAppAccess200JSONResponse AppAccess
+
+func (response GetAppAccess200JSONResponse) VisitGetAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAppAccess401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAppAccess401JSONResponse) VisitGetAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAppAccess403JSONResponse Error
+
+func (response GetAppAccess403JSONResponse) VisitGetAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAppAccess404JSONResponse Error
+
+func (response GetAppAccess404JSONResponse) VisitGetAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAppAccessRequestObject struct {
+	Kind AppKind `json:"kind"`
+	Id   string  `json:"id"`
+	Body *PutAppAccessJSONRequestBody
+}
+
+type PutAppAccessResponseObject interface {
+	VisitPutAppAccessResponse(w http.ResponseWriter) error
+}
+
+type PutAppAccess200JSONResponse AppAccess
+
+func (response PutAppAccess200JSONResponse) VisitPutAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAppAccess400JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutAppAccess400JSONResponse) VisitPutAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAppAccess401JSONResponse Error
+
+func (response PutAppAccess401JSONResponse) VisitPutAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAppAccess403JSONResponse Error
+
+func (response PutAppAccess403JSONResponse) VisitPutAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutAppAccess404JSONResponse Error
+
+func (response PutAppAccess404JSONResponse) VisitPutAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAppAccessRequestObject struct {
+	Kind AppKind `json:"kind"`
+	Id   string  `json:"id"`
+}
+
+type DeleteAppAccessResponseObject interface {
+	VisitDeleteAppAccessResponse(w http.ResponseWriter) error
+}
+
+type DeleteAppAccess204Response struct {
+}
+
+func (response DeleteAppAccess204Response) VisitDeleteAppAccessResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteAppAccess401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteAppAccess401JSONResponse) VisitDeleteAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAppAccess403JSONResponse Error
+
+func (response DeleteAppAccess403JSONResponse) VisitDeleteAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteAppAccess404JSONResponse Error
+
+func (response DeleteAppAccess404JSONResponse) VisitDeleteAppAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -25393,6 +25766,15 @@ type StrictServerInterface interface {
 	// PutActionNamespace 操作の名前空間の設定を置き換える（ADR 0084）
 	// (PUT /v1/admin/action-namespaces/{name})
 	PutActionNamespace(ctx context.Context, request PutActionNamespaceRequestObject) (PutActionNamespaceResponseObject, error)
+	// GetAppAccess 連携先を使える会社・Group・人の絞り込みを返す（ADR 0149）
+	// (GET /v1/admin/app-access/{kind}/{id})
+	GetAppAccess(ctx context.Context, request GetAppAccessRequestObject) (GetAppAccessResponseObject, error)
+	// PutAppAccess 連携先を使える会社・Group・人を置き換える（ADR 0149）
+	// (PUT /v1/admin/app-access/{kind}/{id})
+	PutAppAccess(ctx context.Context, request PutAppAccessRequestObject) (PutAppAccessResponseObject, error)
+	// DeleteAppAccess 連携先の絞り込みを外す（ADR 0149）
+	// (POST /v1/admin/app-access/{kind}/{id}:delete)
+	DeleteAppAccess(ctx context.Context, request DeleteAppAccessRequestObject) (DeleteAppAccessResponseObject, error)
 	// ListAttributeDefs カスタム属性の定義の一覧（design.md 11.7、ADR 0080）
 	// (GET /v1/admin/attributes)
 	ListAttributeDefs(ctx context.Context, request ListAttributeDefsRequestObject) (ListAttributeDefsResponseObject, error)
@@ -26095,6 +26477,94 @@ func (sh *strictHandler) PutActionNamespace(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutActionNamespaceResponseObject); ok {
 		if err := validResponse.VisitPutActionNamespaceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAppAccess operation middleware
+func (sh *strictHandler) GetAppAccess(w http.ResponseWriter, r *http.Request, kind AppKind, id string) {
+	var request GetAppAccessRequestObject
+
+	request.Kind = kind
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAppAccess(ctx, request.(GetAppAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAppAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAppAccessResponseObject); ok {
+		if err := validResponse.VisitGetAppAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutAppAccess operation middleware
+func (sh *strictHandler) PutAppAccess(w http.ResponseWriter, r *http.Request, kind AppKind, id string) {
+	var request PutAppAccessRequestObject
+
+	request.Kind = kind
+	request.Id = id
+
+	var body PutAppAccessJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutAppAccess(ctx, request.(PutAppAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutAppAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutAppAccessResponseObject); ok {
+		if err := validResponse.VisitPutAppAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteAppAccess operation middleware
+func (sh *strictHandler) DeleteAppAccess(w http.ResponseWriter, r *http.Request, kind AppKind, id string) {
+	var request DeleteAppAccessRequestObject
+
+	request.Kind = kind
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteAppAccess(ctx, request.(DeleteAppAccessRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteAppAccess")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteAppAccessResponseObject); ok {
+		if err := validResponse.VisitDeleteAppAccessResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/imohiyoko/iam/authn/account"
+	"github.com/imohiyoko/iam/authn/appaccess"
 	"github.com/imohiyoko/iam/authn/attribute"
 	"github.com/imohiyoko/iam/authn/hook"
 	"github.com/imohiyoko/iam/authn/lifetime"
@@ -64,6 +65,8 @@ type Tokens struct {
 	Orgs *org.Service
 	// Attributes はカスタム属性。フィーチャー custom_attributes が動いていなければ nil。
 	Attributes *attribute.Service
+	// Apps は連携先ごとに使える会社・Group・人の絞り込みの確かめ（ADR 0149）。
+	Apps appaccess.Checker
 	// Hooks はフロー フック（pre_token）。フィーチャー flow_hooks が動いていなければ nil。
 	Hooks *hook.Runner
 	// TokenExchange は Token Exchange の委任（フィーチャー token_exchange。ADR 0099）が動いているか。
@@ -171,8 +174,8 @@ func (t *Tokens) Exchange(ctx context.Context, tx port.Tx, cl port.Client, c Cod
 			return Issued{}, err
 		}
 	}
-	// 連携先を範囲にした停止（ADR 0130）があれば、この連携先には認可を出さない。
-	if _, err := clientUnlockedUntil(ctx, tx, g, now, now); errors.Is(err, ErrInvalidToken) {
+	// 連携先を範囲にした停止（ADR 0130）があるか、この人に連携先が開いていなければ（ADR 0149）、この連携先には認可を出さない。
+	if _, err := t.clientAllowedUntil(ctx, tx, g, now, now); errors.Is(err, ErrInvalidToken) {
 		return Issued{}, ErrInvalidGrant
 	} else if err != nil {
 		return Issued{}, err
@@ -638,8 +641,8 @@ func (t *Tokens) Refresh(ctx context.Context, tx port.Tx, cl port.Client, refres
 		}
 		return Refreshed{}, err
 	}
-	// 連携先を範囲にした停止（ADR 0130）。認可の後に始まった停止は、解除されても認可を戻さない。
-	if _, err := clientUnlockedUntil(ctx, tx, g, now, now); errors.Is(err, ErrInvalidToken) {
+	// 連携先を範囲にした停止（ADR 0130。認可の後に始まった停止は、解除されても認可を戻さない）と、連携先の絞り込み（ADR 0149）。
+	if _, err := t.clientAllowedUntil(ctx, tx, g, now, now); errors.Is(err, ErrInvalidToken) {
 		return Refreshed{}, ErrInvalidGrant
 	} else if err != nil {
 		return Refreshed{}, err

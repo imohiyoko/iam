@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/imohiyoko/iam/authn/appaccess"
 	"github.com/imohiyoko/iam/authn/provider"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
@@ -524,6 +525,9 @@ func (s *Service) Update(ctx context.Context, tx port.Tx, sp port.SAMLServicePro
 // Delete は SP を消す（監査ログ saml_idp.service_provider.deleted）。
 func (s *Service) Delete(ctx context.Context, tx port.Tx, sp port.SAMLServiceProvider, actor audit.Actor, requestID string) error {
 	if err := tx.SAMLIdP().DeleteServiceProvider(ctx, sp.RealmID, sp.ID); err != nil {
+		return err
+	}
+	if err := appaccess.Forget(ctx, tx, sp.RealmID, port.AppRef{Kind: port.AppSAMLSP, ID: sp.ID}); err != nil {
 		return err
 	}
 	return s.record(ctx, tx, "saml_idp.service_provider.deleted", sp.RealmID, actor, requestID, sp)

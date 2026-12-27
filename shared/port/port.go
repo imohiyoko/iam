@@ -92,6 +92,8 @@ type Tx interface {
 	WSFed() WSFedRepo
 	// SAMLIdP は SAML の SP の登録と IdP の署名の証明書（フィーチャー saml_idp。ADR 0115）。
 	SAMLIdP() SAMLIdPRepo
+	// AppAccess は連携先ごとに使える会社・Group・人の絞り込み（ADR 0149）。
+	AppAccess() AppAccessRepo
 	// OAuthResources は自前の API（リソースサーバー）の登録（フィーチャー resource_indicators。ADR 0112）。
 	OAuthResources() OAuthResourceRepo
 	// WorkloadIdentity は Workload Identity Federation の発行者と結び付け（フィーチャー workload_identity。ADR 0116）。

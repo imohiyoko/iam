@@ -121,7 +121,7 @@ func (s *oidcServer) DeviceToken(ctx context.Context, r *op.ClientRequest[oidc.D
 
 // deviceTexts は承認の画面の文言。
 type deviceTexts struct {
-	Title, Enter, Code, Continue, Confirm, Requests, Scopes, Warning, Approve, Deny, Approved, Denied, Invalid, RateLimited, OrgUnavailable string
+	Title, Enter, Code, Continue, Confirm, Requests, Scopes, Warning, Approve, Deny, Approved, Denied, Invalid, RateLimited, OrgUnavailable, NotAllowed string
 }
 
 var deviceCatalog = map[string]deviceTexts{
@@ -132,6 +132,7 @@ var deviceCatalog = map[string]deviceTexts{
 		Approve: "Allow", Deny: "Deny", Approved: "Your device is now signed in. You can close this window.",
 		Denied: "The request was denied. You can close this window.", Invalid: "The code is invalid or has expired. Check the code on your device.",
 		RateLimited: "Too many attempts. Please wait and try again.", OrgUnavailable: "Your current organization cannot be used. The request was denied.",
+		NotAllowed: "You are not allowed to use this application with your current organization. The request was denied.",
 	},
 	"ja": {
 		Title: "端末の接続", Enter: "端末に表示されたコードを入力してください。", Code: "コード", Continue: "次へ",
@@ -140,6 +141,7 @@ var deviceCatalog = map[string]deviceTexts{
 		Approve: "許可する", Deny: "拒否する", Approved: "端末でログインしました。この画面は閉じてかまいません。",
 		Denied: "拒否しました。この画面は閉じてかまいません。", Invalid: "コードが正しくないか、期限が切れています。端末のコードを確かめてください。",
 		RateLimited: "試行が多すぎます。しばらく待ってからお試しください。", OrgUnavailable: "今の Org は使えません。要求を拒否しました。",
+		NotAllowed: "今の Org では、このアプリを使えません。要求を拒否しました。",
 	},
 }
 
@@ -262,8 +264,16 @@ func (s *oidcServer) deviceVerify(w http.ResponseWriter, r *http.Request) {
 	approve := action == "approve"
 	// active な Org が使えない（停止・有効期間の外など）セッションでは連携先に入れない（4.7。認可要求と同じ）。
 	orgUnavailable := approve && len(au.OrgUnavailable) > 0
-	var code *provider.Code
+	notAllowed := false
 	if approve && !orgUnavailable {
+		// この連携先を使える相手（会社・Group・人）に当たらなければ、承認にしない（ADR 0149）。
+		if notAllowed, err = s.a.appDenied(ctx, clientApp(cl), au, au.ActiveOrgID); err != nil {
+			s.a.unavailable(w, r, err)
+			return
+		}
+	}
+	var code *provider.Code
+	if approve && !orgUnavailable && !notAllowed {
 		code = &provider.Code{UserID: au.PrincipalID, OrgID: au.ActiveOrgID, SID: au.SID, AuthTime: au.AuthenticatedAt, AMR: au.AuthMethods, Credentials: codeCredentials(au.AuthCredentialIDs)}
 	}
 	if _, err := s.a.device.Decide(ctx, s.a.realm.ID, userCode, code); errors.Is(err, provider.ErrUserCode) {
@@ -289,6 +299,9 @@ func (s *oidcServer) deviceVerify(w http.ResponseWriter, r *http.Request) {
 	p := devicePage{Step: step}
 	if orgUnavailable {
 		p.Error = "org_unavailable"
+	}
+	if notAllowed {
+		p.Error = "app_not_allowed"
 	}
 	s.renderDevice(w, r, http.StatusOK, p)
 }

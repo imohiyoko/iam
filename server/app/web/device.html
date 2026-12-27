@@ -13,6 +13,7 @@
   {{if eq .Error "invalid"}}<p id="message" class="error" role="alert">{{.T.Invalid}}</p>{{end}}
   {{if eq .Error "rate_limited"}}<p id="message" class="error" role="alert">{{.T.RateLimited}}</p>{{end}}
   {{if eq .Error "org_unavailable"}}<p id="message" class="error" role="alert">{{.T.OrgUnavailable}}</p>{{end}}
+  {{if eq .Error "app_not_allowed"}}<p id="message" class="error" role="alert">{{.T.NotAllowed}}</p>{{end}}
 
   {{if eq .Step "enter"}}
   <form method="get" action="{{.Action}}">

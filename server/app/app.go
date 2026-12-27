@@ -23,6 +23,7 @@ import (
 
 	"github.com/imohiyoko/iam/authn/accesshistory"
 	"github.com/imohiyoko/iam/authn/account"
+	"github.com/imohiyoko/iam/authn/appaccess"
 	"github.com/imohiyoko/iam/authn/attribute"
 	"github.com/imohiyoko/iam/authn/botcheck"
 	"github.com/imohiyoko/iam/authn/credential"
@@ -155,6 +156,8 @@ type App struct {
 	wsfed *wsfed.Service
 	// samlIdP は SAML 2.0 の IdP（iam が IdP。ADR 0115）。フィーチャー saml_idp が動いていないか、issuer（server.public_url）が無ければ nil。
 	samlIdP *samlidp.Service
+	// appAccess は連携先ごとに使える会社・Group・人の絞り込み（ADR 0149）。
+	appAccess *appaccess.Service
 	// par は Pushed Authorization Requests（RFC 9126。ADR 0112）が動いているか（フィーチャー par）。
 	par bool
 	// publicClientCredentials は、サービスアカウントの client credentials を公開の /oauth2/token でも受けるか（フィーチャー
@@ -614,7 +617,8 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 		AccessTokenTTL: cfg.OIDC.AccessTokenTTL.D(), IDTokenTTL: cfg.OIDC.IDTokenTTL.D(), GrantTTL: cfg.OIDC.RefreshTokenTTL.D(),
 		OfflineIdleTTL: cfg.OIDC.OfflineIdleTTL.D(), OfflineMaxTTL: cfg.OIDC.OfflineMaxTTL.D(), Lifetimes: a.lifetimes,
 		ACR: plan.IsActive(feature.ACR), ResourceIndicators: a.resources != nil, JWTAccess: plan.IsActive(feature.JWTAccessTokens),
-		Offline: plan.IsActive(feature.OfflineAccess)}
+		Offline: plan.IsActive(feature.OfflineAccess), Apps: appaccess.Checker{NestedGroups: plan.IsActive(feature.NestedGroups)}}
+	a.appAccess = &appaccess.Service{Clock: d.Clock}
 	if a.issuer != "" {
 		a.sessions.Lineages = a.tokens
 	}

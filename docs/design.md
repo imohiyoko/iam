@@ -230,6 +230,8 @@ wsfed_certificates   realm_id, key_id（signing_keys の ID）, der, PK (realm_i
 saml_service_providers  id, realm_id, entity_id, name, config（ACS・SLO・証明書・NameID・属性・署名と暗号化。JSON）
                      UNIQUE (realm_id, entity_id)。SAML の SP（5.9、ADR 0115）
 saml_idp_certificates  realm_id, key_id, der, PK (realm_id, key_id)。SAML の IdP の署名鍵の自己署名の証明書
+app_access           realm_id, kind（client / saml_sp / wsfed_rp）, app_id, created_at, updated_at, PK (realm_id, kind, app_id)。行があれば絞る（5.5.1、ADR 0149）
+app_access_subjects  realm_id, kind, app_id, subject_type（org / group / user）, subject_id, PK (realm_id, kind, app_id, subject_type, subject_id)
 oauth_resources      id, realm_id, uri（resource の値で aud になる）, name, scopes, clients, service_accounts
                      UNIQUE (realm_id, uri)。自前の API（RFC 8707。5.10、ADR 0112）
 workload_identity_providers  id, realm_id, issuer, name, config（aud・鍵・alg・寿命の上限。JSON）, disabled
@@ -658,6 +660,18 @@ GET    /v1/admin/signing-keys
   `frontchannel_logout_session_required`（5.6。フィーチャー `oidc_logout`）
 - 機密の連携先ごとに、Token Exchange で許す aud・受け付ける元の連携先・なりすましの可否を管理 API で置く（既定は何も許さない。5.7）
 - 連携先ごとに、認可要求を PAR で送らせられる（`require_pushed_authorization_requests`。フィーチャー `par`。5.10）
+
+#### 5.5.1 連携先を使える人の絞り込み
+
+OIDC の連携先・SAML の SP・WS-Federation の RP ごとに、使える Org・Group・人を絞れる（ADR 0149）。会社が契約した他社のツールを、
+その会社の人だけに開くため。
+
+- 絞り込みが無ければ realm の全員が使える。あれば足した相手のどれかに当たる人だけで、相手が無ければだれも使えない
+- Org と Org の Group は、その Org に向けたログイン（active な Org か、認可要求の `org`）だけに当たる。人はどの Org でも当たる
+- 認可要求・コードの交換・リフレッシュ・Token Exchange・トークンの検証・Device Authorization Grant と CIBA の承認・SAML の SSO・
+  WS-Federation のサインインのすべてで確かめる。断れば `app_access.denied` を監査ログに残す（発行済みのトークンの検証を除く）
+- 相手の Org・Group・人が消えても絞り込みは残る（開かない）。連携先を消せば絞り込みも消える
+- 管理 API は `/v1/admin/app-access/{kind}/{id}`（`clients:manage`）。組み込みの連携先（運営者の画面）は絞れない
 
 ### 5.6 連携先からのログアウト
 

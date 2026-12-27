@@ -449,6 +449,21 @@ func (a *App) resolveBackchannel(ctx context.Context, req provider.BackchannelRe
 	}
 	a.sessions.Committed(ctx, a.realm.ID, is)
 	s := is.Session
+	// 連携先を使える相手に当たらなければ、承認にしない（ADR 0149）。作ったセッションは使わない。
+	denied, err := a.clientDenied(ctx, req.ClientID, auth{Validated: session.Validated{PrincipalType: port.PrincipalUser,
+		PrincipalID: req.UserID, PublicID: actor.ID, SessionID: s.ID, SID: s.SID}}, s.ActiveOrgID)
+	if err != nil || denied {
+		reason := "app_not_allowed"
+		if err != nil {
+			a.deps.Logger.ErrorContext(ctx, "ciba: check the app access", "error", err)
+			reason = "error"
+		}
+		a.decideBackchannel(ctx, req, nil, cibaChannelPush, reason, actor, "")
+		if err := a.sessions.Revoke(ctx, a.realm.ID, s.ID, req.UserID, session.ReasonLogout, actor, requestID(ctx)); err != nil {
+			a.deps.Logger.WarnContext(ctx, "ciba: revoke the unused backchannel session", "error", err)
+		}
+		return
+	}
 	code := &provider.Code{UserID: req.UserID, OrgID: s.ActiveOrgID, SID: s.SID, AuthTime: s.AuthenticatedAt, AMR: s.AuthMethods, Credentials: codeCredentials(s.AuthCredentialIDs), SelectedACR: selected}
 	if !a.decideBackchannel(ctx, req, code, cibaChannelPush, "", actor, s.ID) {
 		// 先に本人の API で判断していた。作ったセッションは使わない。
@@ -640,6 +655,16 @@ func (s publicServer) ApproveMyBackchannelRequest(ctx context.Context, req publi
 			reason = "unmet_authentication_requirements"
 		}
 		selected = v
+	}
+	if reason == "" {
+		// 連携先を使える相手（会社・Group・人）に当たらなければ、承認にしない（ADR 0149）。
+		denied, err := s.a.clientDenied(ctx, r.ClientID, au, au.ActiveOrgID)
+		if err != nil {
+			return nil, err
+		}
+		if denied {
+			reason = "app_not_allowed"
+		}
 	}
 	var code *provider.Code
 	if reason == "" {
