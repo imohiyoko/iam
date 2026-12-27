@@ -7,3 +7,10 @@
     touch-action: pan-x pan-y pinch-zoom;
   }
 }
+
+/* 行の操作のボタンを横に並べ、狭い画面では折り返す */
+.iam-row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
