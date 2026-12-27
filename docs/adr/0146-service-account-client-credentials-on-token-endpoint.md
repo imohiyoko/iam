@@ -55,7 +55,7 @@ Discovery（RFC 8414）の `token_endpoint` と `grant_types_supported` を読�
 - 方式は管理 API の入口と同じ（`client_secret_basic`・`client_secret_post`・`private_key_jwt`。ES256・EdDSA・ML-DSA-65）
 - `private_key_jwt` の `aud` は issuer と token エンドポイントの URL のどちらも受ける（多くのライブラリは後者を入れる。PAR と CIBA と同じ）
 - 存在しないサービスアカウント、削除・停止・有効期間外のもの、秘密や署名の誤りは、すべて同じ `invalid_client`（401）で返す。
-  応答の時間の差は、ログインと同じく応答時間の下限の内側に隠す
+  応答の時間の差は、ログインと同じく応答時間の下限（`security.login.min_response_time`）の内側に隠す
 
 ### DPoP（ADR 0113）
 
@@ -63,8 +63,11 @@ Discovery（RFC 8414）の `token_endpoint` と `grant_types_supported` を読�
 
 ### 総当たりへの備え
 
-- この入口に、IP ごとと client_id ごとのレートリミットを置く（設定 `service_accounts.public_token_rate_limit`）。
-  超えたら `429` と `Retry-After`。失敗は新しい監査ログ `service_account.token_denied` にも残す
+- この入口に、接続元（IP。IPv6 は /64）ごとのレートリミットを置く。上限と窓はログインの `security.login.rate_limit.per_ip`・`window`
+  を使い、数えるのはログインとは別にする（機械の要求がログインの枠を使い切らないため）。超えたら `429` と `Retry-After`。
+  発動は今のレートリミットと同じく監査ログ（`rate_limit.triggered`）に窓ごとに 1 回残す
+- client_id ごとには数えない。秘密は 256 ビットで総当たりは現実的でなく（`client_secret` は秘密のハッシュで引くため、client_id を
+  当てても近づかない）、client_id は公開の値なので、client_id ごとに数えると第三者が顧客のシステムを締め出せる
 
 ### Discovery
 
