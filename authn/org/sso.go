@@ -225,6 +225,7 @@ func (s *Service) SSOSucceeded(ctx context.Context, tx port.Tx, realmID, orgID, 
 	if err != nil || st.RequireSSOAuto != requireSSOAutoPending {
 		return err
 	}
+	enabled := false
 	if st.LoginPolicy != nil && st.LoginPolicy.RequireSSO { // 念のため（UpdateSettings で done にしている）
 		st.RequireSSOAuto = requireSSOAutoDone
 	} else {
@@ -235,7 +236,7 @@ func (s *Service) SSOSucceeded(ctx context.Context, tx port.Tx, realmID, orgID, 
 		if st.LoginPolicy == nil {
 			st.LoginPolicy = &LoginPolicy{}
 		}
-		st.LoginPolicy.RequireSSO, st.RequireSSOAuto = true, requireSSOAutoDone
+		st.LoginPolicy.RequireSSO, st.RequireSSOAuto, enabled = true, requireSSOAutoDone, true
 	}
 	raw, err := json.Marshal(st)
 	if err != nil {
@@ -244,7 +245,7 @@ func (s *Service) SSOSucceeded(ctx context.Context, tx port.Tx, realmID, orgID, 
 	if err := tx.Orgs().SetSettings(ctx, o.RealmID, o.ID, raw, s.Clock.Now()); err != nil {
 		return err
 	}
-	if !st.LoginPolicy.RequireSSO {
+	if !enabled {
 		return nil
 	}
 	_, err = eventlog.Record(ctx, tx, s.Clock, audit.Event{Type: EventRequireSSOAutoEnabled, Result: audit.ResultSuccess, RealmID: o.RealmID,
