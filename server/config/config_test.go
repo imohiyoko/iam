@@ -125,6 +125,7 @@ func TestParseRejects(t *testing.T) {
 		"imp approvers":           "dev: true\noidc: {impersonation: {unconsented: {approvers: 4}}}\n",
 		"imp approvers negative":  "dev: true\noidc: {impersonation: {unconsented: {approvers: -1}}}\n",
 		"imp hold long":           "dev: true\noidc: {impersonation: {unconsented: {notify_hold_max: 400d}}}\n",
+		"stale_after negative":    "dev: true\nsecurity: {takeover: {stale_after: -1h}}\n",
 		"mtls same addr":          "dev: true\nserver: {public_addr: ':1', admin_addr: ':2', client_certificates: {mtls_addr: ':1', cert_file: a, key_file: b}}\n",
 	}
 	for name, y := range cases {

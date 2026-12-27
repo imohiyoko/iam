@@ -1257,7 +1257,8 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 - `takeover_response`（ADR 0133）：本人が乗っ取りに気づいて止める。セッションに端末（`device_id`）と系列の始まり
   （`lineage_started_at`）を持たせ、`GET /v1/me/sessions` に系列・端末・User-Agent を出す。本人が自分より先に始まった系列を
   失効させるには、直近の認証（`me:sessions`）と、対象の系列が始まった時点で持っていた認証手段でのログインを求める
-  （`403 older_credential_required`）。自分より後に始まった系列はそのまま切れる。`POST /v1/me/sessions/{id}:report` は同じ確認の
+  （`403 older_credential_required`）。ただし `security.takeover.stale_after`（既定 3 日）使われていない系列は、直近の認証だけで
+  失効させられる（報告には効かない）。自分より後に始まった系列はそのまま切れる。`POST /v1/me/sessions/{id}:report` は同じ確認の
   後に系列を切り、その端末をこのアカウントに限って締め出す（`security.takeover.block_ttl`、既定 90 日。ログインは本人確認の後に
   `403 device_blocked`）。本人はほかの端末から外すか、締め出された端末から前からのメールへのリンクで解く。運営者も外せる。
   `GET /v1/me/security-review?since=…` は報告した系列が始まってから足された認証情報・メール・外部 ID・PAT・offline access を
@@ -1317,7 +1318,12 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 - IAM の出来事は監査ログ（全 realm で 1 本）を読み進めて受け取り、位置は entitlements の Storage（`entitlements_cursors`）に置く。
   初めて動くときは今の最後から読む。`org.created` で Org の種類を写し、`membership.ended` でその人のその Org のシートを空け
   （終了の理由 `membership_ended`）、`org.deleted` でその Org の利用権を終える。出来事は少なくとも 1 回届き、操作はどれも何度呼んでも同じ。
-  有効期間（`valid_until`）が過ぎた所属と、アカウントの統合で終えた所属は出来事が無いので、まだシートを空けない（福利厚生は見直しで外す）
+  アカウントの統合（`user.merged`）では、統合元が統合先に引き継いだ Org のシートを統合先に移す（統合元の割り当ての終了の理由
+  `merged`。統合先が既にその利用権のシートを持っていれば移さず、1 つ空く）。統合元の個人 Org の利用権はそのまま（個人 Org は残る）
+- 出来事の無い変化（有効期間 `valid_until` の終わりなど）は、1 時間ごとに外していないシートを全部見直して拾う。Org の
+  Membership が使えなく（active で有効期間の中でなく）なった人のシートを空け（理由 `membership_ended`）、監査ログ
+  `entitlement_seat.released`（主体は system の `entitlements`）に残す。停止中の人のシートは残す。統合されたユーザーのシートは
+  見直しでは空けない（統合の出来事で統合先に移す）。判定の時刻はページごとに取り直す
 - 福利厚生の規則（`/v1/admin/orgs/{org_id}/benefit-rules`、`/v1/admin/benefit-rules/{rule_id}:end`）：共有 Org の使えるメンバー
   （active で有効期間の中の Membership。停止中の人も含む）ごとに、その人の個人 Org へプランの利用権（`source: benefit`、参照は規則の ID、
   負担はその Org）を作る。プランは個人 Org を対象にでき、シート制でないこと。作った時点のメンバーにはすぐ付け、招待の受け入れの

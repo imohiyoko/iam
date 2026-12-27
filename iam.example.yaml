@@ -134,6 +134,7 @@ security:
   # このアカウントには block_ttl の間入れない。
   # takeover:
   #   block_ttl: 2160h     # 90 日（400 日以下）
+  #   stale_after: 72h     # これだけ使われていない先の系列は、前からの認証手段が無くても切れる（0 で使わない。失効だけ）
   # ログインの後のセッションの端末・接続元の監視（フィーチャー session_binding。ADR 0128）。
   # 見つけた兆候はいつも監査ログ session.anomaly_detected に残す。actions の既定は空（記録だけ）で、足せるのは
   # risk（系列のリスクを score まで上げ、要件の risk_at_most で step-up）・revoke（系列を失効）・notify（本人に知らせる）。

@@ -46,7 +46,7 @@ func (s publicServer) ReportMySession(ctx context.Context, req publicapi.ReportM
 	if s.a.takeover == nil {
 		return publicapi.ReportMySession404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
-	code, err := s.mayEnd(ctx, au, req.Id)
+	code, err := s.mayEnd(ctx, au, req.Id, false)
 	switch {
 	case errors.Is(err, errs.NotFound):
 		return publicapi.ReportMySession404JSONResponse{NotFoundJSONResponse: notFound()}, nil

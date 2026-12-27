@@ -6246,7 +6246,7 @@ components:
         user_id: { type: string }
         starts_at: { type: string, format: date-time }
         ends_at: { type: string, format: date-time }
-        end_reason: { type: string, enum: [released, membership_ended, entitlement_ended] }
+        end_reason: { type: string, enum: [released, membership_ended, entitlement_ended, merged] }
     SeatAssignments:
       type: object
       required: [seats]

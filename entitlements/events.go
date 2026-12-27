@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/imohiyoko/iam/shared/id"
+
 	"github.com/imohiyoko/iam/shared/errs"
 )
 
@@ -40,6 +42,87 @@ func (s *Service) ReleaseMemberSeats(ctx context.Context, realmID, orgID, userID
 		return nil
 	})
 	return n, err
+}
+
+// TransferMemberSeats は Org orgID の利用権にある、ユーザー from の有効なシートの割り当てを今終え（理由 merged）、into に
+// 同じ利用権のシートを割り当て直す（アカウント統合。Membership を into に引き継ぐのに合わせる）。into が既にその利用権の
+// シートを持っていれば割り当て直さない（シートが 1 つ空く）。from の席を空けてから割り当てるので、シート数は超えない。
+// 移した（終えた）数を返す。
+func (s *Service) TransferMemberSeats(ctx context.Context, realmID, orgID, from, into string) (int, error) {
+	n := 0
+	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		n = 0
+		now := s.Clock.Now()
+		ents, err := tx.ListEntitlementsByOrg(ctx, realmID, orgID)
+		if err != nil {
+			return err
+		}
+		for _, e := range ents {
+			seats, err := tx.ListSeatsByEntitlement(ctx, realmID, e.ID)
+			if err != nil {
+				return err
+			}
+			moved, has := false, false
+			for _, a := range seats {
+				if !a.Active(now) {
+					continue
+				}
+				switch a.UserID {
+				case into:
+					has = true
+				case from:
+					a.EndsAt, a.EndReason = &now, SeatReleasedMerged
+					if err := tx.UpdateSeat(ctx, a); err != nil {
+						return err
+					}
+					moved = true
+					n++
+				}
+			}
+			if moved && !has && e.InEffect(now) {
+				if err := tx.CreateSeat(ctx, SeatAssignment{ID: id.NewExternal(id.SeatAssignment), RealmID: realmID, EntitlementID: e.ID,
+					UserID: into, StartsAt: now}); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
+	return n, err
+}
+
+// MemberSeat は外していないシートの割り当てと、その利用権の Org（所属の見直しに使う）。
+type MemberSeat struct {
+	SeatAssignment
+	OrgID string
+}
+
+// OpenSeats は全 realm の外していないシートの割り当てを、realm と ID の順に afterRealm・afterID の後から最大 limit 件、
+// 利用権の Org と合わせて返す（所属の見直し。IAM の側で Membership が使えるかを確かめる）。
+func (s *Service) OpenSeats(ctx context.Context, afterRealm, afterID string, limit int) ([]MemberSeat, error) {
+	var out []MemberSeat
+	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		out = out[:0]
+		seats, err := tx.ListOpenSeats(ctx, afterRealm, afterID, limit)
+		if err != nil {
+			return err
+		}
+		orgs := map[string]string{}
+		for _, a := range seats {
+			k := a.RealmID + "\x00" + a.EntitlementID
+			org, ok := orgs[k]
+			if !ok {
+				e, err := tx.GetEntitlement(ctx, a.RealmID, a.EntitlementID)
+				if err != nil {
+					return err
+				}
+				org, orgs[k] = e.OrgID, e.OrgID
+			}
+			out = append(out, MemberSeat{SeatAssignment: a, OrgID: org})
+		}
+		return nil
+	})
+	return out, err
 }
 
 // EndOrgEntitlements は Org orgID の終わっていない利用権をすべて今終え、終えた数を返す（Org の削除）。

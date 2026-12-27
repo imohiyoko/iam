@@ -59,6 +59,7 @@ const (
 	SeatReleasedByAdmin     = "released"
 	SeatReleasedMembership  = "membership_ended"
 	SeatReleasedEntitlement = "entitlement_ended"
+	SeatReleasedMerged      = "merged" // アカウント統合で統合先のユーザーに移した
 )
 
 // Plan はプランの定義。連携先（サービス）が登録する。
