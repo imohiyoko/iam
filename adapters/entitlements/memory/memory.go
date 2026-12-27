@@ -283,6 +283,22 @@ func (t *tx) ListActiveBenefitRules(_ context.Context, afterRealm, afterID strin
 	return out, nil
 }
 
+func (t *tx) ListOpenSeats(_ context.Context, afterRealm, afterID string, limit int) ([]entitlements.SeatAssignment, error) {
+	var out []entitlements.SeatAssignment
+	for _, a := range t.s.seats {
+		if a.EndsAt == nil && (a.RealmID > afterRealm || (a.RealmID == afterRealm && a.ID > afterID)) {
+			out = append(out, cloneSeat(a))
+		}
+	}
+	slices.SortFunc(out, func(a, b entitlements.SeatAssignment) int {
+		return cmp.Or(cmp.Compare(a.RealmID, b.RealmID), cmp.Compare(a.ID, b.ID))
+	})
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 func (t *tx) ListDueEntitlements(_ context.Context, now time.Time, afterRealm, afterID string, limit int) ([]entitlements.Entitlement, error) {
 	var out []entitlements.Entitlement
 	for _, e := range t.s.ents {

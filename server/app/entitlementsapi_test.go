@@ -173,6 +173,13 @@ func TestEntitlementsPersonalSeat(t *testing.T) {
 	if code, out := l.adminDo(t, "POST", owner, path, map[string]any{"user_id": l.userID(t, "alice@example.com")}); code != 201 {
 		t.Fatalf("owner: %d %v", code, out)
 	}
+	// 個人 Org の持ち主のシートは、所属の見直しで空かない（個人 Org に Membership は要らない）。
+	if err := l.a.entFollow.sweepSeats(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.openSeatsOf(t, e["id"].(string)); len(got) != 1 {
+		t.Fatalf("personal seat after sweep: %v", got)
+	}
 }
 
 func TestEntitlementsAPIDisabled(t *testing.T) {

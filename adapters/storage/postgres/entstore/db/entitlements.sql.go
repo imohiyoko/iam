@@ -477,6 +477,50 @@ func (q *Queries) ListEntitlementsBySource(ctx context.Context, arg ListEntitlem
 	return items, nil
 }
 
+const listOpenSeats = `-- name: ListOpenSeats :many
+SELECT realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason FROM entitlements_seats
+WHERE ends_at IS NULL
+    AND (realm_id > $1 OR (realm_id = $1 AND id > $2))
+ORDER BY realm_id, id LIMIT $3::bigint
+`
+
+type ListOpenSeatsParams struct {
+	AfterRealm string
+	AfterID    string
+	Lim        int64
+}
+
+func (q *Queries) ListOpenSeats(ctx context.Context, arg ListOpenSeatsParams) ([]EntitlementsSeat, error) {
+	rows, err := q.db.QueryContext(ctx, listOpenSeats, arg.AfterRealm, arg.AfterID, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []EntitlementsSeat
+	for rows.Next() {
+		var i EntitlementsSeat
+		if err := rows.Scan(
+			&i.RealmID,
+			&i.ID,
+			&i.EntitlementID,
+			&i.UserID,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.EndReason,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSeatsByEntitlement = `-- name: ListSeatsByEntitlement :many
 SELECT realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason FROM entitlements_seats WHERE realm_id = $1 AND entitlement_id = $2 ORDER BY starts_at, id
 `

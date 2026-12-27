@@ -32,6 +32,7 @@ func Run(t *testing.T, newStore func(t *testing.T) entitlements.Store) {
 	t.Run("BenefitRules", func(t *testing.T) { benefitRules(t, newStore(t)) })
 	t.Run("EntitlementsBySource", func(t *testing.T) { entitlementsBySource(t, newStore(t)) })
 	t.Run("DueEntitlements", func(t *testing.T) { dueEntitlements(t, newStore(t)) })
+	t.Run("OpenSeats", func(t *testing.T) { openSeats(t, newStore(t)) })
 }
 
 func tx(t *testing.T, s entitlements.Store, fn func(context.Context, entitlements.Tx) error) {
@@ -419,6 +420,36 @@ func dueEntitlements(t *testing.T, s entitlements.Store) {
 		}
 		page, err = tx.ListDueEntitlements(ctx, now, page[1].RealmID, page[1].ID, 10)
 		if err != nil || len(page) != 1 || page[0].ID != "e_a" {
+			return fmt.Errorf("page 2 = %+v %v", page, err)
+		}
+		return nil
+	})
+}
+
+func openSeats(t *testing.T, s entitlements.Store) {
+	mk := func(realm, id string, ends *time.Time) entitlements.SeatAssignment {
+		return entitlements.SeatAssignment{ID: id, RealmID: realm, EntitlementID: "ent_1", UserID: "usr_1", StartsAt: T0, EndsAt: ends}
+	}
+	tx(t, s, func(ctx context.Context, tx entitlements.Tx) error {
+		for _, a := range []entitlements.SeatAssignment{
+			mk("rlm_1", "sea_a", nil),
+			mk("rlm_1", "sea_b", ptr(T0)),
+			mk("rlm_1", "sea_c", nil),
+			mk("rlm_2", "sea_a", nil),
+		} {
+			if a.EndsAt != nil {
+				a.EndReason = entitlements.SeatReleasedByAdmin
+			}
+			if err := tx.CreateSeat(ctx, a); err != nil {
+				return err
+			}
+		}
+		page, err := tx.ListOpenSeats(ctx, "", "", 2)
+		if err != nil || len(page) != 2 || page[0].ID != "sea_a" || page[1].ID != "sea_c" || page[1].RealmID != "rlm_1" {
+			return fmt.Errorf("page 1 = %+v %v", page, err)
+		}
+		page, err = tx.ListOpenSeats(ctx, page[1].RealmID, page[1].ID, 10)
+		if err != nil || len(page) != 1 || page[0].RealmID != "rlm_2" || page[0].ID != "sea_a" {
 			return fmt.Errorf("page 2 = %+v %v", page, err)
 		}
 		return nil

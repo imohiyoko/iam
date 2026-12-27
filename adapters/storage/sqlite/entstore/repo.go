@@ -217,6 +217,22 @@ func (t *tx) ListSeatsByEntitlement(ctx context.Context, realmID, entID string) 
 	return out, nil
 }
 
+func (t *tx) ListOpenSeats(ctx context.Context, afterRealm, afterID string, limit int) ([]entitlements.SeatAssignment, error) {
+	rows, err := t.q.ListOpenSeats(ctx, db.ListOpenSeatsParams{AfterRealm: afterRealm, AfterID: afterID, Lim: int64(limit)})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]entitlements.SeatAssignment, 0, len(rows))
+	for _, r := range rows {
+		a, err := toSeat(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
 func (t *tx) GetCursor(ctx context.Context, name string) (int64, error) {
 	seq, err := t.q.GetCursor(ctx, name)
 	return seq, mapErr(err)
