@@ -43,10 +43,16 @@ const (
 	ActionSuspendUser = "suspend_user"
 	// ActionRecordDevicePosture は device-compliance-change（CAEP）で端末の準拠状態を記録する（device posture input）。
 	ActionRecordDevicePosture = "record_device_posture"
+	// ActionSetRisk は risk-level-change（CAEP）で、本人の終わっていないセッションのリスクの点数（ADR 0084）を、登録の risk_type に
+	// 入れる（ADR 0147）。点数は current_level（LOW・MEDIUM・HIGH）を risk_scores で引いたもの。
+	ActionSetRisk = "set_risk"
 )
 
 // Actions は許せる動作。
-var Actions = []string{ActionRevokeSessions, ActionRevokePassword, ActionSuspendUser, ActionRecordDevicePosture}
+var Actions = []string{ActionRevokeSessions, ActionRevokePassword, ActionSuspendUser, ActionRecordDevicePosture, ActionSetRisk}
+
+// DefaultRiskScores は risk_scores を省いたときの、risk-level-change の水準ごとの点数。
+var DefaultRiskScores = map[string]int{"LOW": 0, "MEDIUM": 50, "HIGH": 80}
 
 // 受けた SET の結末（監査ログの outcome）。
 const (
@@ -82,6 +88,21 @@ type TransmitterConfig struct {
 	AllowedActions []string `json:"allowed_actions"`
 	// SubjectConnection は、iss_sub の対象を外部 ID の紐付けで引く connection（slug）。無ければ email だけで引く。
 	SubjectConnection string `json:"subject_connection,omitempty"`
+	// RiskType は set_risk で点数を入れるリスクの種類（realm の一覧の名前。例：usage.anomaly）。set_risk を許すなら要る。
+	RiskType string `json:"risk_type,omitempty"`
+	// RiskScores は risk-level-change の水準（LOW・MEDIUM・HIGH）ごとの点数（0〜100）。省いた水準は DefaultRiskScores。
+	RiskScores map[string]int `json:"risk_scores,omitempty"`
+}
+
+// riskScore は水準の点数。知らない水準なら false。
+func (c TransmitterConfig) riskScore(level string) (int, bool) {
+	if _, ok := DefaultRiskScores[level]; !ok {
+		return 0, false
+	}
+	if v, ok := c.RiskScores[level]; ok {
+		return v, true
+	}
+	return DefaultRiskScores[level], true
 }
 
 // TransmitterInput は送信側の登録の作成・置き換え。
@@ -97,6 +118,8 @@ type Effects interface {
 	RevokeSessions(ctx context.Context, tx port.Tx, realmID string, u port.User, actor audit.Actor, requestID string) (after func(), err error)
 	RevokePassword(ctx context.Context, tx port.Tx, realmID string, u port.User, actor audit.Actor, requestID string) (after func(), err error)
 	Suspend(ctx context.Context, tx port.Tx, realmID string, u port.User, ref, reason string, actor audit.Actor, requestID string) (after func(), err error)
+	// SetRisk は本人の終わっていないセッションの riskType の点数を score にする。種類が realm の一覧で有効でなければ ErrNotApplied。
+	SetRisk(ctx context.Context, tx port.Tx, realmID string, u port.User, riskType string, score int, actor audit.Actor, requestID string) (after func(), err error)
 }
 
 // Receiver は受信側の送信側の登録と、SET の受け取り。
@@ -176,6 +199,17 @@ func (r *Receiver) check(in *TransmitterInput) error {
 	for _, a := range in.AllowedActions {
 		if !slices.Contains(Actions, a) {
 			return invalidTransmitter("unknown action: " + a)
+		}
+	}
+	if slices.Contains(in.AllowedActions, ActionSetRisk) && in.RiskType == "" {
+		return invalidTransmitter("risk_type is required to allow set_risk")
+	}
+	if len(in.RiskType) > maxName {
+		return invalidTransmitter("risk_type")
+	}
+	for level, v := range in.RiskScores {
+		if _, ok := DefaultRiskScores[level]; !ok || v < 0 || v > 100 {
+			return invalidTransmitter("risk_scores must map LOW, MEDIUM and HIGH to 0-100")
 		}
 	}
 	in.AllowedActions = slices.Clone(in.AllowedActions)
@@ -504,6 +538,8 @@ func (r *Receiver) apply(ctx context.Context, tx port.Tx, t port.SSFTransmitter,
 		action = ActionSuspendUser
 	case EventDeviceComplianceChange:
 		action = ActionRecordDevicePosture
+	case EventRiskLevelChange:
+		action = ActionSetRisk
 	}
 	details := map[string]any{"transmitter_id": t.ID, "event": shortEvent(set.Event), "jti": jtiRef(set.JTI)}
 	finish := func(outcome string, after []func()) (Received, []func(), error) {
@@ -540,6 +576,17 @@ func (r *Receiver) apply(ctx context.Context, tx port.Tx, t port.SSFTransmitter,
 		after, err = r.Effects.RevokePassword(ctx, tx, t.RealmID, u, actor, requestID)
 	case ActionSuspendUser:
 		after, err = r.Effects.Suspend(ctx, tx, t.RealmID, u, "ssf:"+t.ID+":"+jtiRef(set.JTI), "account-disabled signal from SSF transmitter "+t.Name, actor, requestID)
+	case ActionSetRisk:
+		score, ok := cfg.riskScore(set.String("current_level"))
+		if !ok || cfg.RiskType == "" {
+			delete(details, "action")
+			return finish(OutcomeIgnored, nil)
+		}
+		details["risk_type"], details["risk_score"] = cfg.RiskType, score
+		if reason := set.String("risk_reason"); reason != "" && len(reason) <= maxName {
+			details["risk_reason"] = reason
+		}
+		after, err = r.Effects.SetRisk(ctx, tx, t.RealmID, u, cfg.RiskType, score, actor, requestID)
 	case ActionRecordDevicePosture:
 		stored, perr := r.recordPosture(ctx, tx, t, set, u, actor, requestID)
 		if perr != nil {
