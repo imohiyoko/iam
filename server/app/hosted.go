@@ -45,14 +45,14 @@ type texts struct {
 }
 
 var catalog = map[string]texts{
-	"en": {
+	"en": { // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 		Title: "Sign in", Email: "Email address", SendCode: "Send code", Or: "or", ContinueWith: "Continue with",
 		CodeSent: "If the address can sign in, we sent a 6-digit code. It expires in a few minutes.", Code: "Code",
 		Verify: "Sign in", UseAnother: "Use another address", Working: "Signing in…", TOTP: "Code from your authenticator app",
 		PasskeySignIn:   "Sign in with a passkey",
 		PasskeyPrompt:   "Register a passkey on this device. Administrator features require signing in with a passkey registered here.",
 		PasskeyRegister: "Register a passkey", PasskeySkip: "Not now",
-		Messages: map[string]string{
+		Messages: map[string]string{ // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 			"done": "You are signed in.", "linked": "The account is linked.", "warnings": "You are signed in. Please review your account security.",
 			"authentication_failed": "Sign-in failed. Please try again.", "invalid_email": "Enter a valid email address.",
 			"rate_limited": "Too many attempts. Please wait and try again.", "account_exists": "This email is already registered. Sign in with your email first, then link this provider.",
@@ -69,14 +69,14 @@ var catalog = map[string]texts{
 			"passkey_required":           "Sign in with a passkey registered here to continue.",
 		},
 	},
-	"ja": {
+	"ja": { // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 		Title: "ログイン", Email: "メールアドレス", SendCode: "コードを送る", Or: "または", ContinueWith: "次で続ける：",
 		CodeSent: "ログインできるアドレスなら、6桁のコードを送りました。数分で期限が切れます。", Code: "コード",
 		Verify: "ログイン", UseAnother: "別のアドレスを使う", Working: "ログインしています…", TOTP: "認証アプリのコード",
 		PasskeySignIn:   "passkey でログイン",
 		PasskeyPrompt:   "この端末に passkey を登録してください。管理の操作には、ここに登録した passkey でのログインが要ります。",
 		PasskeyRegister: "passkey を登録する", PasskeySkip: "あとで",
-		Messages: map[string]string{
+		Messages: map[string]string{ // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 			"done": "ログインしました。", "linked": "アカウントを連携しました。", "warnings": "ログインしました。アカウントの安全性を確認してください。",
 			"authentication_failed": "ログインできませんでした。もう一度お試しください。", "invalid_email": "正しいメールアドレスを入力してください。",
 			"rate_limited": "試行が多すぎます。しばらく待ってからお試しください。", "account_exists": "このメールは登録済みです。先にメールでログインしてから、このプロバイダを連携してください。",
