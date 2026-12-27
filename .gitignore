@@ -3,6 +3,7 @@
 /keys.json
 /bench.txt
 /cmd/iam/iam
+/cmd/iam-cli/iam-cli
 /dump.rdb
 /server/app/accountweb/*
 !/server/app/accountweb/.gitkeep

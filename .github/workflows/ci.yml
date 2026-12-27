@@ -96,6 +96,16 @@ jobs:
           test "$(jq -c '[.features[].name]' /tmp/manifest.json)" = '["org","warnings"]'
           test "$(jq -c '.adapters.storage' /tmp/manifest.json)" = '["postgres"]'
           test "$(jq -c '.adapters.keystore' /tmp/manifest.json)" = '["env"]'
+      - name: iam-cli (利用者の CLI は macOS・Windows でも動く。ADR 0151)
+        working-directory: cmd/iam-cli
+        env:
+          CGO_ENABLED: "0"
+          GOWORK: "off"
+        run: |
+          for os in darwin windows; do
+            GOOS=$os go vet ./...
+            GOOS=$os go build -o /dev/null .
+          done
       - name: docker build (minimal)
         run: |
           docker build --build-arg BUILD_SPEC=build/minimal.yaml --build-arg VERSION=ci -t iam:minimal .

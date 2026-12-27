@@ -6,5 +6,6 @@ use (
 	./adapters/storage/postgres
 	./adapters/storage/sqlite
 	./cmd/iam
+	./cmd/iam-cli
 	./spikes
 )

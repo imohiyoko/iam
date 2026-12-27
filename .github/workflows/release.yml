@@ -107,6 +107,12 @@ jobs:
             (cd cmd/iam && GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-X main.version=${GITHUB_REF_NAME}" -o ../../dist/iam-linux-$arch .)
             (cd cmd/iam && GOOS=linux GOARCH=$arch /tmp/iam-host build -f ../../build/minimal.yaml -o ../../dist/iam-minimal-linux-$arch -version "${GITHUB_REF_NAME}")
           done
+          # 利用者の CLI（ADR 0151）。
+          for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
+            out=iam-cli-${t%/*}-${t#*/}
+            if [ "${t%/*}" = windows ]; then out=$out.exe; fi
+            (cd cmd/iam-cli && GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -ldflags "-X main.version=${GITHUB_REF_NAME}" -o ../../dist/$out .)
+          done
           (cd dist && sha256sum iam-* > SHA256SUMS)
       - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
         with:
