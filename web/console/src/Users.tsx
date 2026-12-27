@@ -1,4 +1,4 @@
-import { Button, DataTable, ErrorNotice, Panel, Select, Status, Tag, TextField, formatDayTime, query, useCursorList } from "@imohiyoko/ui";
+import { Button, DataTable, ErrorNotice, Panel, Select, Status, Tag, TextField, formatDayTime, hashHref, query, useCursorList } from "@imohiyoko/ui";
 import type { DataColumn } from "@imohiyoko/ui";
 import { useState, type FormEvent } from "react";
 import { listUsers, type UserSummary } from "./api";
@@ -31,7 +31,16 @@ export function UserState({ u }: { u: UserSummary }) {
 }
 
 const columns: DataColumn<UserSummary>[] = [
-  { id: "id", name: "ユーザー ID", isRowHeader: true, render: (u) => <code>{u.id}</code> },
+  {
+    id: "id",
+    name: "ユーザー ID",
+    isRowHeader: true,
+    render: (u) => (
+      <a href={hashHref("user", u.id)}>
+        <code>{u.id}</code>
+      </a>
+    ),
+  },
   { id: "state", name: "状態", render: (u) => <UserState u={u} /> },
   { id: "org", name: "管理する Org", render: (u) => u.managed_by_org_id ?? "" },
   { id: "created_at", name: "登録", render: (u) => formatDayTime(u.created_at) },

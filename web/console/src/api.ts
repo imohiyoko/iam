@@ -80,3 +80,48 @@ export async function listUsers(params: string): Promise<Page<UserSummary>> {
   const r = await api<{ users: UserSummary[]; next_cursor?: string }>("GET", "/users" + params);
   return { items: r.users, next_cursor: r.next_cursor };
 }
+
+/** GET /v1/admin/users/{id}（api/admin.yaml の AdminUserDetail）。画面で使う項目だけ。 */
+export interface UserDetail extends UserSummary {
+  merged_into?: string;
+  emails: { id: string; email?: string; primary: boolean; verified: boolean; verified_via?: string; created_at: string }[];
+  credentials: {
+    passkeys: { id: string; name: string; created_at: string; last_used_at?: string; authenticator_name?: string }[];
+    identities: { id: string; connection: string; created_at: string }[];
+    totp: { id: string; created_at: string }[];
+    credentials: { id: string; method: string; created_at: string; last_used_at?: string }[];
+    password?: { created_at: string };
+  };
+  recovery_codes_remaining?: number;
+  suspensions: Suspension[];
+  memberships?: { id: string; org_id: string; status: "invited" | "active" | "ended"; role: string; created_at: string }[];
+}
+
+/** 停止（api/admin.yaml の Suspension）。 */
+export interface Suspension {
+  id: string;
+  category: string;
+  reason: string;
+  external_ref?: string;
+  starts_at: string;
+  ends_at?: string;
+  active: boolean;
+  created_by?: string;
+  created_at: string;
+  lifted_at?: string;
+  lifted_by?: string;
+  lift_reason?: string;
+  effect?: "flag";
+}
+
+/** 有効なセッション（api/admin.yaml の AdminSession）。 */
+export interface AdminSession {
+  id: string;
+  authenticated_at: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  auth_methods: string[];
+  restriction?: string;
+  active_org_id?: string;
+}

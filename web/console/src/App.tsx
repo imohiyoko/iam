@@ -1,6 +1,7 @@
 import { AppShell, ErrorNotice, Notice, hashHref, useHashRoute } from "@imohiyoko/ui";
 import { useEffect, useState } from "react";
 import { consoleBase, getSession, logout, type ConsoleSession } from "./api";
+import { UserDetail } from "./UserDetail";
 import { Users } from "./Users";
 
 const nav = [{ href: hashHref("users"), label: "ユーザー" }];
@@ -31,7 +32,7 @@ export function App() {
   return (
     <AppShell
       nav={nav}
-      currentHref={hashHref(page)}
+      currentHref={hashHref(page === "user" ? "users" : page)}
       user={me ? me.email || me.sub : undefined}
       onLogout={me ? onLogout : undefined}
       routeKey={route.key}
@@ -47,6 +48,8 @@ export function App() {
         <p>読み込んでいます…</p>
       ) : page === "users" ? (
         <Users />
+      ) : page === "user" && route.id ? (
+        <UserDetail id={route.id} />
       ) : (
         <Notice title="見つかりませんでした">
           <a href={hashHref("users")}>ユーザーへ戻る</a>
