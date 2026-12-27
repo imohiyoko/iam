@@ -9,9 +9,6 @@ package webhook
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,8 +16,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"time"
+
+	"github.com/imohiyoko/imohiyoko-go/webhook"
 
 	"github.com/imohiyoko/imohiyoko-go/trace"
 
@@ -77,11 +75,7 @@ func New(url string, secret []byte, timeout time.Duration, clk clock.Clock) *Not
 
 // Sign は署名ヘッダーの値を返す。
 func Sign(secret, body []byte, t time.Time) string {
-	ts := strconv.FormatInt(t.Unix(), 10)
-	m := hmac.New(sha256.New, secret)
-	m.Write([]byte(ts + "."))
-	m.Write(body)
-	return "t=" + ts + ",v1=" + hex.EncodeToString(m.Sum(nil))
+	return webhook.SignV1(secret, t, body) // imohiyoko-go の共通の形
 }
 
 // Notify は通知を送る。2xx 以外はエラー（outbox から再送する）。

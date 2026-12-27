@@ -11,16 +11,14 @@ package webhook
 import (
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"strconv"
 	"time"
+
+	"github.com/imohiyoko/imohiyoko-go/webhook"
 
 	"github.com/imohiyoko/iam/adapters/eventsink/sinkfmt"
 	"github.com/imohiyoko/iam/shared/audit"
@@ -76,11 +74,7 @@ func NewSink(url string, secret []byte, enc *sinkfmt.Encoder) *Sink {
 
 // Sign は署名のヘッダーの値を返す。
 func Sign(secret []byte, t time.Time, body []byte) string {
-	ts := strconv.FormatInt(t.Unix(), 10)
-	m := hmac.New(sha256.New, secret)
-	m.Write([]byte(ts + "."))
-	m.Write(body)
-	return "t=" + ts + ",v1=" + hex.EncodeToString(m.Sum(nil))
+	return webhook.SignV1(secret, t, body) // imohiyoko-go の共通の形
 }
 
 // Emit はまとめて1回の要求で送る。

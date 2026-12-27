@@ -3,8 +3,8 @@ github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
-github.com/imohiyoko/imohiyoko-go v0.0.0-20261227082813-026a1849c0e3 h1:FCkkK3nnsDOLhrl7Nd35HCgwUWasMVcu+IB6xxZadjw=
-github.com/imohiyoko/imohiyoko-go v0.0.0-20261227082813-026a1849c0e3/go.mod h1:qf7j2SS8K4L0XE+VuhLiT8yZvDCPBbCjWNXkrKQ9jJ0=
+github.com/imohiyoko/imohiyoko-go v0.0.0-20261227123706-69b49123c2e6 h1:mmITxdKSyuGFySf339Vd+kGPlPsNhzP4WhVk/wAzvms=
+github.com/imohiyoko/imohiyoko-go v0.0.0-20261227123706-69b49123c2e6/go.mod h1:qf7j2SS8K4L0XE+VuhLiT8yZvDCPBbCjWNXkrKQ9jJ0=
 github.com/jackc/pgpassfile v1.0.0 h1:/6Hmqy13Ss2zCq62VdNG8tM1wchn8zjSGOBJ6icpsIM=
 github.com/jackc/pgpassfile v1.0.0/go.mod h1:CEx0iS5ambNFdcRtxPj5JhEz+xB6uRky5eyVu/W2HEg=
 github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 h1:iCEnooe7UlwOQYpKFhBabPMi4aNAfoODPEFNiAnClxo=
