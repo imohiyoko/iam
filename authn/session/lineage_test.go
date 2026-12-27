@@ -133,7 +133,9 @@ func TestLineageSuspensionIsNotTheEnd(t *testing.T) {
 	k, m, u := setup(t)
 	is := issue(t, k, m, u, "")
 	endUser := func(reason string) {
-		k.Tx(t, func(ctx context.Context, tx port.Tx) error { return m.EndUserTx(ctx, tx, k.RealmID, u.ID, reason, "req_1") })
+		k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+			return m.EndUserTx(ctx, tx, k.RealmID, u.ID, reason, "req_1")
+		})
 	}
 	endUser(session.ReasonSuspended)
 	endUser(session.ReasonValidity)
