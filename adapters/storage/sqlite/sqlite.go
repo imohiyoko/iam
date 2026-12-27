@@ -196,6 +196,7 @@ func (t *tx) Credentials() port.CredentialRepo               { return authnCrede
 func (t *tx) KnownDevices() port.KnownDeviceRepo             { return knownDevices{t.q} }
 func (t *tx) NetworkProfiles() port.NetworkProfileRepo       { return networkProfiles{t.q} }
 func (t *tx) AccessHistory() port.AccessHistoryRepo          { return accessHistory{t.q} }
+func (t *tx) DeviceBlocks() port.DeviceBlockRepo             { return deviceBlocks{t.q} }
 func (t *tx) RecoveryCodes() port.RecoveryCodeRepo           { return recoveryCodes{t.q} }
 func (t *tx) Suspensions() port.SuspensionRepo               { return suspensions{t.q} }
 func (t *tx) ScheduledEvents() port.ScheduledEventRepo       { return scheduledEvents{t.q} }

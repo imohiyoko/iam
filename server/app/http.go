@@ -10,10 +10,14 @@ import (
 
 	"github.com/imohiyoko/iam/authn/saml"
 	"github.com/imohiyoko/iam/authn/session"
+	"github.com/imohiyoko/iam/authn/takeover"
+	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/server/adminapi"
 	"github.com/imohiyoko/iam/server/publicapi"
 	"github.com/imohiyoko/iam/shared/errs"
+	"github.com/imohiyoko/iam/shared/feature"
 	"github.com/imohiyoko/iam/shared/id"
+	"github.com/imohiyoko/iam/shared/port"
 )
 
 // healthTimeout はヘルスチェックで依存先を確かめるときの上限。
@@ -129,9 +133,35 @@ func (s publicServer) ListMySessions(ctx context.Context, _ publicapi.ListMySess
 		return nil, err
 	}
 	out := make([]publicapi.Session, 0, len(list))
-	for _, x := range list {
-		out = append(out, publicapi.Session{Id: x.ID, AuthenticatedAt: x.AuthenticatedAt, LastSeenAt: x.LastSeenAt,
-			ExpiresAt: x.ExpiresAt, AuthMethods: x.AuthMethods, Current: x.ID == au.SessionID})
+	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		for _, x := range list {
+			v := publicapi.Session{Id: x.ID, AuthenticatedAt: x.AuthenticatedAt, LastSeenAt: x.LastSeenAt,
+				ExpiresAt: x.ExpiresAt, AuthMethods: x.AuthMethods, Current: x.ID == au.SessionID}
+			// 系列と端末は、本人が「自分ではない」セッションを見分けて切るのに使う（ADR 0133）。
+			if x.SID != "" {
+				v.Sid = &x.SID
+			}
+			started := session.LineageStart(x)
+			v.LineageStartedAt = &started
+			if x.DeviceID != "" {
+				v.DeviceId = &x.DeviceID
+			}
+			if len(x.UserAgent) > 0 {
+				ua, err := s.a.pii.Decrypt(ctx, tx.DataKeys(), x.PrincipalID, x.UserAgent, "session.user_agent")
+				if err != nil {
+					return err
+				}
+				if len(ua) > 0 {
+					str := string(ua)
+					v.UserAgent = &str
+				}
+			}
+			out = append(out, v)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return publicapi.ListMySessions200JSONResponse{Sessions: out}, nil
 }
@@ -140,6 +170,20 @@ func (s publicServer) RevokeMySession(ctx context.Context, req publicapi.RevokeM
 	au, ok := authFrom(ctx)
 	if !ok {
 		return publicapi.RevokeMySession401JSONResponse{UnauthenticatedJSONResponse: unauthenticated()}, nil
+	}
+	if s.a.plan.IsActive(feature.TakeoverResponse) {
+		// 先にいた方を守る：自分より先に始まった系列は、直近の認証と、その系列より前からの認証手段でのログインが要る（ADR 0133）。
+		code, err := s.mayEnd(ctx, au, req.Id)
+		switch {
+		case errors.Is(err, errs.NotFound):
+			return publicapi.RevokeMySession404JSONResponse{NotFoundJSONResponse: notFound()}, nil
+		case err != nil:
+			return nil, err
+		case code == codeReauthRequired:
+			return publicapi.RevokeMySession401JSONResponse{UnauthenticatedJSONResponse: reauthRequired()}, nil
+		case code != "":
+			return publicapi.RevokeMySession403JSONResponse{DeniedJSONResponse: publicapi.DeniedJSONResponse{Error: code}}, nil
+		}
 	}
 	err := s.a.sessions.Revoke(ctx, s.a.realm.ID, req.Id, au.PrincipalID, session.ReasonUser,
 		au.Actor(), requestID(ctx))
@@ -150,6 +194,38 @@ func (s publicServer) RevokeMySession(ctx context.Context, req publicapi.RevokeM
 		return nil, err
 	}
 	return publicapi.RevokeMySession204Response{}, nil
+}
+
+// codeReauthRequired は直近の認証が要ること（401）。
+const codeReauthRequired = "reauthentication_required"
+
+// mayEnd は本人のセッション au が、本人のセッション targetID の系列を終わらせてよいかを確かめ、だめなら理由のコードを返す
+// （直近の認証が無ければ codeReauthRequired、前からの認証手段が無ければ takeover.CodeOlderCredentialRequired）。
+// 本人のセッションでなければ errs.NotFound。直近の認証の判定（要件の評価）は自分でトランザクションを開くので、その外で行う。
+func (s publicServer) mayEnd(ctx context.Context, au auth, targetID string) (string, error) {
+	var caller, target port.Session
+	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		var err error
+		if target, err = tx.Sessions().Get(ctx, s.a.realm.ID, targetID); err != nil {
+			return err
+		}
+		if target.PrincipalType != port.PrincipalUser || target.PrincipalID != au.PrincipalID {
+			return errs.NotFound
+		}
+		caller, err = tx.Sessions().Get(ctx, s.a.realm.ID, au.SessionID)
+		return err
+	})
+	if err != nil || !takeover.Senior(caller, target) {
+		return "", err
+	}
+	if !s.recent(ctx, au, role.ActionMeSessions) {
+		return codeReauthRequired, nil
+	}
+	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error { return takeover.CanEnd(ctx, tx, caller, target) })
+	if c := errCode(err); c == takeover.CodeOlderCredentialRequired {
+		return c, nil
+	}
+	return "", err
 }
 
 type adminServer struct{ a *App }

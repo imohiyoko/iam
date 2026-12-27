@@ -102,6 +102,19 @@ type AuthnCredential struct {
 	ReserveLookup  int64
 }
 
+type AuthnDeviceBlock struct {
+	ID              string
+	PublicID        string
+	RealmID         string
+	UserID          string
+	Lookup          []byte
+	DeviceID        string
+	ReportedSid     string
+	TargetStartedAt string
+	CreatedAt       string
+	ExpiresAt       string
+}
+
 type AuthnDevicePosture struct {
 	RealmID   string
 	UserID    string
@@ -318,6 +331,8 @@ type AuthnSession struct {
 	Restriction       string
 	Sid               string
 	Risk              []byte
+	DeviceID          string
+	LineageStartedAt  sql.NullString
 }
 
 type AuthnSigningKey struct {

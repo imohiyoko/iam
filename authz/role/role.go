@@ -124,6 +124,8 @@ const (
 	ActionMePersonalAccessTokens = "me:personal_access_tokens"
 	// ActionMeVerifiableCredentials は Verifiable Credential の申し出の作成（ウォレットへの発行。ADR 0119）。
 	ActionMeVerifiableCredentials = "me:verifiable_credentials" // #nosec G101 -- 権限の名前で、秘密ではない
+	// ActionMeSessions は、自分より先に始まったログインの系列の失効（フィーチャー takeover_response。ADR 0133）。
+	ActionMeSessions = "me:sessions"
 )
 
 // SuspensionPerm は停止の種別ごとの停止・解除の権限（`suspensions:<category>`。4.11）。

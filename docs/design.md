@@ -1250,6 +1250,14 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   兆候（`session.anomaly_detected`。`unusual`）を、切り詰めた接続元・ブラウザの大分類・地域と回線（GeoIP の `Region`・`ASNOrg`）・
   系列（`sid`）・端末の ID 付きで `authn_access_history` に作る（本人のデータ鍵で暗号化。元の seq で一意）。ログインの経路は待たず、
   読めなければ次の回に読み直す。本人は `GET /v1/me/access-history`。保持は `security.access_history.retention`（既定 90 日）
+- `takeover_response`（ADR 0133）：本人が乗っ取りに気づいて止める。セッションに端末（`device_id`）と系列の始まり
+  （`lineage_started_at`）を持たせ、`GET /v1/me/sessions` に系列・端末・User-Agent を出す。本人が自分より先に始まった系列を
+  失効させるには、直近の認証（`me:sessions`）と、対象の系列が始まった時点で持っていた認証手段でのログインを求める
+  （`403 older_credential_required`）。自分より後に始まった系列はそのまま切れる。`POST /v1/me/sessions/{id}:report` は同じ確認の
+  後に系列を切り、その端末をこのアカウントに限って締め出す（`security.takeover.block_ttl`、既定 90 日。ログインは本人確認の後に
+  `403 device_blocked`）。本人はほかの端末から外すか、締め出された端末から前からのメールへのリンクで解く。運営者も外せる。
+  `GET /v1/me/security-review?since=…` は報告した系列が始まってから足された認証情報・メール・外部 ID・PAT・offline access を
+  並べ、`POST /v1/me/security-review:revert` で選んだものを同じ確認の後に取り消す
 
 ### 11.18 本人の Personal Access Token
 

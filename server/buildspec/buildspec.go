@@ -41,6 +41,7 @@ import (
 	"github.com/imohiyoko/iam/authn/serviceaccount"
 	"github.com/imohiyoko/iam/authn/sessionbinding"
 	"github.com/imohiyoko/iam/authn/ssf"
+	"github.com/imohiyoko/iam/authn/takeover"
 	"github.com/imohiyoko/iam/authn/vci"
 	"github.com/imohiyoko/iam/authn/warning"
 	"github.com/imohiyoko/iam/authn/workloadidentity"
@@ -134,6 +135,8 @@ var featureCatalog = map[string]struct {
 	feature.APIKeyIntrospection: {serviceaccount.IntrospectionFeature, module + "/features/apikeyintrospection"},
 	// ADR 0131。
 	feature.Entitlements: {entitlements.Feature, module + "/features/entitlements"},
+	// ADR 0133。
+	feature.TakeoverResponse: {takeover.Feature, module + "/features/takeoverresponse"},
 }
 
 // entitlementsStores は、フィーチャー entitlements を含めたときに、選んだ Storage のアダプタに合わせて含める

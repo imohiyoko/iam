@@ -217,6 +217,10 @@ func (s *Service) Merge(ctx context.Context, tx port.Tx, into port.User, token s
 	if _, err := tx.AccessHistory().DeleteByUser(ctx, from.RealmID, from.ID); err != nil {
 		return Merged{}, err
 	}
+	// 締め出した端末も統合元のものは消す（統合先の本人の判断ではないため。ADR 0133）。
+	if _, err := tx.DeviceBlocks().DeleteByUser(ctx, from.RealmID, from.ID); err != nil {
+		return Merged{}, err
+	}
 	// 統合元の Personal Access Token は取り消す（ADR 0109。統合元は使えなくなるので、本人の権限を引き継がせない）。
 	pats, err := tx.PersonalAccessTokens().RevokeByUser(ctx, from.RealmID, from.ID, now, pat.ReasonMerged)
 	if err != nil {

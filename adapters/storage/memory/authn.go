@@ -776,6 +776,7 @@ func (r users) Erase(_ context.Context, realmID, id string, at time.Time) error 
 	eraseWhere(r.t, s.devices, func(x port.KnownDevice) bool { return x.RealmID == realmID && x.UserID == id })
 	eraseWhere(r.t, s.networkProfiles, func(x port.NetworkProfile) bool { return x.RealmID == realmID && x.UserID == id })
 	eraseWhere(r.t, s.accessHistory, func(x port.AccessHistoryEntry) bool { return x.RealmID == realmID && x.UserID == id })
+	eraseWhere(r.t, s.deviceBlocks, func(x port.DeviceBlock) bool { return x.RealmID == realmID && x.UserID == id })
 	eraseWhere(r.t, s.pats, func(x port.PersonalAccessToken) bool { return x.RealmID == realmID && x.UserID == id })
 	eraseWhere(r.t, s.recoveryCodes, func(x port.RecoveryCode) bool { return x.RealmID == realmID && x.UserID == id })
 	eraseWhere(r.t, s.sessions, func(x port.Session) bool {

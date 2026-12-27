@@ -433,6 +433,60 @@ func (e PersonalAccessTokenRevokeReason) Valid() bool {
 	}
 }
 
+// Defines values for SecurityReviewItemKind.
+const (
+	SecurityReviewItemKindCredential          SecurityReviewItemKind = "credential"
+	SecurityReviewItemKindEmail               SecurityReviewItemKind = "email"
+	SecurityReviewItemKindIdentity            SecurityReviewItemKind = "identity"
+	SecurityReviewItemKindOfflineAccess       SecurityReviewItemKind = "offline_access"
+	SecurityReviewItemKindPersonalAccessToken SecurityReviewItemKind = "personal_access_token"
+)
+
+// Valid indicates whether the value is a known member of the SecurityReviewItemKind enum.
+func (e SecurityReviewItemKind) Valid() bool {
+	switch e {
+	case SecurityReviewItemKindCredential:
+		return true
+	case SecurityReviewItemKindEmail:
+		return true
+	case SecurityReviewItemKindIdentity:
+		return true
+	case SecurityReviewItemKindOfflineAccess:
+		return true
+	case SecurityReviewItemKindPersonalAccessToken:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SecurityReviewRefKind.
+const (
+	SecurityReviewRefKindCredential          SecurityReviewRefKind = "credential"
+	SecurityReviewRefKindEmail               SecurityReviewRefKind = "email"
+	SecurityReviewRefKindIdentity            SecurityReviewRefKind = "identity"
+	SecurityReviewRefKindOfflineAccess       SecurityReviewRefKind = "offline_access"
+	SecurityReviewRefKindPersonalAccessToken SecurityReviewRefKind = "personal_access_token"
+)
+
+// Valid indicates whether the value is a known member of the SecurityReviewRefKind enum.
+func (e SecurityReviewRefKind) Valid() bool {
+	switch e {
+	case SecurityReviewRefKindCredential:
+		return true
+	case SecurityReviewRefKindEmail:
+		return true
+	case SecurityReviewRefKindIdentity:
+		return true
+	case SecurityReviewRefKindOfflineAccess:
+		return true
+	case SecurityReviewRefKindPersonalAccessToken:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WarningAction.
 const (
 	WarningActionDeny WarningAction = "deny"
@@ -647,6 +701,18 @@ type CreatePersonalAccessToken struct {
 
 	// Scopes 権限の名前（`<リソース>:<操作>`、`x:*` も可）
 	Scopes []string `json:"scopes"`
+}
+
+// DeviceBlock defines model for DeviceBlock.
+type DeviceBlock struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// DeviceId 締め出した端末の ID（`/v1/me/devices` の id。端末の記録は後で消えていることがある）
+	DeviceId  *string   `json:"device_id,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id 締め出しの ID（dbk_…）
+	Id string `json:"id"`
 }
 
 // Error defines model for Error.
@@ -1483,18 +1549,64 @@ type SAMLStarted struct {
 	RedirectUrl string `json:"redirect_url"`
 }
 
+// SecurityReviewItem defines model for SecurityReviewItem.
+type SecurityReviewItem struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id それぞれの一覧の ID（offline_access は連携先の client_id）
+	Id   string                 `json:"id"`
+	Kind SecurityReviewItemKind `json:"kind"`
+
+	// Label 認証情報は方式、メールはアドレス（最小化モードでは空）、外部 ID は接続、PAT は名前、offline_access は連携先の名前
+	Label string `json:"label"`
+}
+
+// SecurityReviewItemKind defines model for SecurityReviewItem.Kind.
+type SecurityReviewItemKind string
+
+// SecurityReviewRef defines model for SecurityReviewRef.
+type SecurityReviewRef struct {
+	// Id それぞれの一覧の ID（offline_access は連携先の client_id）
+	Id   string                `json:"id"`
+	Kind SecurityReviewRefKind `json:"kind"`
+}
+
+// SecurityReviewRefKind defines model for SecurityReviewRef.Kind.
+type SecurityReviewRefKind string
+
+// SecurityReviewResult defines model for SecurityReviewResult.
+type SecurityReviewResult struct {
+	Id   string `json:"id"`
+	Kind string `json:"kind"`
+
+	// Result `reverted`、`not_found`、または取り消せない理由（`last_method` など）
+	Result string `json:"result"`
+}
+
 // Session defines model for Session.
 type Session struct {
 	AuthMethods     []string  `json:"auth_methods"`
 	AuthenticatedAt time.Time `json:"authenticated_at"`
 
 	// Current このリクエストのセッションか
-	Current   bool      `json:"current"`
+	Current bool `json:"current"`
+
+	// DeviceId ログインした端末の ID（`/v1/me/devices` の id。フィーチャー device_recognition が動いていて分かるときだけ）
+	DeviceId  *string   `json:"device_id,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
 
 	// Id 公開のセッション ID（ses_…）
 	Id         string    `json:"id"`
 	LastSeenAt time.Time `json:"last_seen_at"`
+
+	// LineageStartedAt 系列の最初のログインの時刻。ID の入れ替えや同じブラウザでの再ログインでは変わらない（ADR 0133）
+	LineageStartedAt *time.Time `json:"lineage_started_at,omitempty"`
+
+	// Sid ログインの系列の ID（ID を入れ替えても変わらない。アクセス履歴の sid と同じ）
+	Sid *string `json:"sid,omitempty"`
+
+	// UserAgent ログインしたときの User-Agent
+	UserAgent *string `json:"user_agent,omitempty"`
 }
 
 // StepUp 認証をやり直せば満たせる条件（フィーチャー acr。ADR 0093）。`unmet` を返すときだけ。リソースサーバーは RFC 9470 の `WWW-Authenticate: Bearer error="insufficient_user_authentication"` に、`acr_values` と `max_age` として載せられる
@@ -1596,6 +1708,23 @@ type RateLimited = Error
 
 // Unauthenticated defines model for Unauthenticated.
 type Unauthenticated = Error
+
+// CompleteDeviceBlockReleaseJSONBody defines parameters for CompleteDeviceBlockRelease.
+type CompleteDeviceBlockReleaseJSONBody struct {
+	Token string `json:"token"`
+}
+
+// RequestDeviceBlockReleaseJSONBody defines parameters for RequestDeviceBlockRelease.
+type RequestDeviceBlockReleaseJSONBody struct {
+	Email string `json:"email"`
+}
+
+// RequestDeviceBlockReleaseParams defines parameters for RequestDeviceBlockRelease.
+type RequestDeviceBlockReleaseParams struct {
+	// IAMBotToken ボットの確認（CAPTCHA・Turnstile など）のトークン（フィーチャー bot_protection。ADR 0105）。求められたときに無いか
+	// 通らなければ `403 bot_check_required`。
+	IAMBotToken *BotToken `json:"IAM-Bot-Token,omitempty"`
+}
 
 // AcceptInvitationJSONBody defines parameters for AcceptInvitation.
 type AcceptInvitationJSONBody struct {
@@ -1902,6 +2031,23 @@ type SetMyPasswordJSONBody struct {
 	Password        string  `json:"password"`
 }
 
+// GetMySecurityReviewParams defines parameters for GetMySecurityReview.
+type GetMySecurityReviewParams struct {
+	Since time.Time `form:"since" json:"since"`
+}
+
+// RevertMySecurityReviewJSONBody defines parameters for RevertMySecurityReview.
+type RevertMySecurityReviewJSONBody struct {
+	Items []SecurityReviewRef `json:"items"`
+	Since time.Time           `json:"since"`
+}
+
+// ReportMySessionJSONBody defines parameters for ReportMySession.
+type ReportMySessionJSONBody struct {
+	// BlockDevice その端末をこのアカウントで締め出すか
+	BlockDevice *bool `json:"block_device,omitempty"`
+}
+
 // ConfirmRegisterTOTPJSONBody defines parameters for ConfirmRegisterTOTP.
 type ConfirmRegisterTOTPJSONBody struct {
 	Code        string `json:"code"`
@@ -1956,6 +2102,12 @@ type RedeemRecoveryLinkJSONBody struct {
 	ReturnToken *bool  `json:"return_token,omitempty"`
 	Token       string `json:"token"`
 }
+
+// CompleteDeviceBlockReleaseJSONRequestBody defines body for CompleteDeviceBlockRelease for application/json ContentType.
+type CompleteDeviceBlockReleaseJSONRequestBody CompleteDeviceBlockReleaseJSONBody
+
+// RequestDeviceBlockReleaseJSONRequestBody defines body for RequestDeviceBlockRelease for application/json ContentType.
+type RequestDeviceBlockReleaseJSONRequestBody RequestDeviceBlockReleaseJSONBody
 
 // AcceptInvitationJSONRequestBody defines body for AcceptInvitation for application/json ContentType.
 type AcceptInvitationJSONRequestBody AcceptInvitationJSONBody
@@ -2125,6 +2277,12 @@ type SetMyPasswordJSONRequestBody SetMyPasswordJSONBody
 // CreateMyPersonalAccessTokenJSONRequestBody defines body for CreateMyPersonalAccessToken for application/json ContentType.
 type CreateMyPersonalAccessTokenJSONRequestBody = CreatePersonalAccessToken
 
+// RevertMySecurityReviewJSONRequestBody defines body for RevertMySecurityReview for application/json ContentType.
+type RevertMySecurityReviewJSONRequestBody RevertMySecurityReviewJSONBody
+
+// ReportMySessionJSONRequestBody defines body for ReportMySession for application/json ContentType.
+type ReportMySessionJSONRequestBody ReportMySessionJSONBody
+
 // ConfirmRegisterTOTPJSONRequestBody defines body for ConfirmRegisterTOTP for application/json ContentType.
 type ConfirmRegisterTOTPJSONRequestBody ConfirmRegisterTOTPJSONBody
 
@@ -2154,6 +2312,12 @@ type ServerInterface interface {
 	// GetHealth ヘルスチェック
 	// (GET /healthz)
 	GetHealth(w http.ResponseWriter, r *http.Request)
+	// CompleteDeviceBlockRelease 解除のリンクのトークンで、端末の締め出しを解く（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/device-blocks:release)
+	CompleteDeviceBlockRelease(w http.ResponseWriter, r *http.Request)
+	// RequestDeviceBlockRelease 締め出された端末から、締め出しの解除を頼む（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/device-blocks:request-release)
+	RequestDeviceBlockRelease(w http.ResponseWriter, r *http.Request, params RequestDeviceBlockReleaseParams)
 	// AcceptInvitation 招待を受け入れる（4.4）
 	// (POST /v1/invitations:accept)
 	AcceptInvitation(w http.ResponseWriter, r *http.Request)
@@ -2259,6 +2423,12 @@ type ServerInterface interface {
 	// CompleteEnrollCredential 認証方式のプラグインの認証情報の登録を完了する
 	// (POST /v1/me/credentials/{method}:enroll-complete)
 	CompleteEnrollCredential(w http.ResponseWriter, r *http.Request, method string)
+	// ListMyDeviceBlocks 本人が締め出した端末の一覧（期限の切れていないもの。フィーチャー takeover_response。ADR 0133）
+	// (GET /v1/me/device-blocks)
+	ListMyDeviceBlocks(w http.ResponseWriter, r *http.Request)
+	// RemoveMyDeviceBlock 端末の締め出しを解く（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/me/device-blocks/{id}:remove)
+	RemoveMyDeviceBlock(w http.ResponseWriter, r *http.Request, id string)
 	// ListMyDevices 本人がログインした端末の一覧（フィーチャー device_recognition。ADR 0105）
 	// (GET /v1/me/devices)
 	ListMyDevices(w http.ResponseWriter, r *http.Request)
@@ -2493,9 +2663,18 @@ type ServerInterface interface {
 	// RegenerateMyRecoveryCodes リカバリーコードを作り直す
 	// (POST /v1/me/recovery-codes:regenerate)
 	RegenerateMyRecoveryCodes(w http.ResponseWriter, r *http.Request)
+	// GetMySecurityReview 乗っ取られていた間に増えたものの見直し（フィーチャー takeover_response。ADR 0133）
+	// (GET /v1/me/security-review)
+	GetMySecurityReview(w http.ResponseWriter, r *http.Request, params GetMySecurityReviewParams)
+	// RevertMySecurityReview 見直しで選んだものをまとめて取り消す（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/me/security-review:revert)
+	RevertMySecurityReview(w http.ResponseWriter, r *http.Request)
 	// ListMySessions 本人の有効なセッションの一覧
 	// (GET /v1/me/sessions)
 	ListMySessions(w http.ResponseWriter, r *http.Request)
+	// ReportMySession 本人のセッションを「自分ではない」と報告する（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/me/sessions/{id}:report)
+	ReportMySession(w http.ResponseWriter, r *http.Request, id string)
 	// RevokeMySession 本人のセッションを失効させる
 	// (POST /v1/me/sessions/{id}:revoke)
 	RevokeMySession(w http.ResponseWriter, r *http.Request, id string)
@@ -2568,6 +2747,61 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CompleteDeviceBlockRelease operation middleware
+func (siw *ServerInterfaceWrapper) CompleteDeviceBlockRelease(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CompleteDeviceBlockRelease(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestDeviceBlockRelease operation middleware
+func (siw *ServerInterfaceWrapper) RequestDeviceBlockRelease(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RequestDeviceBlockReleaseParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "IAM-Bot-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("IAM-Bot-Token")]; found {
+		var IAMBotToken BotToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "IAM-Bot-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "IAM-Bot-Token", valueList[0], &IAMBotToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "IAM-Bot-Token", Err: err})
+			return
+		}
+
+		params.IAMBotToken = &IAMBotToken
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestDeviceBlockRelease(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3429,6 +3663,46 @@ func (siw *ServerInterfaceWrapper) CompleteEnrollCredential(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CompleteEnrollCredential(w, r, method)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyDeviceBlocks operation middleware
+func (siw *ServerInterfaceWrapper) ListMyDeviceBlocks(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyDeviceBlocks(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveMyDeviceBlock operation middleware
+func (siw *ServerInterfaceWrapper) RemoveMyDeviceBlock(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveMyDeviceBlock(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5567,11 +5841,84 @@ func (siw *ServerInterfaceWrapper) RegenerateMyRecoveryCodes(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// GetMySecurityReview operation middleware
+func (siw *ServerInterfaceWrapper) GetMySecurityReview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMySecurityReviewParams
+
+	// ------------- Required query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMySecurityReview(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevertMySecurityReview operation middleware
+func (siw *ServerInterfaceWrapper) RevertMySecurityReview(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevertMySecurityReview(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMySessions operation middleware
 func (siw *ServerInterfaceWrapper) ListMySessions(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMySessions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportMySession operation middleware
+func (siw *ServerInterfaceWrapper) ReportMySession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportMySession(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6012,6 +6359,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recovery/email:start", wrapper.StartEmailRecovery)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/lock-release:request", wrapper.RequestLockRelease)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/lock-release:complete", wrapper.CompleteLockRelease)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/device-blocks:request-release", wrapper.RequestDeviceBlockRelease)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/device-blocks:release", wrapper.CompleteDeviceBlockRelease)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recovery/email:verify", wrapper.VerifyEmailRecovery)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recovery/link:redeem", wrapper.RedeemRecoveryLink)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/recovery:complete", wrapper.CompleteRecovery)
@@ -6022,6 +6371,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/sessions", wrapper.ListMySessions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/sessions/{id}:revoke", wrapper.RevokeMySession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/sessions/{id}:report", wrapper.ReportMySession)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/security-review", wrapper.GetMySecurityReview)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/security-review:revert", wrapper.RevertMySecurityReview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/device-blocks", wrapper.ListMyDeviceBlocks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/device-blocks/{id}:remove", wrapper.RemoveMyDeviceBlock)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/devices", wrapper.ListMyDevices)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/me/devices/{id}", wrapper.ForgetMyDevice)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/access-history", wrapper.ListMyAccessHistory)
@@ -6212,6 +6566,124 @@ func (response GetHealth503JSONResponse) VisitGetHealthResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteDeviceBlockReleaseRequestObject struct {
+	Body *CompleteDeviceBlockReleaseJSONRequestBody
+}
+
+type CompleteDeviceBlockReleaseResponseObject interface {
+	VisitCompleteDeviceBlockReleaseResponse(w http.ResponseWriter) error
+}
+
+type CompleteDeviceBlockRelease204Response struct {
+}
+
+func (response CompleteDeviceBlockRelease204Response) VisitCompleteDeviceBlockReleaseResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type CompleteDeviceBlockRelease400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CompleteDeviceBlockRelease400JSONResponse) VisitCompleteDeviceBlockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteDeviceBlockRelease404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CompleteDeviceBlockRelease404JSONResponse) VisitCompleteDeviceBlockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestDeviceBlockReleaseRequestObject struct {
+	Params RequestDeviceBlockReleaseParams
+	Body   *RequestDeviceBlockReleaseJSONRequestBody
+}
+
+type RequestDeviceBlockReleaseResponseObject interface {
+	VisitRequestDeviceBlockReleaseResponse(w http.ResponseWriter) error
+}
+
+type RequestDeviceBlockRelease202Response struct {
+}
+
+func (response RequestDeviceBlockRelease202Response) VisitRequestDeviceBlockReleaseResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type RequestDeviceBlockRelease400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RequestDeviceBlockRelease400JSONResponse) VisitRequestDeviceBlockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestDeviceBlockRelease403JSONResponse struct{ BotCheckRequiredJSONResponse }
+
+func (response RequestDeviceBlockRelease403JSONResponse) VisitRequestDeviceBlockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestDeviceBlockRelease404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RequestDeviceBlockRelease404JSONResponse) VisitRequestDeviceBlockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestDeviceBlockRelease429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response RequestDeviceBlockRelease429JSONResponse) VisitRequestDeviceBlockReleaseResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -8642,6 +9114,115 @@ func (response CompleteEnrollCredential429JSONResponse) VisitCompleteEnrollCrede
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
 	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyDeviceBlocksRequestObject struct {
+}
+
+type ListMyDeviceBlocksResponseObject interface {
+	VisitListMyDeviceBlocksResponse(w http.ResponseWriter) error
+}
+
+type ListMyDeviceBlocks200JSONResponse struct {
+	Blocks []DeviceBlock `json:"blocks"`
+}
+
+func (response ListMyDeviceBlocks200JSONResponse) VisitListMyDeviceBlocksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyDeviceBlocks401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListMyDeviceBlocks401JSONResponse) VisitListMyDeviceBlocksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyDeviceBlocks404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ListMyDeviceBlocks404JSONResponse) VisitListMyDeviceBlocksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMyDeviceBlockRequestObject struct {
+	Id string `json:"id"`
+}
+
+type RemoveMyDeviceBlockResponseObject interface {
+	VisitRemoveMyDeviceBlockResponse(w http.ResponseWriter) error
+}
+
+type RemoveMyDeviceBlock204Response struct {
+}
+
+func (response RemoveMyDeviceBlock204Response) VisitRemoveMyDeviceBlockResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemoveMyDeviceBlock401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RemoveMyDeviceBlock401JSONResponse) VisitRemoveMyDeviceBlockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMyDeviceBlock403JSONResponse struct{ DeniedJSONResponse }
+
+func (response RemoveMyDeviceBlock403JSONResponse) VisitRemoveMyDeviceBlockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveMyDeviceBlock404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RemoveMyDeviceBlock404JSONResponse) VisitRemoveMyDeviceBlockResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -14157,6 +14738,139 @@ func (response RegenerateMyRecoveryCodes401JSONResponse) VisitRegenerateMyRecove
 	return err
 }
 
+type GetMySecurityReviewRequestObject struct {
+	Params GetMySecurityReviewParams
+}
+
+type GetMySecurityReviewResponseObject interface {
+	VisitGetMySecurityReviewResponse(w http.ResponseWriter) error
+}
+
+type GetMySecurityReview200JSONResponse struct {
+	Items []SecurityReviewItem `json:"items"`
+	Since time.Time            `json:"since"`
+}
+
+func (response GetMySecurityReview200JSONResponse) VisitGetMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMySecurityReview401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetMySecurityReview401JSONResponse) VisitGetMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMySecurityReview404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMySecurityReview404JSONResponse) VisitGetMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevertMySecurityReviewRequestObject struct {
+	Body *RevertMySecurityReviewJSONRequestBody
+}
+
+type RevertMySecurityReviewResponseObject interface {
+	VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error
+}
+
+type RevertMySecurityReview200JSONResponse struct {
+	Results []SecurityReviewResult `json:"results"`
+}
+
+func (response RevertMySecurityReview200JSONResponse) VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevertMySecurityReview400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response RevertMySecurityReview400JSONResponse) VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevertMySecurityReview401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response RevertMySecurityReview401JSONResponse) VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevertMySecurityReview403JSONResponse struct{ DeniedJSONResponse }
+
+func (response RevertMySecurityReview403JSONResponse) VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevertMySecurityReview404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response RevertMySecurityReview404JSONResponse) VisitRevertMySecurityReviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMySessionsRequestObject struct {
 }
 
@@ -14194,6 +14908,93 @@ func (response ListMySessions401JSONResponse) VisitListMySessionsResponse(w http
 	return err
 }
 
+type ReportMySessionRequestObject struct {
+	Id   string `json:"id"`
+	Body *ReportMySessionJSONRequestBody
+}
+
+type ReportMySessionResponseObject interface {
+	VisitReportMySessionResponse(w http.ResponseWriter) error
+}
+
+type ReportMySession200JSONResponse struct {
+	Block *DeviceBlock `json:"block,omitempty"`
+
+	// Revoked 失効させたセッションの数
+	Revoked int `json:"revoked"`
+
+	// Since 報告した系列が始まった時刻。`GET /v1/me/security-review` の `since` に渡す
+	Since *time.Time `json:"since,omitempty"`
+}
+
+func (response ReportMySession200JSONResponse) VisitReportMySessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportMySession400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ReportMySession400JSONResponse) VisitReportMySessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportMySession401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ReportMySession401JSONResponse) VisitReportMySessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportMySession403JSONResponse struct{ DeniedJSONResponse }
+
+func (response ReportMySession403JSONResponse) VisitReportMySessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportMySession404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ReportMySession404JSONResponse) VisitReportMySessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RevokeMySessionRequestObject struct {
 	Id string `json:"id"`
 }
@@ -14220,6 +15021,20 @@ func (response RevokeMySession401JSONResponse) VisitRevokeMySessionResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeMySession403JSONResponse struct{ DeniedJSONResponse }
+
+func (response RevokeMySession403JSONResponse) VisitRevokeMySessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -15044,6 +15859,12 @@ type StrictServerInterface interface {
 	// GetHealth ヘルスチェック
 	// (GET /healthz)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
+	// CompleteDeviceBlockRelease 解除のリンクのトークンで、端末の締め出しを解く（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/device-blocks:release)
+	CompleteDeviceBlockRelease(ctx context.Context, request CompleteDeviceBlockReleaseRequestObject) (CompleteDeviceBlockReleaseResponseObject, error)
+	// RequestDeviceBlockRelease 締め出された端末から、締め出しの解除を頼む（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/device-blocks:request-release)
+	RequestDeviceBlockRelease(ctx context.Context, request RequestDeviceBlockReleaseRequestObject) (RequestDeviceBlockReleaseResponseObject, error)
 	// AcceptInvitation 招待を受け入れる（4.4）
 	// (POST /v1/invitations:accept)
 	AcceptInvitation(ctx context.Context, request AcceptInvitationRequestObject) (AcceptInvitationResponseObject, error)
@@ -15149,6 +15970,12 @@ type StrictServerInterface interface {
 	// CompleteEnrollCredential 認証方式のプラグインの認証情報の登録を完了する
 	// (POST /v1/me/credentials/{method}:enroll-complete)
 	CompleteEnrollCredential(ctx context.Context, request CompleteEnrollCredentialRequestObject) (CompleteEnrollCredentialResponseObject, error)
+	// ListMyDeviceBlocks 本人が締め出した端末の一覧（期限の切れていないもの。フィーチャー takeover_response。ADR 0133）
+	// (GET /v1/me/device-blocks)
+	ListMyDeviceBlocks(ctx context.Context, request ListMyDeviceBlocksRequestObject) (ListMyDeviceBlocksResponseObject, error)
+	// RemoveMyDeviceBlock 端末の締め出しを解く（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/me/device-blocks/{id}:remove)
+	RemoveMyDeviceBlock(ctx context.Context, request RemoveMyDeviceBlockRequestObject) (RemoveMyDeviceBlockResponseObject, error)
 	// ListMyDevices 本人がログインした端末の一覧（フィーチャー device_recognition。ADR 0105）
 	// (GET /v1/me/devices)
 	ListMyDevices(ctx context.Context, request ListMyDevicesRequestObject) (ListMyDevicesResponseObject, error)
@@ -15383,9 +16210,18 @@ type StrictServerInterface interface {
 	// RegenerateMyRecoveryCodes リカバリーコードを作り直す
 	// (POST /v1/me/recovery-codes:regenerate)
 	RegenerateMyRecoveryCodes(ctx context.Context, request RegenerateMyRecoveryCodesRequestObject) (RegenerateMyRecoveryCodesResponseObject, error)
+	// GetMySecurityReview 乗っ取られていた間に増えたものの見直し（フィーチャー takeover_response。ADR 0133）
+	// (GET /v1/me/security-review)
+	GetMySecurityReview(ctx context.Context, request GetMySecurityReviewRequestObject) (GetMySecurityReviewResponseObject, error)
+	// RevertMySecurityReview 見直しで選んだものをまとめて取り消す（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/me/security-review:revert)
+	RevertMySecurityReview(ctx context.Context, request RevertMySecurityReviewRequestObject) (RevertMySecurityReviewResponseObject, error)
 	// ListMySessions 本人の有効なセッションの一覧
 	// (GET /v1/me/sessions)
 	ListMySessions(ctx context.Context, request ListMySessionsRequestObject) (ListMySessionsResponseObject, error)
+	// ReportMySession 本人のセッションを「自分ではない」と報告する（フィーチャー takeover_response。ADR 0133）
+	// (POST /v1/me/sessions/{id}:report)
+	ReportMySession(ctx context.Context, request ReportMySessionRequestObject) (ReportMySessionResponseObject, error)
 	// RevokeMySession 本人のセッションを失効させる
 	// (POST /v1/me/sessions/{id}:revoke)
 	RevokeMySession(ctx context.Context, request RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)
@@ -15510,6 +16346,70 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetHealthResponseObject); ok {
 		if err := validResponse.VisitGetHealthResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CompleteDeviceBlockRelease operation middleware
+func (sh *strictHandler) CompleteDeviceBlockRelease(w http.ResponseWriter, r *http.Request) {
+	var request CompleteDeviceBlockReleaseRequestObject
+
+	var body CompleteDeviceBlockReleaseJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CompleteDeviceBlockRelease(ctx, request.(CompleteDeviceBlockReleaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CompleteDeviceBlockRelease")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CompleteDeviceBlockReleaseResponseObject); ok {
+		if err := validResponse.VisitCompleteDeviceBlockReleaseResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RequestDeviceBlockRelease operation middleware
+func (sh *strictHandler) RequestDeviceBlockRelease(w http.ResponseWriter, r *http.Request, params RequestDeviceBlockReleaseParams) {
+	var request RequestDeviceBlockReleaseRequestObject
+
+	request.Params = params
+
+	var body RequestDeviceBlockReleaseJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RequestDeviceBlockRelease(ctx, request.(RequestDeviceBlockReleaseRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestDeviceBlockRelease")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RequestDeviceBlockReleaseResponseObject); ok {
+		if err := validResponse.VisitRequestDeviceBlockReleaseResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -16561,6 +17461,56 @@ func (sh *strictHandler) CompleteEnrollCredential(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CompleteEnrollCredentialResponseObject); ok {
 		if err := validResponse.VisitCompleteEnrollCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyDeviceBlocks operation middleware
+func (sh *strictHandler) ListMyDeviceBlocks(w http.ResponseWriter, r *http.Request) {
+	var request ListMyDeviceBlocksRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListMyDeviceBlocks(ctx, request.(ListMyDeviceBlocksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyDeviceBlocks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyDeviceBlocksResponseObject); ok {
+		if err := validResponse.VisitListMyDeviceBlocksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveMyDeviceBlock operation middleware
+func (sh *strictHandler) RemoveMyDeviceBlock(w http.ResponseWriter, r *http.Request, id string) {
+	var request RemoveMyDeviceBlockRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RemoveMyDeviceBlock(ctx, request.(RemoveMyDeviceBlockRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveMyDeviceBlock")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveMyDeviceBlockResponseObject); ok {
+		if err := validResponse.VisitRemoveMyDeviceBlockResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -18817,6 +19767,63 @@ func (sh *strictHandler) RegenerateMyRecoveryCodes(w http.ResponseWriter, r *htt
 	}
 }
 
+// GetMySecurityReview operation middleware
+func (sh *strictHandler) GetMySecurityReview(w http.ResponseWriter, r *http.Request, params GetMySecurityReviewParams) {
+	var request GetMySecurityReviewRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMySecurityReview(ctx, request.(GetMySecurityReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMySecurityReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMySecurityReviewResponseObject); ok {
+		if err := validResponse.VisitGetMySecurityReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevertMySecurityReview operation middleware
+func (sh *strictHandler) RevertMySecurityReview(w http.ResponseWriter, r *http.Request) {
+	var request RevertMySecurityReviewRequestObject
+
+	var body RevertMySecurityReviewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RevertMySecurityReview(ctx, request.(RevertMySecurityReviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevertMySecurityReview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevertMySecurityReviewResponseObject); ok {
+		if err := validResponse.VisitRevertMySecurityReviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMySessions operation middleware
 func (sh *strictHandler) ListMySessions(w http.ResponseWriter, r *http.Request) {
 	var request ListMySessionsRequestObject
@@ -18834,6 +19841,42 @@ func (sh *strictHandler) ListMySessions(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMySessionsResponseObject); ok {
 		if err := validResponse.VisitListMySessionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReportMySession operation middleware
+func (sh *strictHandler) ReportMySession(w http.ResponseWriter, r *http.Request, id string) {
+	var request ReportMySessionRequestObject
+
+	request.Id = id
+
+	var body ReportMySessionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReportMySession(ctx, request.(ReportMySessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportMySession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportMySessionResponseObject); ok {
+		if err := validResponse.VisitReportMySessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

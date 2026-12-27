@@ -121,6 +121,7 @@ var cleaners = map[string]cleaner{
 	feature.Impersonation: impersonationCleaner,
 	// 端末の記録を消す（ADR 0105）。ロックアウトとボット対策の状態は EphemeralStore にあり、期限で消える。
 	feature.DeviceRecognition: deviceCleaner,
+	feature.TakeoverResponse:  deviceBlockCleaner,
 	// 普段の接続元の一覧を消す（ADR 0128）。系列の状態は EphemeralStore にあり、期限で消える。
 	feature.SessionBinding: networkProfileCleaner,
 	// 本人のアクセス履歴を消す（ADR 0132）。

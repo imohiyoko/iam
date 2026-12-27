@@ -116,6 +116,10 @@ security:
     validity_max_delay: 30s  # 失効などが検証に反映されるまでの遅れの上限
     rotation_interval: 1h    # Cookie のセッションの ID を入れ替える間隔（0 で入れ替えない）
     rotation_grace: 1m       # 入れ替え前の ID を使える猶予
+  # 本人が乗っ取りに気づいて止める（フィーチャー takeover_response。ADR 0133）。「自分ではない」の報告で締め出した端末は、
+  # このアカウントには block_ttl の間入れない。
+  # takeover:
+  #   block_ttl: 2160h     # 90 日（400 日以下）
   # ログインの後のセッションの端末・接続元の監視（フィーチャー session_binding。ADR 0128）。
   # 見つけた兆候はいつも監査ログ session.anomaly_detected に残す。actions の既定は空（記録だけ）で、足せるのは
   # risk（系列のリスクを score まで上げ、要件の risk_at_most で step-up）・revoke（系列を失効）・notify（本人に知らせる）。

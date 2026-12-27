@@ -68,17 +68,19 @@ type state struct {
 	accessHistory map[string]port.AccessHistoryEntry
 	// accessHistoryPosition は監査ログを読んだ位置（キーは "" だけ）。
 	accessHistoryPosition map[string]port.AccessHistoryPosition
-	recoveryCodes         map[string]port.RecoveryCode
-	suspensions           map[string]port.Suspension
-	scheduled             map[string]port.ScheduledEvent
-	connections           map[string]port.Connection
-	sessions              map[string]port.Session
-	accounts              map[string]port.ServiceAccount
-	credentials           map[string]port.ServiceAccountCredential
-	saTokens              map[string]port.ServiceAccountToken
-	roleBindings          map[string]port.RoleBinding
-	roles                 map[string]port.Role
-	groups                map[string]port.Group
+	// deviceBlocks は本人が締め出した端末（ADR 0133）。キーは内部 ID。
+	deviceBlocks  map[string]port.DeviceBlock
+	recoveryCodes map[string]port.RecoveryCode
+	suspensions   map[string]port.Suspension
+	scheduled     map[string]port.ScheduledEvent
+	connections   map[string]port.Connection
+	sessions      map[string]port.Session
+	accounts      map[string]port.ServiceAccount
+	credentials   map[string]port.ServiceAccountCredential
+	saTokens      map[string]port.ServiceAccountToken
+	roleBindings  map[string]port.RoleBinding
+	roles         map[string]port.Role
+	groups        map[string]port.Group
 	// groupMembers のキーは group_id + member_type + member_id。
 	groupMembers map[string]port.GroupMember
 	// groupClosure のキーは realm_id + group_id + ancestor_id。値は depth。
@@ -147,10 +149,9 @@ func New(clk clock.Clock) *Storage {
 		realms: map[string]port.Realm{}, features: map[string]port.FeatureRecord{},
 		dataKeys: map[string]port.DataKey{}, auditKeys: map[string]port.DataKey{}, outboxIx: map[string]int{},
 		users: map[string]port.User{}, emails: map[string]port.UserEmail{}, identities: map[string]port.Identity{},
-		authnCreds: map[string]port.Credential{}, retiredLookups: map[string]port.RetiredLookup{}, devices: map[string]port.KnownDevice{}, networkProfiles: map[string]port.NetworkProfile{},
-		accessHistory:         map[string]port.AccessHistoryEntry{},
-		accessHistoryPosition: map[string]port.AccessHistoryPosition{},
-		suspensions:           map[string]port.Suspension{}, scheduled: map[string]port.ScheduledEvent{}, recoveryCodes: map[string]port.RecoveryCode{},
+		authnCreds: map[string]port.Credential{}, retiredLookups: map[string]port.RetiredLookup{}, devices: map[string]port.KnownDevice{}, networkProfiles: map[string]port.NetworkProfile{}, deviceBlocks: map[string]port.DeviceBlock{},
+		accessHistory: map[string]port.AccessHistoryEntry{}, accessHistoryPosition: map[string]port.AccessHistoryPosition{},
+		suspensions: map[string]port.Suspension{}, scheduled: map[string]port.ScheduledEvent{}, recoveryCodes: map[string]port.RecoveryCode{},
 		connections: map[string]port.Connection{}, sessions: map[string]port.Session{},
 		accounts: map[string]port.ServiceAccount{}, credentials: map[string]port.ServiceAccountCredential{},
 		saTokens:     map[string]port.ServiceAccountToken{},
@@ -223,6 +224,7 @@ func (t *tx) Credentials() port.CredentialRepo               { return authnCrede
 func (t *tx) KnownDevices() port.KnownDeviceRepo             { return knownDevices{t} }
 func (t *tx) NetworkProfiles() port.NetworkProfileRepo       { return networkProfiles{t} }
 func (t *tx) AccessHistory() port.AccessHistoryRepo          { return accessHistory{t} }
+func (t *tx) DeviceBlocks() port.DeviceBlockRepo             { return deviceBlocks{t} }
 func (t *tx) RecoveryCodes() port.RecoveryCodeRepo           { return recoveryCodes{t} }
 func (t *tx) Suspensions() port.SuspensionRepo               { return suspensions{t} }
 func (t *tx) ScheduledEvents() port.ScheduledEventRepo       { return scheduledEvents{t} }

@@ -55,6 +55,8 @@ type Tx interface {
 	NetworkProfiles() NetworkProfileRepo
 	// AccessHistory は本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132）。
 	AccessHistory() AccessHistoryRepo
+	// DeviceBlocks は本人が締め出した端末（フィーチャー takeover_response。ADR 0133）。
+	DeviceBlocks() DeviceBlockRepo
 	RecoveryCodes() RecoveryCodeRepo
 	Suspensions() SuspensionRepo
 	ScheduledEvents() ScheduledEventRepo
