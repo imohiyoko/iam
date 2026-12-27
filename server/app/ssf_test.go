@@ -290,3 +290,68 @@ func TestSSFReceiver(t *testing.T) {
 		t.Fatalf("push after delete: %d", code)
 	}
 }
+
+// iam でログインした人を iam の sub（公開 ID）で指す risk-level-change は、その人のセッションに点数を入れる（ADR 0147 の追記）。
+// MDM の管理者の振る舞いの検知が送る形。点数を入れるだけで、セッションは止めない。
+func TestSSFReceiverRiskForOwnSubject(t *testing.T) {
+	l := featureEnv(t, nil, feature.SSFReceiver)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	res, cookie := l.login(t, "sam@example.com")
+	userID := res["user_id"].(string)
+	if code, out := l.adminDo(t, "PUT", owner, "/v1/admin/risk-types/usage.anomaly", map[string]any{"enabled": true}); code != 200 {
+		t.Fatalf("risk type: %d %v", code, out)
+	}
+	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _ := jwk.Import[jwk.Key](priv.Public())
+	sk, _ := jwk.Import[jwk.Key](priv)
+	_ = pub.Set(jwk.KeyIDKey, "k1")
+	_ = sk.Set(jwk.KeyIDKey, "k1")
+	set := jwk.NewSet()
+	_ = set.AddKey(pub)
+	jwks, _ := json.Marshal(set)
+	const iss, aud = "https://mdm.example.net", "https://dns.example.net"
+	code, tr := l.admin(t, "/v1/admin/ssf/transmitters", owner, map[string]any{"name": "mdm", "issuer": iss, "jwks": json.RawMessage(jwks),
+		"audience": []string{aud}, "allowed_actions": []string{"set_risk"}, "risk_type": "usage.anomaly"})
+	if code != 201 {
+		t.Fatalf("create transmitter: %d %v", code, tr)
+	}
+	send := func(jti, subIss, level string) {
+		t.Helper()
+		claims, _ := json.Marshal(map[string]any{"iss": iss, "aud": aud, "iat": l.a.deps.Clock.Now().Unix(), "jti": jti,
+			"sub_id": map[string]any{"format": "iss_sub", "iss": subIss, "sub": userID},
+			"events": map[string]any{ssf.EventRiskLevelChange: map[string]any{"principal": "USER", "current_level": level, "risk_reason": "usage.sensitive_breadth"}}})
+		h := jws.NewHeaders()
+		_ = h.Set(jws.TypeKey, ssf.SETType)
+		b, err := jws.Sign(claims, jws.WithKey(jwa.ES256(), sk, jws.WithProtectedHeaders(h)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("POST", tr["push_endpoint"].(string)[len(testIssuer):], strings.NewReader(string(b)))
+		r.Header.Set("Content-Type", "application/secevent+jwt")
+		r.Header.Set("Authorization", "Bearer "+tr["push_token"].(string))
+		w := httptest.NewRecorder()
+		l.a.PublicHandler().ServeHTTP(w, r)
+		if w.Code != 202 {
+			t.Fatalf("push: %d %s", w.Code, w.Body)
+		}
+	}
+	risk := func() int { return l.sessionRisks(t, userID)[0]["usage.anomaly"] }
+	send("other", "https://other-idp.example", "HIGH") // ほかの IdP の sub は結び付けない
+	if got := risk(); got != 0 {
+		t.Fatalf("risk from a foreign issuer: %d", got)
+	}
+	send("high", testIssuer, "HIGH")
+	if got := risk(); got != 80 {
+		t.Fatalf("risk after HIGH: %d", got)
+	}
+	if status, _ := l.me(t, cookie); status != 200 {
+		t.Fatalf("set_risk should not end the session: %d", status)
+	}
+	send("low", testIssuer, "LOW")
+	if got := risk(); got != 0 {
+		t.Fatalf("risk after LOW: %d", got)
+	}
+}

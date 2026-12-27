@@ -483,6 +483,46 @@ func TestReceiveRiskLevelChange(t *testing.T) {
 	})
 }
 
+// iam でログインした人を iam の sub（公開 ID）で指す送信側（MDM の管理者の振る舞いの検知など）。iss が iam 自身なら引き、
+// ほかの iss は connection なしには結び付けない。
+func TestReceiveOwnIssuerSubject(t *testing.T) {
+	k := testkit.New(t)
+	u := k.SeedUser(t)
+	fx := &effects{}
+	const own = "https://iam.example.com"
+	r := &ssf.Receiver{Storage: k.Storage, Replay: k.Cache, Clock: k.Clock, Effects: fx, Issuer: own}
+	key := newSigner(t, "tx-1")
+	var tid, tok string
+	k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		tr, tk, err := r.CreateTransmitter(ctx, tx, k.RealmID, ssf.TransmitterInput{Name: "mdm", Issuer: txIss, Enabled: true,
+			TransmitterConfig: ssf.TransmitterConfig{JWKS: key.jwks, Audience: []string{rpAud}, AllowedActions: []string{ssf.ActionSetRisk},
+				RiskType: "usage.anomaly"}}, audit.Actor{Type: "user", ID: "usr_op"}, "req")
+		tid, tok = tr.ID, tk
+		return err
+	})
+	for i, c := range []struct {
+		iss, sub, outcome string
+	}{
+		{own, u.PublicID, ssf.OutcomeApplied},
+		{"https://other.example.com", u.PublicID, ssf.OutcomeUnknownSubject},
+		{own, "usr_missing", ssf.OutcomeUnknownSubject},
+	} {
+		body := key.sign(t, ssf.SETType, map[string]any{"iss": txIss, "aud": rpAud, "iat": k.Clock.Now().Unix(), "jti": fmt.Sprint("own-", i),
+			"sub_id": map[string]any{"format": "iss_sub", "iss": c.iss, "sub": c.sub},
+			"events": map[string]any{ssf.EventRiskLevelChange: map[string]any{"principal": "USER", "current_level": "HIGH"}}})
+		got, err := r.Receive(context.Background(), k.RealmID, tid, tok, body, "req")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Outcome != c.outcome {
+			t.Errorf("%s %s: outcome %s, want %s", c.iss, c.sub, got.Outcome, c.outcome)
+		}
+	}
+	if want := []string{"set_risk(usage.anomaly=80):" + u.PublicID}; !slices.Equal(fx.calls, want) {
+		t.Fatalf("calls = %v", fx.calls)
+	}
+}
+
 func TestTransmitterRegistration(t *testing.T) {
 	k := testkit.New(t)
 	r := &ssf.Receiver{Storage: k.Storage, Replay: k.Cache, Clock: k.Clock}

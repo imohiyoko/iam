@@ -99,7 +99,7 @@ iam は次の 2 つの役を持つ。
 - `jwks_uri` は 10 分覚え、確かめられなければ 1 分以上前に取ったものに限り 1 度だけ取り直す。取れなければ 503（送り直してもらう）
 - 同じ `jti`（送信側ごと）は 1 度だけ動かす（EphemeralStore に `iat` の上限 + 2 分覚える）。2 度目は何もせず 202。動かすのに失敗したら
   忘れて、送り直しでもう一度試す
-- 対象は realm の有効なユーザーに結び付ける：確認済みのメール、`subject_connection` の外部 ID の `iss_sub`、`complex` の `user`。
+- 対象は realm の有効なユーザーに結び付ける：確認済みのメール、`subject_connection` の外部 ID の `iss_sub`、`iss` が自分の issuer の `iss_sub`（公開 ID。ADR 0147 の追記）、`complex` の `user`。
   結び付かなければ動かさない（`unknown_subject`。応答は 202 で、ユーザーがいるかどうかを送信側に見せない）
 - 動作（`allowed_actions` に無いものは行わない）：
 
