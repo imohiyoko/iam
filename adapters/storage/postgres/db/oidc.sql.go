@@ -131,32 +131,33 @@ func (q *Queries) CreateClient(ctx context.Context, arg CreateClientParams) erro
 
 const createGrant = `-- name: CreateGrant :exec
 INSERT INTO authn_oidc_grants (id, realm_id, client_id, user_id, org_id, sid, scopes, auth_methods, auth_time, created_at, expires_at, revoked_at, revoke_reason, acr,
-    exchange, parent_id, actor_user_id, act, audiences, offline, auth_credential_ids)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+    exchange, parent_id, actor_user_id, act, audiences, offline, auth_credential_ids, impersonation_request_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
 `
 
 type CreateGrantParams struct {
-	ID                string
-	RealmID           string
-	ClientID          string
-	UserID            string
-	OrgID             string
-	Sid               string
-	Scopes            string
-	AuthMethods       string
-	AuthTime          string
-	CreatedAt         string
-	ExpiresAt         string
-	RevokedAt         sql.NullString
-	RevokeReason      string
-	Acr               string
-	Exchange          string
-	ParentID          string
-	ActorUserID       string
-	Act               []byte
-	Audiences         string
-	Offline           int64
-	AuthCredentialIds string
+	ID                     string
+	RealmID                string
+	ClientID               string
+	UserID                 string
+	OrgID                  string
+	Sid                    string
+	Scopes                 string
+	AuthMethods            string
+	AuthTime               string
+	CreatedAt              string
+	ExpiresAt              string
+	RevokedAt              sql.NullString
+	RevokeReason           string
+	Acr                    string
+	Exchange               string
+	ParentID               string
+	ActorUserID            string
+	Act                    []byte
+	Audiences              string
+	Offline                int64
+	AuthCredentialIds      string
+	ImpersonationRequestID string
 }
 
 func (q *Queries) CreateGrant(ctx context.Context, arg CreateGrantParams) error {
@@ -182,6 +183,7 @@ func (q *Queries) CreateGrant(ctx context.Context, arg CreateGrantParams) error 
 		arg.Audiences,
 		arg.Offline,
 		arg.AuthCredentialIds,
+		arg.ImpersonationRequestID,
 	)
 	return err
 }
@@ -446,7 +448,7 @@ func (q *Queries) GetClientByPublicID(ctx context.Context, arg GetClientByPublic
 }
 
 const getGrant = `-- name: GetGrant :one
-SELECT id, realm_id, client_id, user_id, org_id, sid, scopes, auth_methods, auth_time, created_at, expires_at, revoked_at, revoke_reason, acr, exchange, parent_id, actor_user_id, act, audiences, offline, auth_credential_ids FROM authn_oidc_grants WHERE realm_id = $1 AND id = $2
+SELECT id, realm_id, client_id, user_id, org_id, sid, scopes, auth_methods, auth_time, created_at, expires_at, revoked_at, revoke_reason, acr, exchange, parent_id, actor_user_id, act, audiences, offline, auth_credential_ids, impersonation_request_id FROM authn_oidc_grants WHERE realm_id = $1 AND id = $2
 `
 
 type GetGrantParams struct {
@@ -479,6 +481,7 @@ func (q *Queries) GetGrant(ctx context.Context, arg GetGrantParams) (AuthnOidcGr
 		&i.Audiences,
 		&i.Offline,
 		&i.AuthCredentialIds,
+		&i.ImpersonationRequestID,
 	)
 	return i, err
 }
@@ -567,7 +570,7 @@ func (q *Queries) ListClients(ctx context.Context, realmID string) ([]AuthnClien
 }
 
 const listGrantsBySID = `-- name: ListGrantsBySID :many
-SELECT id, realm_id, client_id, user_id, org_id, sid, scopes, auth_methods, auth_time, created_at, expires_at, revoked_at, revoke_reason, acr, exchange, parent_id, actor_user_id, act, audiences, offline, auth_credential_ids FROM authn_oidc_grants WHERE realm_id = $1 AND sid = $2 ORDER BY created_at, id
+SELECT id, realm_id, client_id, user_id, org_id, sid, scopes, auth_methods, auth_time, created_at, expires_at, revoked_at, revoke_reason, acr, exchange, parent_id, actor_user_id, act, audiences, offline, auth_credential_ids, impersonation_request_id FROM authn_oidc_grants WHERE realm_id = $1 AND sid = $2 ORDER BY created_at, id
 `
 
 type ListGrantsBySIDParams struct {
@@ -606,6 +609,7 @@ func (q *Queries) ListGrantsBySID(ctx context.Context, arg ListGrantsBySIDParams
 			&i.Audiences,
 			&i.Offline,
 			&i.AuthCredentialIds,
+			&i.ImpersonationRequestID,
 		); err != nil {
 			return nil, err
 		}
@@ -621,7 +625,7 @@ func (q *Queries) ListGrantsBySID(ctx context.Context, arg ListGrantsBySIDParams
 }
 
 const listOfflineGrantsByUser = `-- name: ListOfflineGrantsByUser :many
-SELECT id, realm_id, client_id, user_id, org_id, sid, scopes, auth_methods, auth_time, created_at, expires_at, revoked_at, revoke_reason, acr, exchange, parent_id, actor_user_id, act, audiences, offline, auth_credential_ids FROM authn_oidc_grants WHERE realm_id = $1 AND user_id = $2 AND offline <> 0 ORDER BY created_at, id
+SELECT id, realm_id, client_id, user_id, org_id, sid, scopes, auth_methods, auth_time, created_at, expires_at, revoked_at, revoke_reason, acr, exchange, parent_id, actor_user_id, act, audiences, offline, auth_credential_ids, impersonation_request_id FROM authn_oidc_grants WHERE realm_id = $1 AND user_id = $2 AND offline <> 0 ORDER BY created_at, id
 `
 
 type ListOfflineGrantsByUserParams struct {
@@ -660,6 +664,7 @@ func (q *Queries) ListOfflineGrantsByUser(ctx context.Context, arg ListOfflineGr
 			&i.Audiences,
 			&i.Offline,
 			&i.AuthCredentialIds,
+			&i.ImpersonationRequestID,
 		); err != nil {
 			return nil, err
 		}

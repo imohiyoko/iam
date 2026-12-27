@@ -39,6 +39,7 @@ var authnTests = []struct {
 	{"KnownDeviceLookupConcurrent", testKnownDeviceLookupConcurrent},
 	{"NetworkProfiles", testNetworkProfiles},
 	{"AccessHistory", testAccessHistory},
+	{"ImpersonationRequests", testImpersonationRequests},
 	{"DeviceBlocks", testDeviceBlocks},
 	{"PersonalAccessTokens", testPersonalAccessTokens},
 	{"PersonalAccessTokenPolicies", testPersonalAccessTokenPolicies},

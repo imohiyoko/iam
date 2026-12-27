@@ -204,6 +204,16 @@ oidc:
     token_ttl: 10m  # なりすましのアクセストークンの寿命（1時間以下）
     max_auth_age: 5m  # 運営者が直近に認証していなければならない時間（step-up）
     min_factors: 2  # 運営者のセッションに要る認証要素の数（0〜3）
+    # 依頼（ADR 0135）。なりすましは承認済みで期限内の依頼があるときだけ許す。依頼は本人の承認（user）か、依頼者・本人以外の
+    # 運営者の承認（operators。unconsented.enabled のときだけ）で承認済みになる。代理できる時間は承認の時点から。
+    request:
+      pending_ttl: 24h     # 承認待ちの期限（1 時間〜30 日）
+      window_default: 30m  # 代理できる時間の既定（window_max 以下）。連携先ごとに交換の許可で上書きできる
+      window_max: 2h       # 代理できる時間の上限（24 時間以下）。連携先ごとの上限はこれを超えない
+    unconsented:
+      enabled: false       # 本人の許諾なしの経路（operators）を使うか
+      approvers: 1         # 依頼者・本人以外の運営者の承認の必須数（0〜3）。0 なら依頼を作った時点で承認済み
+      notify_hold_max: 90d # 本人への通知を保留できる最長（0 なら保留しない。1 年以下）
   dpop:  # DPoP（RFC 9449。フィーチャー dpop。ADR 0113）
     require_nonce: false  # true なら DPoP-Nonce で iam の nonce を求める
     proof_max_age: 5m  # 証明の iat の古さの上限（1時間以下）

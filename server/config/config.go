@@ -215,6 +215,30 @@ type Impersonation struct {
 	MaxAuthAge Duration `yaml:"max_auth_age"`
 	// MinFactors は運営者の認証の要素の数の下限（0〜3。既定 2）。
 	MinFactors int `yaml:"min_factors"`
+	// Request は依頼の時間（ADR 0135）。なりすましは承認済みで期限内の依頼があるときだけ許す。
+	Request ImpersonationRequest `yaml:"request"`
+	// Unconsented は本人の許諾なしの経路（承認の経路 operators。ADR 0135）。
+	Unconsented ImpersonationUnconsented `yaml:"unconsented"`
+}
+
+// ImpersonationRequest はなりすましの依頼の時間（ADR 0135）。
+type ImpersonationRequest struct {
+	// PendingTTL は承認待ちの期限（1 時間〜30 日。既定 24 時間）。
+	PendingTTL Duration `yaml:"pending_ttl"`
+	// WindowDefault・WindowMax は承認済みになってから代理できる時間の既定と上限（1 分〜24 時間。既定 30 分と 2 時間）。
+	// 連携先ごとの設定（交換の許可）は、この上限を超えられない。
+	WindowDefault Duration `yaml:"window_default"`
+	WindowMax     Duration `yaml:"window_max"`
+}
+
+// ImpersonationUnconsented は本人の許諾なしの経路（ADR 0135）。
+type ImpersonationUnconsented struct {
+	// Enabled なら承認の経路 operators の依頼を作れる（既定 false）。
+	Enabled bool `yaml:"enabled"`
+	// Approvers は依頼者・本人以外の運営者の承認の必須数（0〜3。既定 1）。0 なら依頼を作った時点で承認済みになる。
+	Approvers int `yaml:"approvers"`
+	// NotifyHoldMax は本人への通知を保留できる最長（0 なら保留しない。1 年以下。既定 90 日）。
+	NotifyHoldMax Duration `yaml:"notify_hold_max"`
 }
 
 // Passkey は passkey の Relying Party の設定。省略した項目は server.public_url から決める。
@@ -954,7 +978,9 @@ func Default() Config {
 		Outbox:     Outbox{Interval: Duration(time.Second), Batch: 100},
 		OrgDomains: OrgDomains{Recheck: Duration(day), Grace: Duration(7 * day)},
 		IDs:        IDs{Internal: "uuidv7", External: "random"},
-		OIDC: OIDC{Impersonation: Impersonation{TokenTTL: Duration(10 * time.Minute), MaxAuthAge: Duration(5 * time.Minute), MinFactors: 2},
+		OIDC: OIDC{Impersonation: Impersonation{TokenTTL: Duration(10 * time.Minute), MaxAuthAge: Duration(5 * time.Minute), MinFactors: 2,
+			Request:     ImpersonationRequest{PendingTTL: Duration(24 * time.Hour), WindowDefault: Duration(30 * time.Minute), WindowMax: Duration(2 * time.Hour)},
+			Unconsented: ImpersonationUnconsented{Approvers: 1, NotifyHoldMax: Duration(90 * 24 * time.Hour)}},
 			CodeTTL: Duration(time.Minute), IDTokenTTL: Duration(time.Hour), AccessTokenTTL: Duration(10 * time.Minute),
 			RefreshTokenTTL: Duration(30 * day), RetiredKeyTTL: Duration(7 * day), OfflineIdleTTL: Duration(30 * day), OfflineMaxTTL: Duration(365 * day),
 			DeviceCodeTTL: Duration(10 * time.Minute), DevicePollInterval: Duration(5 * time.Second),
@@ -1179,6 +1205,19 @@ func (c Config) Validate() error {
 	}
 	if m := o.Impersonation.MinFactors; m < 0 || m > 3 {
 		problems = append(problems, "oidc.impersonation.min_factors must be between 0 and 3")
+	}
+	if rq := o.Impersonation.Request; rq.PendingTTL < Duration(time.Hour) || rq.PendingTTL > Duration(30*24*time.Hour) {
+		problems = append(problems, "oidc.impersonation.request.pending_ttl must be between 1h and 30d")
+	}
+	if rq := o.Impersonation.Request; rq.WindowMax < Duration(time.Minute) || rq.WindowMax > Duration(24*time.Hour) ||
+		rq.WindowDefault < Duration(time.Minute) || rq.WindowDefault > rq.WindowMax {
+		problems = append(problems, "oidc.impersonation.request: window_max must be between 1m and 24h, and window_default between 1m and window_max")
+	}
+	if u := o.Impersonation.Unconsented; u.Approvers < 0 || u.Approvers > 3 {
+		problems = append(problems, "oidc.impersonation.unconsented.approvers must be between 0 and 3")
+	}
+	if u := o.Impersonation.Unconsented; u.NotifyHoldMax < 0 || u.NotifyHoldMax > Duration(365*24*time.Hour) {
+		problems = append(problems, "oidc.impersonation.unconsented.notify_hold_max must be between 0 and 1y")
 	}
 	if d := o.DPoP; d.ProofMaxAge < 0 || d.ProofMaxAge > Duration(time.Hour) || d.NonceTTL < 0 || d.NonceTTL > Duration(time.Hour) {
 		problems = append(problems, "oidc.dpop: proof_max_age and nonce_ttl must be within [0, 1h]")

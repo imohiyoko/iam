@@ -77,6 +77,7 @@ func (r clients) Delete(_ context.Context, realmID, id string) error {
 	}
 	deleteKey(r.t, r.t.s.clients, id)
 	eraseGrants(r.t, func(g port.Grant) bool { return g.RealmID == realmID && g.ClientID == id })
+	eraseWhere(r.t, r.t.s.impersonationRequests, func(x port.ImpersonationRequest) bool { return x.RealmID == realmID && x.ClientID == id })
 	return nil
 }
 

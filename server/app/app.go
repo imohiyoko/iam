@@ -380,6 +380,8 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 		account.EventSuspensionStarted: a.realmHandler(func(r *App) eventlog.Handler { return r.endOnSuspensionStart }),
 		account.EventValidityEnded:     a.realmHandler(func(r *App) eventlog.Handler { return r.endOnValidityEnd }),
 	}
+	// 本人への通知を保留した依頼の保留の終わり（ADR 0135）。フィーチャーが止まっていれば何もしない。
+	a.scheduler.Handlers[provider.EventImpersonationDisclosed] = a.realmHandler(func(r *App) eventlog.Handler { return r.tokens.DiscloseImpersonation })
 	if a.orgs != nil {
 		a.scheduler.Handlers[org.EventOrgDeleted] = a.realmHandler(func(r *App) eventlog.Handler { return r.orgs.PurgeDue })
 		a.scheduler.Handlers[org.EventInvitationExpired] = a.realmHandler(func(r *App) eventlog.Handler { return r.orgs.ExpireDue })
@@ -611,7 +613,11 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	}
 	if plan.IsActive(feature.Impersonation) {
 		a.impersonationLimit = a.limiter(cfg.Security.Login.RateLimit.PerAccount)
-		a.tokens.Impersonation = &provider.Impersonation{TTL: cfg.OIDC.Impersonation.TokenTTL.D(), Notify: a.notify, Authorize: a.authorizeImpersonation}
+		im := cfg.OIDC.Impersonation
+		a.tokens.Impersonation = &provider.Impersonation{TTL: im.TokenTTL.D(), Notify: a.notify, Authorize: a.authorizeImpersonation,
+			Requests: provider.RequestPolicy{PendingTTL: im.Request.PendingTTL.D(), WindowDefault: im.Request.WindowDefault.D(),
+				WindowMax: im.Request.WindowMax.D(), Unconsented: im.Unconsented.Enabled, Approvers: im.Unconsented.Approvers,
+				NotifyHoldMax: im.Unconsented.NotifyHoldMax.D()}}
 	}
 	a.email = &emailflow.Service{
 		Storage: d.Storage, Cache: d.Ephemeral, Crypter: a.pii, Clock: d.Clock, Accounts: a.accounts, Sessions: a.sessions,

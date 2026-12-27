@@ -133,6 +133,29 @@ type AuthnDirectoryGroup struct {
 	CreatedAt    string
 }
 
+type AuthnImpersonationRequest struct {
+	ID              string
+	PublicID        string
+	RealmID         string
+	RequesterID     string
+	UserID          string
+	ClientID        string
+	Reason          string
+	Reference       string
+	Approval        string
+	WindowSeconds   int64
+	Approvals       string
+	CreatedAt       string
+	PendingUntil    string
+	ApprovedAt      sql.NullString
+	EndsAt          sql.NullString
+	ConsentedAt     sql.NullString
+	DeniedAt        sql.NullString
+	RevokedAt       sql.NullString
+	RevokedBy       string
+	NotifyHoldUntil sql.NullString
+}
+
 type AuthnKnownDevice struct {
 	ID         string
 	PublicID   string
@@ -165,27 +188,28 @@ type AuthnOauthResource struct {
 }
 
 type AuthnOidcGrant struct {
-	ID                string
-	RealmID           string
-	ClientID          string
-	UserID            string
-	OrgID             string
-	Sid               string
-	Scopes            string
-	AuthMethods       string
-	AuthTime          string
-	CreatedAt         string
-	ExpiresAt         string
-	RevokedAt         sql.NullString
-	RevokeReason      string
-	Acr               string
-	Exchange          string
-	ParentID          string
-	ActorUserID       string
-	Act               []byte
-	Audiences         string
-	Offline           int64
-	AuthCredentialIds string
+	ID                     string
+	RealmID                string
+	ClientID               string
+	UserID                 string
+	OrgID                  string
+	Sid                    string
+	Scopes                 string
+	AuthMethods            string
+	AuthTime               string
+	CreatedAt              string
+	ExpiresAt              string
+	RevokedAt              sql.NullString
+	RevokeReason           string
+	Acr                    string
+	Exchange               string
+	ParentID               string
+	ActorUserID            string
+	Act                    []byte
+	Audiences              string
+	Offline                int64
+	AuthCredentialIds      string
+	ImpersonationRequestID string
 }
 
 type AuthnOidcToken struct {

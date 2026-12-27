@@ -1940,6 +1940,119 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /v1/admin/impersonation-requests:
+    post:
+      operationId: createImpersonationRequest
+      summary: なりすまし（代理ログイン）の依頼を作る（ADR 0135）
+      description: |
+        権限 `users:impersonate`。なりすましは承認済みで期限内の依頼があるときだけ許す（Token Exchange の `impersonation_request`）。
+        依頼者は本人のロールの権限をすべて持っていなければならない（outranks）。本人が無い・使えない・自分自身は区別せず `404`。
+        `client_id` はなりすましを許した連携先（サポートの道具）だけ（`400 invalid_client`）。`approval` は `user`（本人の承認）か
+        `operators`（依頼者・本人以外の運営者の承認。`oidc.impersonation.unconsented.enabled` のときだけ。無ければ
+        `400 unconsented_disabled`）。`operators` で必須数（`unconsented.approvers`）が 0 なら、作った時点で承認済み。
+        `window_seconds` は承認済みになってから代理できる時間（省略で連携先か realm の既定。上限を超えれば `400 invalid_window`）。
+        `notify_hold_until` は本人への通知を保留する期限（`operators` だけ。`unconsented.notify_hold_max` 以内。違えば
+        `400 invalid_notify_hold`）。保留しなければ本人に `impersonation_requested` を知らせる。同じ依頼者・本人・連携先で
+        終わっていない依頼があれば `409 request_exists`。依頼はなりすましの回数の上限に数えない（トークンの交換で数える）。
+        フィーチャー `impersonation` が動いていなければ `404 impersonation_disabled`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateImpersonationRequest" }
+      responses:
+        "201":
+          description: 作った
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImpersonationRequest" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    get:
+      operationId: listImpersonationRequests
+      summary: なりすましの依頼の一覧（ADR 0135）
+      description: |
+        権限 `users:impersonate`。`user_id`（本人）か `requester_id`（依頼者）のどちらか 1 つで絞る（両方・どちらも無しは
+        `400 invalid_request`）。作成の新しい順に最大 100 件。
+      parameters:
+        - { name: user_id, in: query, schema: { type: string } }
+        - { name: requester_id, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: 一覧
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImpersonationRequests" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/impersonation-requests/{id}:
+    get:
+      operationId: getImpersonationRequest
+      summary: なりすましの依頼（ADR 0135）
+      description: 権限 `users:impersonate`。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 依頼
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImpersonationRequest" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/impersonation-requests/{id}:approve:
+    post:
+      operationId: approveImpersonationRequest
+      summary: 本人の許諾なしの経路（operators）の依頼を運営者が承認する（ADR 0135）
+      description: |
+        権限 `users:approve_impersonation`。依頼者と本人は承認できない（`403 self_approval`）。承認者も本人のロールの権限をすべて
+        持ち（outranks）、なりすましと同じ step-up（`oidc.impersonation.max_auth_age`・`min_factors`）を満たすこと（足りなければ
+        `401 reauthentication_required`）。承認の数が `unconsented.approvers` 以上になれば承認済みになり、代理できる時間が始まる。
+        同じ運営者の 2 度目の承認は数えない（200）。承認の経路が `user` の依頼は `409 wrong_approval_path`、承認待ちでなければ
+        `409 request_not_pending`。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 承認した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImpersonationRequest" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/impersonation-requests/{id}:revoke:
+    post:
+      operationId: revokeImpersonationRequest
+      summary: なりすましの依頼を取り消す（ADR 0135）
+      description: |
+        権限 `users:impersonate`（依頼者に限らない）。承認待ちか承認済みで期限内の依頼を取り消す。発行済みのなりすましの
+        トークンも、次の検証（UserInfo・イントロスペクション）から使えない。既に取り消していれば何もせず 200。拒否・期限切れ・
+        時間切れの依頼は `409 request_not_active`。
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 取り消した
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImpersonationRequest" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+
   /v1/admin/clients/{id}/token-exchange:
     get:
       operationId: getClientTokenExchange
@@ -5505,7 +5618,84 @@ components:
           description: この連携先自身のほかに、subject_token の aud として受け付ける連携先の client_id
         impersonation:
           type: boolean
-          description: 運営者のなりすまし（`requested_subject`）を許す（フィーチャー `impersonation`）
+          description: 運営者のなりすまし（`requested_subject` と、承認済みの依頼の `impersonation_request`。ADR 0099、0135）を許す（フィーチャー `impersonation`）
+        impersonation_window_default:
+          type: integer
+          format: int64
+          minimum: 60
+          maximum: 86400
+          description: この連携先の依頼の、代理できる時間の既定（秒。省略で realm の設定。ADR 0135）。`impersonation` が要る
+        impersonation_window_max:
+          type: integer
+          format: int64
+          minimum: 60
+          maximum: 86400
+          description: この連携先の依頼の、代理できる時間の上限（秒。realm の上限を超えない。ADR 0135）。`impersonation` が要る
+    CreateImpersonationRequest:
+      type: object
+      required: [user_id, client_id, reason, approval]
+      properties:
+        user_id: { type: string, description: なりすます本人の ID }
+        client_id: { type: string, description: 使う連携先（なりすましを許したサポートの道具）の client_id }
+        reason: { type: string, minLength: 1, maxLength: 1000, description: 理由 }
+        reference: { type: string, maxLength: 200, description: 根拠の参照（問い合わせや令状の番号など） }
+        approval:
+          type: string
+          enum: [user, operators]
+          description: 承認の経路（user は本人の承認、operators は依頼者・本人以外の運営者の承認）
+        window_seconds:
+          type: integer
+          format: int64
+          minimum: 60
+          maximum: 86400
+          description: 承認済みになってから代理できる時間（秒。省略で既定）
+        notify_hold_until:
+          type: string
+          format: date-time
+          description: 本人への通知を保留する期限（operators だけ）
+    ImpersonationApproval:
+      type: object
+      required: [user_id, at]
+      properties:
+        user_id: { type: string, description: 承認した運営者の ID（消去したユーザーなら空） }
+        at: { type: string, format: date-time }
+    ImpersonationRequest:
+      type: object
+      required: [id, user_id, client_id, requester_id, reason, approval, status, window_seconds, created_at, pending_until, approvals]
+      properties:
+        id: { type: string }
+        user_id: { type: string, description: 本人の ID }
+        client_id: { type: string, description: 連携先の client_id }
+        requester_id: { type: string, description: 依頼した運営者の ID }
+        reason: { type: string }
+        reference: { type: string }
+        approval: { type: string, enum: [user, operators] }
+        status:
+          type: string
+          enum: [pending, approved, denied, revoked, expired, ended]
+          description: pending は承認待ち、approved は承認済みで代理できる時間の内、expired は承認されないまま期限切れ、ended は代理できる時間の終わり
+        window_seconds: { type: integer, format: int64 }
+        created_at: { type: string, format: date-time }
+        pending_until: { type: string, format: date-time, description: 承認待ちの期限 }
+        approved_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time, description: 代理できる時間の終わり }
+        consented_at: { type: string, format: date-time, description: 本人が承認した時刻 }
+        denied_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
+        revoked_by: { type: string, description: 取り消した主体（`user:<ID>` など） }
+        approvals:
+          type: array
+          items: { $ref: "#/components/schemas/ImpersonationApproval" }
+          description: 運営者の承認（operators）
+        approvals_required: { type: integer, description: 運営者の承認の必須数（operators のとき。今の設定） }
+        notify_hold_until: { type: string, format: date-time, description: 本人への通知を保留する期限 }
+    ImpersonationRequests:
+      type: object
+      required: [requests]
+      properties:
+        requests:
+          type: array
+          items: { $ref: "#/components/schemas/ImpersonationRequest" }
     Clients:
       type: object
       required: [clients]

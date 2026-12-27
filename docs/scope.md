@@ -146,7 +146,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | --- | --- | --- | --- |
 | 管理 API の作成・変更・停止・削除 | P | ✅ | |
 | 管理 API の一覧・取得・検索（ユーザー、Org、セッション、connections、署名鍵） | P | ❌ | |
-| 運営者のなりすまし（記録付き） | P | ✅ | Token Exchange で（ADR 0099） |
+| 運営者のなりすまし（記録付き） | P | ✅ | Token Exchange で（ADR 0099）。依頼と本人の許諾、制限時間つき（ADR 0135） |
 | 委任管理 | P C | △ | Org の owner・admin |
 | 管理画面 | P | ⛔ | design.md 1 章 |
 | Terraform プロバイダ・宣言的な設定 | P | ❌ | |

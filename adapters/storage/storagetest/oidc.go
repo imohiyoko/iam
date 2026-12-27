@@ -173,6 +173,7 @@ func testGrants(t *testing.T, h Harness) {
 		x := mk(T0.Add(2 * time.Second))
 		x.SID, x.Exchange, x.ParentID, x.ActorUserID = "ses_other", port.ExchangeImpersonation, g1.ID, "usr_actor"
 		x.Act, x.Audiences = []byte(`{"sub":"usr_x"}`), []string{"https://api.example.com", "cli_b"}
+		x.ImpersonationRequestID = "imr_1" // なりすましを許した依頼（ADR 0135）
 		if err := repo.Create(ctx, x); err != nil {
 			return err
 		}

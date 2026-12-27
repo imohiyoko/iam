@@ -299,22 +299,55 @@ func (s supportEnv) operatorToken(t *testing.T, email string) (string, string) {
 	return tok["access_token"].(string), cookie
 }
 
-func (s supportEnv) impersonate(t *testing.T, subject, userID string) (int, map[string]any) {
+// impersonate は subject の運営者として userID の本人になりすます。req はなりすましの依頼（ADR 0135。省略で依頼なし）。
+func (s supportEnv) impersonate(t *testing.T, subject, userID string, req ...string) (int, map[string]any) {
 	t.Helper()
-	return s.support.tokenExchange(t, url.Values{"subject_token": {subject}, "subject_token_type": {typeAccessToken}, "audience": {s.down.clientID},
-		"requested_subject": {userID}})
+	v := url.Values{"subject_token": {subject}, "subject_token_type": {typeAccessToken}, "audience": {s.down.clientID}, "requested_subject": {userID}}
+	if len(req) > 0 {
+		v.Set("impersonation_request", req[0])
+	}
+	return s.support.tokenExchange(t, v)
+}
+
+// request は opBearer の運営者が support を使って userID の本人になりすます依頼を作る。body は既定の項目に足す・上書きする。
+func (s supportEnv) request(t *testing.T, opBearer, userID string, body map[string]any) (int, map[string]any) {
+	t.Helper()
+	b := map[string]any{"user_id": userID, "client_id": s.support.clientID, "reason": "問い合わせ #42 の調査", "approval": "user"}
+	for k, v := range body {
+		b[k] = v
+	}
+	return s.l.adminDo(t, "POST", opBearer, "/v1/admin/impersonation-requests", b)
+}
+
+// approved は opBearer の運営者が userID の本人に依頼し、本人（cookie のセッション）が承認した依頼の ID を返す。
+func (s supportEnv) approved(t *testing.T, opBearer, userID, cookie string) string {
+	t.Helper()
+	code, out := s.request(t, opBearer, userID, nil)
+	if code != 201 || out["status"] != "pending" {
+		t.Fatalf("request: %d %v", code, out)
+	}
+	rid := out["id"].(string)
+	if code, out := s.l.meDo(t, "POST", cookie, "/v1/me/impersonation-requests/"+rid+":approve", map[string]any{}); code != 200 || out["status"] != "approved" {
+		t.Fatalf("consent: %d %v", code, out)
+	}
+	return rid
 }
 
 func TestImpersonation(t *testing.T) {
 	s := newSupportEnv(t, func(c *config.Config) { c.OIDC.Impersonation.MinFactors = 0 })
 	l := s.l
-	_, _ = l.login(t, "alice@example.com")
+	_, aliceCookie := l.login(t, "alice@example.com")
 	alice := l.userID(t, "alice@example.com")
-	opID, _ := l.operator(t, "ops@example.com", role.RealmOwner)
+	opID, opAdmin := l.operator(t, "ops@example.com", role.RealmOwner)
 	opToken, _ := s.operatorToken(t, "ops@example.com")
+	// 依頼が無ければなりすませない（ADR 0135）。
+	if status, out := s.impersonate(t, opToken, alice); status != 400 || out["error"] != "invalid_grant" {
+		t.Fatalf("without request: %d %v", status, out)
+	}
+	rid := s.approved(t, opAdmin, alice, aliceCookie)
 	before := l.notes.count()
 
-	status, out := s.impersonate(t, opToken, alice)
+	status, out := s.impersonate(t, opToken, alice, rid)
 	if status != 200 || out["expires_in"].(float64) > 600 {
 		t.Fatalf("impersonate: %d %v", status, out)
 	}
@@ -371,7 +404,7 @@ func TestImpersonation(t *testing.T) {
 		t.Fatalf("role: %d %v", code, out)
 	}
 	impersonator := out["id"].(string)
-	l.login(t, "agent@example.com")
+	_, agentAdmin := l.login(t, "agent@example.com")
 	if code, out := l.adminDo(t, "POST", s.owner, "/v1/admin/role-bindings", map[string]any{"role": impersonator, "principal_type": "user",
 		"principal_id": l.userID(t, "agent@example.com")}); code != 201 {
 		t.Fatalf("bind: %d %v", code, out)
@@ -380,13 +413,21 @@ func TestImpersonation(t *testing.T) {
 	if status, out := s.impersonate(t, agentToken, l.userID(t, "help@example.com")); status != 400 || out["error"] != "invalid_grant" {
 		t.Fatalf("outranked: %d %v", status, out)
 	}
-	if status, out := s.impersonate(t, agentToken, alice); status != 200 {
+	// 上位のロールの本人には依頼もできない（無い本人と同じ 404）。
+	if code, out := s.request(t, agentAdmin, l.userID(t, "help@example.com"), nil); code != 404 {
+		t.Fatalf("outranked request: %d %v", code, out)
+	}
+	// ops の依頼は agent には使えない。
+	if status, out := s.impersonate(t, agentToken, alice, rid); status != 400 || out["error"] != "invalid_grant" {
+		t.Fatalf("someone else's request: %d %v", status, out)
+	}
+	if status, out := s.impersonate(t, agentToken, alice, s.approved(t, agentAdmin, alice, aliceCookie)); status != 200 {
 		t.Fatalf("agent impersonates alice: %d %v", status, out)
 	}
 
 	// step-up：運営者の直近の認証から max_auth_age（既定 5 分）を過ぎたら、再認証を促す。
 	l.advance(6 * time.Minute)
-	if status, out := s.impersonate(t, opToken, alice); status != 400 || out["error"] != "invalid_grant" ||
+	if status, out := s.impersonate(t, opToken, alice, rid); status != 400 || out["error"] != "invalid_grant" ||
 		out["error_description"] != "step-up authentication required" {
 		t.Fatalf("step-up: %d %v", status, out)
 	}
@@ -401,9 +442,9 @@ func TestImpersonation(t *testing.T) {
 
 	// 運営者のログアウトで、なりすましのトークンも使えなくなる。本人の停止でも同じ。
 	opToken, opCookie := s.operatorToken(t, "ops@example.com")
-	_, res2 := s.impersonate(t, opToken, alice)
+	_, res2 := s.impersonate(t, opToken, alice, rid)
 	imp2, _ := res2["access_token"].(string)
-	_, res3 := s.impersonate(t, opToken, alice)
+	_, res3 := s.impersonate(t, opToken, alice, rid)
 	imp3, _ := res3["access_token"].(string)
 	if status, out := l.admin(t, "/v1/admin/users/"+alice+"/suspensions", s.owner, map[string]any{"category": "tos_violation", "reason": "x"}); status != 201 {
 		t.Fatalf("suspend: %d %v", status, out)
@@ -411,7 +452,7 @@ func TestImpersonation(t *testing.T) {
 	if in := s.down.introspect(t, imp2); in["active"] != false {
 		t.Fatalf("after suspension: %v", in)
 	}
-	if status, out := s.impersonate(t, opToken, alice); status != 400 || out["error"] != "invalid_grant" {
+	if status, out := s.impersonate(t, opToken, alice, rid); status != 400 || out["error"] != "invalid_grant" {
 		t.Fatalf("suspended subject: %d %v", status, out)
 	}
 	if w := l.do(t, l.a.PublicHandler(), "POST", "/v1/logout", nil, "Cookie", sessionCookie+"="+opCookie); w.Code != 204 {
@@ -434,7 +475,8 @@ func TestImpersonation(t *testing.T) {
 		denied++
 		reasons[e.Details["reason"].(string)] = true
 	}
-	if ok != 4 || !reasons["subject_unavailable"] || !reasons["permission_denied"] || !reasons["outranked"] || !reasons["step_up_required"] {
+	if ok != 4 || !reasons["subject_unavailable"] || !reasons["permission_denied"] || !reasons["outranked"] || !reasons["step_up_required"] ||
+		!reasons["request_unavailable"] {
 		t.Fatalf("audit: ok=%d denied=%d %v", ok, denied, reasons)
 	}
 }
@@ -478,16 +520,17 @@ func TestTokenExchangeOff(t *testing.T) {
 func TestDisableTokenExchangeWithData(t *testing.T) {
 	s := newSupportEnv(t, func(c *config.Config) { c.OIDC.Impersonation.MinFactors = 0 })
 	l := s.l
-	_, _ = l.login(t, "alice@example.com")
-	_, _ = l.operator(t, "ops@example.com", role.RealmOwner)
+	_, aliceCookie := l.login(t, "alice@example.com")
+	alice := l.userID(t, "alice@example.com")
+	_, opAdmin := l.operator(t, "ops@example.com", role.RealmOwner)
 	opToken, _ := s.operatorToken(t, "ops@example.com")
-	status, out := s.impersonate(t, opToken, l.userID(t, "alice@example.com"))
+	status, out := s.impersonate(t, opToken, alice, s.approved(t, opAdmin, alice, aliceCookie))
 	if status != 200 {
 		t.Fatalf("impersonate: %d %v", status, out)
 	}
 	imp := out["access_token"].(string)
-	// なりすまし：support の許可（impersonation）と、なりすましの認可が 1 件。
-	disableWithData(t, l, feature.Impersonation, 2)
+	// なりすまし：support の許可（impersonation）と、なりすましの認可と依頼が 1 件ずつ。
+	disableWithData(t, l, feature.Impersonation, 3)
 	if in := s.down.introspect(t, imp); in["active"] != false {
 		t.Fatalf("impersonation token after disable: %v", in)
 	}

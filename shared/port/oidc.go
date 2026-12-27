@@ -167,6 +167,8 @@ type Grant struct {
 	ActorUserID string
 	// Act は act クレーム（JSON の object。RFC 8693 4.1）。
 	Act []byte
+	// ImpersonationRequestID はなりすましの認可を許した依頼（内部 ID。ADR 0135）。検証のたびに依頼の状態を確かめる。
+	ImpersonationRequestID string
 	// Audiences は交換で発行したトークンの aud（連携先の client_id か資源の URI。RFC 8707）。
 	Audiences []string
 	// ACR は認可したときに決めた acr（フィーチャー acr。ADR 0093）。空ならフィーチャーがオフで、acr を返さない。

@@ -104,9 +104,11 @@ const (
 	DeviceBlock    Prefix = "dbk" // 本人が締め出した端末（authn_device_blocks。ADR 0133）
 	PAT            Prefix = "pat" // 本人の Personal Access Token（authn_personal_access_tokens。ADR 0109）
 	AccessEntry    Prefix = "ach" // 本人に見せるアクセス履歴の 1 件（authn_access_history。ADR 0132）
-	RecoveryCode   Prefix = "rcv"
-	Notification   Prefix = "ntf"
-	Event          Prefix = "evt"
+	// ImpersonationRequest はなりすまし（代理ログイン）の依頼（authn_impersonation_requests。ADR 0135）。
+	ImpersonationRequest Prefix = "imr"
+	RecoveryCode         Prefix = "rcv"
+	Notification         Prefix = "ntf"
+	Event                Prefix = "evt"
 	// EventSubscription はイベントの Webhook の購読（ADR 0100）。
 	EventSubscription Prefix = "evs"
 	Outbox            Prefix = "obx"

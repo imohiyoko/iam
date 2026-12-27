@@ -671,8 +671,9 @@ RFC 8693。token エンドポイントで受け、不透明なアクセストー
 
 - 委任（`token_exchange`）：本人のアクセストークンか ID トークンを、行為者（`act`）付きのトークンに替える。aud は連携先ごとの許可の中から選び（RFC 8707 の `resource` も可）、スコープは縮めるだけ。重ねられるのは 4 回まで
 - なりすまし（`impersonation`）：運営者が自分のトークンと `requested_subject` で本人のトークンを得る。権限 `users:impersonate`・outranks・step-up（直近の多要素の認証）・レートリミットを満たしたときだけ。寿命は短く（既定 10 分）、監査ログと本人への通知を残す
+- なりすましの依頼と許諾（ADR 0135）：なりすましには、運営者が先に作った依頼（`POST /v1/admin/impersonation-requests`。本人・連携先・理由・根拠の参照・代理する時間）が承認済みで期限内であることが要る（トークンの交換に `impersonation_request` を添える）。承認の経路は 2 つ：本人の承認（既定。本人は `/v1/me/impersonation-requests` で見て、承認・拒否・取り消しする）と、本人の許諾なしの運営者の承認（`oidc.impersonation.unconsented.enabled` のときだけ。必須数は `unconsented.approvers`。依頼者は承認できない。本人への通知は期限つきで保留できる）。代理できる時間は承認から `window` で、なりすましのトークンはその終わりを超えない。依頼の取り消しは発行済みのトークンにも次の検証から効く。時間の既定・上限は設定（`oidc.impersonation.request`）と連携先ごとの許可（`impersonation_window_default`・`impersonation_window_max`）で変えられる
 - 交換の認可は元の認可（`parent_id`）とログインの系列に結び付ける。元の失効・系列の終わり・本人が使えなくなることは交換したトークンにもすぐ効く。リフレッシュトークンは出さない
-- イントロスペクションは `act`・交換の `aud`、なりすましには `impersonation: true` を返す
+- イントロスペクションは `act`・交換の `aud`、なりすましには `impersonation: true` と、依頼（`impersonation_request`）・本人の承認の有無（`impersonation_consented`）・代理できる時間の終わり（`impersonation_ends_at`）を返す
 
 ### 5.8 WS-Federation
 
@@ -995,7 +996,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 | OpenID4VP の検証者（4.1、ADR 0108） | オフ | ― | 提示の要求・方式のエンドポイントなし（設定の無い realm でも）。無効化は結び付け（認証情報）が 0 件になって完了 |
 | OIDC のログアウト（5.6） | オフ | ― | `end_session_endpoint` と Front-Channel Logout なし（Back-Channel Logout は動く） |
 | Token Exchange の委任（5.7） | オフ | ― | token-exchange の grant を受けない。交換のトークンは使えない |
-| なりすまし（5.7） | オフ | Token Exchange | `requested_subject` を受けない。なりすましのトークンは使えない |
+| なりすまし（5.7） | オフ | Token Exchange | `requested_subject` を受けない。なりすましのトークンは使えない。依頼の API は 404 |
 | acr・AAL と step-up（11.15） | オフ | ― | `acr` を出さず、`acr_values` を見ない。AAL で書く条件・ポリシーなし |
 | Device Authorization Grant（11.16） | オフ | ― | device_authorization エンドポイントと承認の画面なし。Discovery に出さない |
 | Org の監査ログ（6.6） | オフ | Org | Org の管理者は監査ログを読めない（運営者の照会は常にある） |
