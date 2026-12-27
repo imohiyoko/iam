@@ -418,6 +418,16 @@ func (t *Tokens) lineageUntil(ctx context.Context, tx port.Tx, realmID, sid, use
 	if s.PrincipalID != userID {
 		return port.Session{}, time.Time{}, ErrInvalidToken
 	}
+	if orgID != "" && orgID != s.ActiveOrgID && t.Orgs != nil {
+		// セッションの active な Org と違う Org に向けた認可は、向けた Org の寿命でも切る（ADR 0142）。
+		next, err = t.Sessions.OrgLifetime(ctx, tx, s, orgID, now, next)
+		if errors.Is(err, session.ErrInvalid) {
+			return port.Session{}, time.Time{}, ErrInvalidToken
+		}
+		if err != nil {
+			return port.Session{}, time.Time{}, err
+		}
+	}
 	next, err = t.orgAliveUntil(ctx, tx, realmID, userID, orgID, now, next)
 	return s, next, err
 }

@@ -64,6 +64,8 @@ type AuthRequest struct {
 	DPoPJKT string `json:"dpop_jkt,omitempty"`
 	// Resource は resource（RFC 8707。フィーチャー resource_indicators。ADR 0112）。空なら IAM 自身に向けたトークン。
 	Resource string `json:"resource,omitempty"`
+	// Org は認可要求の org（Org の公開 ID。ADR 0142）。空ならセッションの active な Org に向ける。
+	Org string `json:"org,omitempty"`
 	// FAPI2 は FAPI 2.0 Security Profile の連携先の要求（ADR 0117）。認可コードの寿命を FAPI2CodeTTL で切る。
 	FAPI2     bool      `json:"fapi2,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
