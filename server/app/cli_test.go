@@ -18,7 +18,7 @@ import (
 	"github.com/imohiyoko/iam/shared/feature"
 )
 
-// iam-cli（ADR 0150）を、本物の HTTPS のサーバーにつないで通しで確かめる。
+// iam-cli（ADR 0151）を、本物の HTTPS のサーバーにつないで通しで確かめる。
 
 type memSecrets struct {
 	mu sync.Mutex

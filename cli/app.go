@@ -1,4 +1,4 @@
-// Package cli は利用者が端末からログインするための CLI（iam-cli）の中身（ADR 0150）。既にある公開 API と認可コードフローだけを
+// Package cli は利用者が端末からログインするための CLI（iam-cli）の中身（ADR 0151）。既にある公開 API と認可コードフローだけを
 // 使い、サーバーに新しい入口を足さない。OS の保管庫・端末の入力・ブラウザ・ロックは cmd/iam-cli が渡す。
 package cli
 

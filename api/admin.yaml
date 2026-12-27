@@ -6731,6 +6731,10 @@ components:
           description: set_risk（CAEP risk-level-change）で点数を入れるリスクの種類（realm の一覧の名前）。set_risk を許すなら要る（ADR 0147）
         risk_scores:
           $ref: "#/components/schemas/SSFRiskScores"
+        user_confirmation:
+          type: boolean
+          default: false
+          description: set_risk で点数を上げたとき、本人のアクセス履歴に出して「自分だ」「自分ではない」を尋ねる。set_risk を許すなら使える（ADR 0150）
         rotate_push_token: { type: boolean, description: 置き換えのとき、push_token を作り直す }
     SSFTransmitter:
       type: object
@@ -6747,6 +6751,7 @@ components:
         subject_connection: { type: string }
         risk_type: { type: string }
         risk_scores: { $ref: "#/components/schemas/SSFRiskScores" }
+        user_confirmation: { type: boolean }
         push_endpoint: { type: string, description: 送信側が SET を POST する URL }
         push_token: { type: string, description: 送信側が付ける Bearer の値（作成と作り直しの応答だけ） }
         created_at: { type: string, format: date-time }

@@ -31,7 +31,7 @@ curl localhost:8081/healthz   # 管理 API
 
 ## 端末からログインする（利用者の CLI）
 
-`iam-cli` は、利用者が端末からログインして API を呼ぶためのトークンを受け取る CLI です（[ADR 0150](docs/adr/0150-user-cli.md)、準備は [docs/operations.md](docs/operations.md) の 8 章）。
+`iam-cli` は、利用者が端末からログインして API を呼ぶためのトークンを受け取る CLI です（[ADR 0151](docs/adr/0151-user-cli.md)、準備は [docs/operations.md](docs/operations.md) の 8 章）。
 
 ```sh
 go build -o iam-cli ./cmd/iam-cli

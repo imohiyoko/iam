@@ -1,4 +1,4 @@
-// Command iam-cli は、利用者が端末から iam にログインし、API を呼ぶためのトークンを受け取る CLI（ADR 0150）。
+// Command iam-cli は、利用者が端末から iam にログインし、API を呼ぶためのトークンを受け取る CLI（ADR 0151）。
 // 中身は cli にあり、ここは OS に依るもの（保管庫、端末の入力、ブラウザ、ロック）を渡す。サーバーの iam とは別のバイナリ。
 package main
 

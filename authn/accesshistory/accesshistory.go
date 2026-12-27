@@ -45,10 +45,12 @@ const (
 	KindService = "service"
 	// KindAnomaly は普段と違う使われ方（session_binding の兆候）。
 	KindAnomaly = "anomaly"
+	// KindRisk はほかのサービスから受けた兆候（SSF の risk-level-change）で、本人に尋ねるもの。本人の答えも同じ種類の行にする（ADR 0150）。
+	KindRisk = "risk"
 )
 
 // Kinds は履歴の種類の一覧。
-var Kinds = []string{KindLogin, KindService, KindAnomaly}
+var Kinds = []string{KindLogin, KindService, KindAnomaly, KindRisk}
 
 // 元にする監査ログのイベント。
 const (
@@ -56,6 +58,15 @@ const (
 	eventAuthorized     = "oidc.authorized"
 	eventImpersonated   = "oidc.impersonated"
 	eventAnomaly        = "session.anomaly_detected"
+	eventSignal         = "ssf.signal_received"
+	eventRiskConfirmed  = "ssf.risk_confirmed"
+	eventRiskDenied     = "ssf.risk_denied"
+)
+
+// 本人の答え（Data.Answer）。
+const (
+	AnswerConfirmed = "confirmed"
+	AnswerDenied    = "denied"
 )
 
 // Data は履歴の 1 件の詳細（ユーザーのデータ鍵で暗号化して置く）。
@@ -79,6 +90,13 @@ type Data struct {
 	Methods []string `json:"methods,omitempty"`
 	// Signal は兆候の種類（普段と違う使われ方）。
 	Signal string `json:"signal,omitempty"`
+	// RiskType・RiskLevel・Source は受けた兆候のリスクの種類・水準（LOW・MEDIUM・HIGH）・送ってきたサービスの名前（kind が risk のとき）。
+	RiskType  string `json:"risk_type,omitempty"`
+	RiskLevel string `json:"risk_level,omitempty"`
+	Source    string `json:"source,omitempty"`
+	// Answer・AnswerFor は本人の答え（confirmed・denied）と、答えた兆候の行の ID（kind が risk の答えの行）。
+	Answer    string `json:"answer,omitempty"`
+	AnswerFor string `json:"answer_for,omitempty"`
 	// ActorID は本人以外の操作の行為者（運営者の公開 ID）。本人の API には出さない。
 	ActorID string `json:"actor_id,omitempty"`
 }
@@ -430,6 +448,23 @@ func classify(e audit.Event) (candidate, bool) {
 		}
 		return candidate{userPublicID: user, kind: KindAnomaly, sid: str("sid"), unusual: true, locate: true,
 			data: Data{SessionID: e.SessionID, Network: e.IP, Browser: e.UserAgent, Signal: str("signal")}}, true
+	case eventSignal:
+		// 本人に尋ねると決めた送信側からの、点数を上げた兆候だけ（ADR 0150）。
+		if e.Details["confirmable"] != true || str("outcome") != "applied" || str("user_id") == "" {
+			return candidate{}, false
+		}
+		return candidate{userPublicID: str("user_id"), kind: KindRisk, unusual: true,
+			data: Data{Signal: str("risk_reason"), RiskType: str("risk_type"), RiskLevel: str("risk_level"), Source: str("transmitter_name")}}, true
+	case eventRiskConfirmed, eventRiskDenied:
+		if !userActor || str("entry_id") == "" {
+			return candidate{}, false
+		}
+		answer := AnswerConfirmed
+		if e.Type == eventRiskDenied {
+			answer = AnswerDenied
+		}
+		return candidate{userPublicID: e.Actor.ID, kind: KindRisk, sid: str("sid"), locate: true,
+			data: Data{SessionID: e.SessionID, Network: e.IP, Browser: e.UserAgent, RiskType: str("risk_type"), Answer: answer, AnswerFor: str("entry_id")}}, true
 	}
 	return candidate{}, false
 }
@@ -706,3 +741,52 @@ func (s *Service) List(ctx context.Context, tx port.Tx, realmID, userID string, 
 
 // ValidKind は履歴の種類として知っているか。
 func ValidKind(k string) bool { return slices.Contains(Kinds, k) }
+
+// 尋ねている兆候に答えられないわけ（ADR 0150）。
+var (
+	// ErrAnswered はもう答えた兆候。
+	ErrAnswered = errs.WithCode(errs.KindConflict, "already_answered", "already answered")
+	// ErrSuperseded は同じ種類のもっと新しい兆候がある（新しい方に答える）。
+	ErrSuperseded = errs.WithCode(errs.KindConflict, "superseded", "a newer signal exists")
+)
+
+// maxPendingScan は答えるときに読む、尋ねる期間の兆候と答えの行の数の上限。
+const maxPendingScan = 500
+
+// Pending は、本人の兆候の行 entryID が今 since より後に受けたもので、まだ答えておらず、同じ種類のもっと新しい兆候も無いなら、それを返す。
+// 期間の外や、兆候の行でなければ errs.NotFound。答えの行は非同期に作るので、続けて答えたときは両方通ることがある（どちらの答えも
+// 何度行っても同じ結果になる）。
+func (s *Service) Pending(ctx context.Context, tx port.Tx, realmID, userID, entryID string, since time.Time) (Entry, error) {
+	rows, err := tx.AccessHistory().List(ctx, port.AccessHistoryQuery{RealmID: realmID, UserID: userID, Kind: KindRisk, Since: since,
+		Limit: maxPendingScan})
+	if err != nil {
+		return Entry{}, err
+	}
+	var target *Entry
+	var newer []Entry // target より新しい行（rows は新しい順）
+	for _, r := range rows {
+		d, err := s.open(ctx, tx, r)
+		if err != nil {
+			return Entry{}, err
+		}
+		e := Entry{ID: r.ID, Seq: r.Seq, Kind: r.Kind, SID: r.SID, ClientID: r.ClientID, Proxy: r.Proxy, Unusual: r.Unusual,
+			OccurredAt: r.OccurredAt, Data: d}
+		if r.ID == entryID {
+			target = &e
+			break
+		}
+		newer = append(newer, e)
+	}
+	if target == nil || target.Answer != "" {
+		return Entry{}, errs.NotFound
+	}
+	for _, e := range newer {
+		switch {
+		case e.AnswerFor == target.ID:
+			return Entry{}, ErrAnswered
+		case e.Answer == "" && e.RiskType == target.RiskType:
+			return Entry{}, ErrSuperseded
+		}
+	}
+	return *target, nil
+}

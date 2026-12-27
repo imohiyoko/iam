@@ -107,7 +107,7 @@ jobs:
             (cd cmd/iam && GOOS=linux GOARCH=$arch go build -trimpath -ldflags "-X main.version=${GITHUB_REF_NAME}" -o ../../dist/iam-linux-$arch .)
             (cd cmd/iam && GOOS=linux GOARCH=$arch /tmp/iam-host build -f ../../build/minimal.yaml -o ../../dist/iam-minimal-linux-$arch -version "${GITHUB_REF_NAME}")
           done
-          # 利用者の CLI（ADR 0150）。
+          # 利用者の CLI（ADR 0151）。
           for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do
             out=iam-cli-${t%/*}-${t#*/}
             if [ "${t%/*}" = windows ]; then out=$out.exe; fi

@@ -151,5 +151,12 @@ func accessHistoryView(e accesshistory.Entry, clientName string) publicapi.Acces
 	if len(e.Methods) > 0 {
 		v.AuthMethods = new(e.Methods)
 	}
+	v.RiskType, v.Source, v.AnswerFor = str(e.RiskType), str(e.Source), str(e.AnswerFor)
+	if e.RiskLevel != "" {
+		v.RiskLevel = new(publicapi.AccessHistoryEntryRiskLevel(e.RiskLevel))
+	}
+	if e.Answer != "" {
+		v.Answer = new(publicapi.AccessHistoryEntryAnswer(e.Answer))
+	}
 	return v
 }

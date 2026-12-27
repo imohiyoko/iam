@@ -120,6 +120,25 @@ func translate(ctx context.Context, tx port.Tx, e audit.Event) ([]item, error) {
 			p["previous_status"] = prev
 		}
 		return []item{{Event: EventDeviceComplianceChange, User: user, Device: &Subject{Format: FormatOpaque, ID: ref}, Payload: p}}, nil
+	case AuditRiskConfirmed, AuditRiskDenied:
+		// 受けた兆候への本人の答え（ADR 0150）。受けた兆候そのもの（ssf.signal_received）は送り返さない。往復しないように、
+		// 答えだけを、標準の risk-level-change で知らせる（「自分だ」は LOW、「自分ではない」は HIGH）。
+		if user == "" {
+			return nil, nil
+		}
+		p := map[string]any{"event_timestamp": at, "principal": "USER", "initiating_entity": "user"}
+		if e.Type == AuditRiskConfirmed {
+			p["current_level"], p["risk_reason"] = "LOW", RiskReasonUserConfirmed
+		} else {
+			p["current_level"], p["risk_reason"] = "HIGH", RiskReasonUserDenied
+		}
+		if prev := detail(e, "risk_level"); prev == "LOW" || prev == "MEDIUM" || prev == "HIGH" {
+			p["previous_level"] = prev
+		}
+		if rt := detail(e, "risk_type"); rt != "" {
+			p["reason_admin"] = map[string]any{"en": rt}
+		}
+		return []item{{Event: EventRiskLevelChange, User: user, Payload: p}}, nil
 	case AuditVerificationRequested:
 		p := map[string]any{}
 		if st := detail(e, "state"); st != "" {

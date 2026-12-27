@@ -92,6 +92,8 @@ type TransmitterConfig struct {
 	RiskType string `json:"risk_type,omitempty"`
 	// RiskScores は risk-level-change の水準（LOW・MEDIUM・HIGH）ごとの点数（0〜100）。省いた水準は DefaultRiskScores。
 	RiskScores map[string]int `json:"risk_scores,omitempty"`
+	// UserConfirmation は、set_risk で点数を上げたとき本人に「自分か」を尋ねるか（アクセス履歴に出す。ADR 0150）。既定は尋ねない。
+	UserConfirmation bool `json:"user_confirmation,omitempty"`
 }
 
 // riskScore は水準の点数。知らない水準なら false。
@@ -209,6 +211,9 @@ func (r *Receiver) check(in *TransmitterInput) error {
 	}
 	if len(in.RiskType) > maxName {
 		return invalidTransmitter("risk_type")
+	}
+	if in.UserConfirmation && !slices.Contains(in.AllowedActions, ActionSetRisk) {
+		return invalidTransmitter("user_confirmation needs set_risk")
 	}
 	for level, v := range in.RiskScores {
 		if _, ok := DefaultRiskScores[level]; !ok || v < 0 || v > 100 {
@@ -592,6 +597,11 @@ func (r *Receiver) apply(ctx context.Context, tx port.Tx, t port.SSFTransmitter,
 		details["risk_type"], details["risk_score"] = cfg.RiskType, score
 		if reason := set.String("risk_reason"); reason != "" && len(reason) <= maxName {
 			details["risk_reason"] = reason
+		}
+		details["risk_level"] = set.String("current_level")
+		if cfg.UserConfirmation && score > 0 {
+			// 本人に尋ねる（アクセス履歴が読む。ADR 0150）。
+			details["confirmable"], details["transmitter_name"] = true, t.Name
 		}
 		after, err = r.Effects.SetRisk(ctx, tx, t.RealmID, u, cfg.RiskType, score, actor, requestID)
 	case ActionRecordDevicePosture:

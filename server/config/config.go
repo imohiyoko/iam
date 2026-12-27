@@ -507,6 +507,8 @@ type Security struct {
 	SessionBinding SessionBinding `yaml:"session_binding"`
 	// Takeover は本人が乗っ取りに気づいて止める仕組み（フィーチャー takeover_response。ADR 0133）。
 	Takeover Takeover `yaml:"takeover"`
+	// RiskConfirmation はほかのサービスから受けた兆候を本人に尋ねる仕組み（SSF の送信側の user_confirmation。ADR 0150）。
+	RiskConfirmation RiskConfirmation `yaml:"risk_confirmation"`
 	// AccessHistory は本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132）。
 	AccessHistory AccessHistory `yaml:"access_history"`
 }
@@ -601,6 +603,16 @@ type Takeover struct {
 	// StaleAfter の間使われていない、自分より先に始まった系列は、前からの認証手段が無くても（直近の認証だけで）切れる
 	// （認証手段を入れ替えた本人が、古い端末のセッションを片付けられるように。ADR 0133）。0 なら使わない。
 	StaleAfter Duration `yaml:"stale_after"`
+}
+
+// RiskConfirmation は受けた兆候への本人の答えの設定（ADR 0150）。
+type RiskConfirmation struct {
+	// Window は兆候を受けてから答えられる期間。
+	Window Duration `yaml:"window"`
+	// CredentialAge は「自分だ」に使える認証手段の古さ。今のセッションのログインに使った認証手段が、これだけ前（アカウントを
+	// 作ったのがもっと後ならアカウントを作ったとき）から本人のもので、兆候を受けるより前からあるものに限る（乗っ取った人が足した
+	// 認証手段で点数を下げられないように）。0 なら兆候を受けるより前からあるものに限るだけ。
+	CredentialAge Duration `yaml:"credential_age"`
 }
 
 // Devices は端末の記憶の設定。
@@ -981,8 +993,9 @@ func Default() Config {
 				RateLimit: RateLimit{Window: Duration(10 * time.Minute), PerIP: 100, PerAccount: 5, PerAccountTotal: 20}},
 			Lockout: Lockout{Threshold: 10, Window: Duration(15 * time.Minute), LockDuration: Duration(15 * time.Minute),
 				MaxLockDuration: Duration(day), DelayAfter: 3, BaseDelay: Duration(time.Second), MaxDelay: Duration(30 * time.Second)},
-			Devices:  Devices{CookieTTL: Duration(400 * day), MaxPerUser: 50, Notify: true},
-			Takeover: Takeover{BlockTTL: Duration(90 * day), StaleAfter: Duration(3 * day)},
+			Devices:          Devices{CookieTTL: Duration(400 * day), MaxPerUser: 50, Notify: true},
+			Takeover:         Takeover{BlockTTL: Duration(90 * day), StaleAfter: Duration(3 * day)},
+			RiskConfirmation: RiskConfirmation{Window: Duration(3 * day), CredentialAge: Duration(7 * day)},
 			LoginRisk: LoginRisk{NewDeviceScore: 60, UnconfirmedDeviceScore: 30, NewCountryScore: 70, NewASNScore: 30,
 				ImpossibleTravelScore: 90, MaxSpeedKmh: 1000},
 			BotProtection: BotProtection{Mode: "suspicious", AfterFailures: 5, Window: Duration(10 * time.Minute)},
@@ -1381,6 +1394,9 @@ func (c Config) validateLoginProtection() []string {
 	}
 	if t := c.Security.Takeover.StaleAfter.D(); t < 0 || t > 400*day {
 		problems = append(problems, "security.takeover.stale_after must be within [0, 400d]")
+	}
+	if rc := c.Security.RiskConfirmation; rc.Window.D() <= 0 || rc.Window.D() > 90*day || rc.CredentialAge.D() < 0 || rc.CredentialAge.D() > 400*day {
+		problems = append(problems, "security.risk_confirmation: window must be within (0, 90d] and credential_age within [0, 400d]")
 	}
 	r := c.Security.LoginRisk
 	for name, v := range map[string]int{"new_device_score": r.NewDeviceScore, "unconfirmed_device_score": r.UnconfirmedDeviceScore,

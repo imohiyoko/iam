@@ -1096,3 +1096,46 @@ func TestTransmitterSkipsNonBlockingSuspensions(t *testing.T) {
 		t.Fatalf("poll = %+v", got)
 	}
 }
+
+// 受けた兆候への本人の答えだけを risk-level-change で送り、受けた兆候そのもの（ssf.signal_received）は送り返さない（往復しない。ADR 0150）。
+func TestTransmitterSendsUserAnswersOnly(t *testing.T) {
+	e := newTxEnv(t)
+	u := e.k.SeedUser(t)
+	reqd := []string{ssf.EventRiskLevelChange}
+	var s port.SSFStream
+	e.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		var err error
+		if s, err = e.tr.Create(ctx, tx, e.k.RealmID, receiver, ssf.StreamInput{Delivery: &ssf.Delivery{Method: ssf.DeliveryPollURN}, EventsRequested: &reqd}); err != nil {
+			return err
+		}
+		return e.tr.AddSubject(ctx, tx, e.k.RealmID, issuer, receiver, s.ID, &ssf.Subject{Format: ssf.FormatIssSub, Iss: issuer, Sub: u.PublicID})
+	})
+	e.record(t, audit.Event{Type: ssf.AuditSignalReceived, Actor: audit.Actor{Type: "ssf_transmitter", ID: "sst_1"}, Details: map[string]any{
+		"user_id": u.PublicID, "action": ssf.ActionSetRisk, "risk_type": "usage.anomaly", "risk_score": 80, "risk_level": "HIGH",
+		"confirmable": true, "outcome": ssf.OutcomeApplied}})
+	e.record(t, audit.Event{Type: ssf.AuditRiskConfirmed, Actor: audit.Actor{Type: "user", ID: u.PublicID}, Details: map[string]any{
+		"user_id": u.PublicID, "risk_type": "usage.anomaly", "risk_level": "HIGH"}})
+	got := e.poll(t, s.ID, ssf.PollRequest{})
+	if len(got.Sets) != 1 {
+		t.Fatalf("poll = %+v", got)
+	}
+	rc := events(t, e, got.Sets)[ssf.EventRiskLevelChange]
+	if rc.String("current_level") != "LOW" || rc.String("previous_level") != "HIGH" || rc.String("risk_reason") != ssf.RiskReasonUserConfirmed ||
+		rc.String("principal") != "USER" || rc.String("initiating_entity") != "user" || rc.Subject.Sub != u.PublicID {
+		t.Fatalf("confirmed = %+v", rc.Payload)
+	}
+	ack := make([]string, 0, len(got.Sets))
+	for jti := range got.Sets {
+		ack = append(ack, jti)
+	}
+	e.record(t, audit.Event{Type: ssf.AuditRiskDenied, Actor: audit.Actor{Type: "user", ID: u.PublicID}, Details: map[string]any{
+		"user_id": u.PublicID, "risk_type": "usage.anomaly", "risk_level": "MEDIUM"}})
+	got = e.poll(t, s.ID, ssf.PollRequest{Ack: ack})
+	if len(got.Sets) != 1 {
+		t.Fatalf("poll = %+v", got)
+	}
+	rd := events(t, e, got.Sets)[ssf.EventRiskLevelChange]
+	if rd.String("current_level") != "HIGH" || rd.String("previous_level") != "MEDIUM" || rd.String("risk_reason") != ssf.RiskReasonUserDenied {
+		t.Fatalf("denied = %+v", rd.Payload)
+	}
+}
