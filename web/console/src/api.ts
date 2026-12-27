@@ -125,3 +125,30 @@ export interface AdminSession {
   restriction?: string;
   active_org_id?: string;
 }
+
+/** 監査ログの 1 件（api/admin.yaml の AuditEvent）。 */
+export interface AuditEvent {
+  id: string;
+  seq: number;
+  hash: string;
+  time: string;
+  type: string;
+  result: string;
+  actor: { type: string; id?: string };
+  org_id?: string;
+  session_id?: string;
+  sid?: string;
+  ip?: string;
+  user_agent?: string;
+  request_id?: string;
+  trace_id?: string;
+  details?: Record<string, unknown>;
+  client?: { ip?: string; user_agent?: string };
+  client_unreadable?: boolean;
+}
+
+/** GET /v1/admin/audit-events。params は query() で作った ?… */
+export async function listAuditEvents(params: string): Promise<Page<AuditEvent>> {
+  const r = await api<{ events: AuditEvent[]; next_cursor?: string }>("GET", "/audit-events" + params);
+  return { items: r.events, next_cursor: r.next_cursor };
+}
