@@ -109,7 +109,8 @@ var featureCatalog = map[string]struct {
 	// ADR 0139。
 	feature.AccessReview: {manage.AccessReviewFeature, module + "/features/accessreview"},
 	// ADR 0141。
-	feature.OrgServiceAccounts: {serviceaccount.OrgFeature, module + "/features/orgserviceaccounts"},
+	feature.OrgServiceAccounts:      {serviceaccount.OrgFeature, module + "/features/orgserviceaccounts"},
+	feature.PublicClientCredentials: {serviceaccount.PublicTokenFeature, module + "/features/publicclientcredentials"},
 	// ADR 0114。
 	feature.CIBA: {provider.CIBAFeature, module + "/features/ciba"},
 	// ADR 0115。

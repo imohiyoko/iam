@@ -1074,6 +1074,9 @@ Org に属する機械の主体。ロール付与・Group 所属はユーザー�
 - `POST /v1/admin/token`（管理 API）が client credentials で不透明なアクセストークン（`sat_…`、既定 10 分）を発行する。検証のたびに状態を確かめるので、停止・削除・認証情報の無効化は次の要求から効く
 - `resource`（と `scope`）を付ければ、管理 API ではなく登録した自前の API に向けたトークンになる（フィーチャー `resource_indicators`。5.10、ADR 0112）
 - 外部の基盤の JWT を RFC 8693 で同じエンドポイントでアクセストークンに替えられる（フィーチャー `workload_identity`。5.13、ADR 0116）
+- 公開の `/oauth2/token` でも、サービスアカウントの client credentials（client_id が `sva_…`）を受ける（フィーチャー `public_client_credentials`。ADR 0146）。
+  `resource` は必須で、出すのは登録したリソースに向けたトークンだけ（管理 API 向けは出さない）。接続元ごとのレートリミットと応答時間の下限はログインの設定を使い、
+  動いているときだけ Discovery の `grant_types_supported` に `client_credentials` を載せる
 - 配信用（2.4）は `iam service-account create` で作る。フィーチャーがオフでも作れ、認証できるのは配信用だけ
 - Org の管理者は公開 API の `/v1/me/orgs/{id}/service-accounts` で、自分の Org のものを扱える（フィーチャー `org_service_accounts`。権限 `org:service_accounts` と
   直近の本人確認、数の上限は `service_accounts.max_per_org`。ADR 0141）。`resource` に指定できるのは、名前で許したものと、運営者が `org_service_accounts` で開いたリソースだけ
