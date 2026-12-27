@@ -28,4 +28,5 @@ export const KIND_LABELS: Record<AccessHistoryEntry["kind"], string> = {
   login: "ログイン",
   service: "サービスの利用",
   anomaly: "普段と違う使われ方",
+  risk: "ほかのサービスからの知らせ",
 };

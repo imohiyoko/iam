@@ -44,7 +44,7 @@ const (
 // SupportedEvents は送信側が送れるイベント（events_supported）。verification と stream-updated は求めなくても送る。
 var SupportedEvents = []string{
 	EventSessionRevoked, EventCredentialChange, EventAssuranceLevelChange, EventDeviceComplianceChange,
-	EventAccountDisabled, EventAccountPurged, EventCredentialCompromise, EventSessionsRevoked,
+	EventAccountDisabled, EventAccountPurged, EventCredentialCompromise, EventSessionsRevoked, EventRiskLevelChange,
 }
 
 // 配送の方法の URN（SSF 1.0 の delivery.method）。
@@ -58,18 +58,27 @@ const SETType = "secevent+jwt"
 
 // 監査ログの種類（SSF 自身の出来事）。
 const (
-	AuditStreamCreated          = "ssf.stream_created"
-	AuditStreamUpdated          = "ssf.stream_updated"
-	AuditStreamDeleted          = "ssf.stream_deleted"
-	AuditSubjectAdded           = "ssf.subject_added"
-	AuditSubjectRemoved         = "ssf.subject_removed"
-	AuditVerificationRequested  = "ssf.verification_requested"
-	AuditPollErrors             = "ssf.poll_errors"
-	AuditTransmitterCreated     = "ssf.transmitter_created"
-	AuditTransmitterUpdated     = "ssf.transmitter_updated"
-	AuditTransmitterDeleted     = "ssf.transmitter_deleted"
-	AuditSignalReceived         = "ssf.signal_received"
+	AuditStreamCreated         = "ssf.stream_created"
+	AuditStreamUpdated         = "ssf.stream_updated"
+	AuditStreamDeleted         = "ssf.stream_deleted"
+	AuditSubjectAdded          = "ssf.subject_added"
+	AuditSubjectRemoved        = "ssf.subject_removed"
+	AuditVerificationRequested = "ssf.verification_requested"
+	AuditPollErrors            = "ssf.poll_errors"
+	AuditTransmitterCreated    = "ssf.transmitter_created"
+	AuditTransmitterUpdated    = "ssf.transmitter_updated"
+	AuditTransmitterDeleted    = "ssf.transmitter_deleted"
+	AuditSignalReceived        = "ssf.signal_received"
+	// AuditRiskConfirmed・AuditRiskDenied は、受けた兆候への本人の答え（「自分だ」「自分ではない」。ADR 0150）。
+	AuditRiskConfirmed          = "ssf.risk_confirmed"
+	AuditRiskDenied             = "ssf.risk_denied"
 	AuditDevicePostureChanged   = "device_posture.changed"
 	auditActorTransmitter       = "ssf_transmitter"
 	auditActorTransmitterSystem = "system"
+)
+
+// 本人の答えを送る risk-level-change の risk_reason（ADR 0150）。
+const (
+	RiskReasonUserConfirmed = "user_confirmed"
+	RiskReasonUserDenied    = "user_denied"
 )

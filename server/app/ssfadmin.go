@@ -50,6 +50,9 @@ func (s adminServer) ssfTransmitterOut(t port.SSFTransmitter, token string) admi
 		AllowedActions: nonNilStrings(cfg.AllowedActions), PushEndpoint: s.a.issuer + ssfReceiverPrefix + t.ID, CreatedAt: t.CreatedAt,
 		UpdatedAt: t.UpdatedAt, JwksUri: strPtr(cfg.JWKSURI), SubjectConnection: strPtr(cfg.SubjectConnection), PushToken: strPtr(token),
 		RiskType: strPtr(cfg.RiskType)}
+	if cfg.UserConfirmation {
+		out.UserConfirmation = new(true)
+	}
 	if len(cfg.RiskScores) > 0 {
 		rs := adminapi.SSFRiskScores{}
 		for level, v := range cfg.RiskScores {
@@ -97,6 +100,7 @@ func ssfTransmitterIn(b *adminapi.SSFTransmitterInput) (ssf.TransmitterInput, er
 	if b.RiskType != nil {
 		in.RiskType = *b.RiskType
 	}
+	in.UserConfirmation = b.UserConfirmation != nil && *b.UserConfirmation
 	if rs := b.RiskScores; rs != nil {
 		in.RiskScores = map[string]int{}
 		for level, v := range map[string]*int{"LOW": rs.LOW, "MEDIUM": rs.MEDIUM, "HIGH": rs.HIGH} {

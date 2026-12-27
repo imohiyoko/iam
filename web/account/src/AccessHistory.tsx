@@ -2,6 +2,7 @@ import { DataTable, ErrorNotice, Panel, Select, Status, Tag, formatDayTime, quer
 import type { DataColumn } from "@imohiyoko/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { DeviceBlocks } from "./DeviceBlocks";
+import { AnswerTag, RiskActions } from "./RiskActions";
 import { RowActions } from "./RowActions";
 import { api, listAccessHistory, type AccessHistoryEntry, type MySession } from "./api";
 import { KIND_LABELS, networkText, placeText } from "./format";
@@ -11,6 +12,7 @@ const FILTERS: Record<string, { label: string; params: Record<string, string | b
   all: { label: "すべて", params: {} },
   login: { label: "ログイン", params: { kind: "login" } },
   service: { label: "サービスの利用", params: { kind: "service" } },
+  risk: { label: "ほかのサービスからの知らせ", params: { kind: "risk" } },
   unusual: { label: "普段と違うものだけ", params: { unusual: true } },
   proxy: { label: "本人以外（運営者）の操作だけ", params: { proxy: true } },
 };
@@ -23,13 +25,14 @@ const columns: DataColumn<AccessHistoryEntry>[] = [
     render: (e) => (
       <>
         <Tag>{KIND_LABELS[e.kind]}</Tag>
-        {e.unusual && e.kind !== "anomaly" && <Status kind="warn">普段と違う</Status>}
-        {e.kind === "anomaly" && <Status kind="warn">確認してください</Status>}
+        {e.unusual && e.kind !== "anomaly" && e.kind !== "risk" && <Status kind="warn">普段と違う</Status>}
+        {(e.kind === "anomaly" || (e.kind === "risk" && !e.answer)) && <Status kind="warn">確認してください</Status>}
+        <AnswerTag entry={e} />
         {e.proxy && <Status kind="warn">運営者が代わりに操作</Status>}
       </>
     ),
   },
-  { id: "service", name: "サービス", render: (e) => e.client_name || e.client_id || "" },
+  { id: "service", name: "サービス", render: (e) => e.client_name || e.client_id || e.source || "" },
   {
     id: "place",
     name: "場所",
@@ -65,6 +68,9 @@ export function AccessHistory() {
     );
   }, [version]);
 
+  // 読み込んだ中で答えた知らせ（答えの行の answer_for）
+  const answered = useMemo(() => new Set(list.items.flatMap((e) => (e.answer_for ? [e.answer_for] : []))), [list.items]);
+
   const allColumns = useMemo<DataColumn<AccessHistoryEntry>[]>(
     () =>
       sessions
@@ -73,11 +79,16 @@ export function AccessHistory() {
             {
               id: "actions",
               name: "操作",
-              render: (e) => <RowActions entry={e} session={e.sid ? sessions.get(e.sid) : undefined} onDone={refresh} />,
+              render: (e) =>
+                e.kind === "risk" ? (
+                  <RiskActions entry={e} answered={answered.has(e.id)} onDone={refresh} />
+                ) : (
+                  <RowActions entry={e} session={e.sid ? sessions.get(e.sid) : undefined} onDone={refresh} />
+                ),
             },
           ]
         : columns,
-    [sessions, refresh],
+    [sessions, refresh, answered],
   );
 
   return (
@@ -86,6 +97,7 @@ export function AccessHistory() {
         <p>
           {"いつ・どのサービスを・どこから使ったかを新しい順に出します。" +
             "身に覚えのないログインが今も続いていれば、その行の「自分ではない」で終わらせ、パスワードや passkey を見直してください。" +
+            "ほかのサービスから「いつもと違う使い方」の知らせが届いたときは、自分の操作だったかどうかを答えてください。" +
             "履歴は数秒遅れて出ます。"}
         </p>
         <Select
