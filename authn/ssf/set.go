@@ -268,6 +268,8 @@ func audience(raw json.RawMessage) ([]string, error) {
 }
 
 // PublicKeys は JWKS を読み、公開鍵（RSA・EC・OKP）だけの集合にする。秘密鍵・共通鍵を含む集合は受けない。
+// SET の検証に使えない種類の公開鍵（ML-DSA の AKP など。iam 自身の JWKS にも載る）は、集合ごと拒まずに外す。
+// 使える鍵が1つも残らなければ受けない。
 func PublicKeys(raw []byte) (jwk.Set, error) {
 	if len(raw) == 0 || len(raw) > maxJWKSBytes {
 		return nil, ErrInvalidKey
@@ -276,18 +278,23 @@ func PublicKeys(raw []byte) (jwk.Set, error) {
 	if err != nil || set.Len() == 0 {
 		return nil, ErrInvalidKey
 	}
+	out := jwk.NewSet()
 	for i := range set.Len() {
 		k, _ := set.Key(i)
+		if hasPrivate(k) { // 共通鍵（k）も秘密の項目として拒む
+			return nil, ErrInvalidKey
+		}
 		switch k.(type) {
 		case jwk.RSAPublicKey, jwk.ECDSAPublicKey, jwk.OKPPublicKey:
-		default:
-			return nil, ErrInvalidKey
-		}
-		if hasPrivate(k) {
-			return nil, ErrInvalidKey
+			if err := out.AddKey(k); err != nil {
+				return nil, ErrInvalidKey
+			}
 		}
 	}
-	return set, nil
+	if out.Len() == 0 {
+		return nil, ErrInvalidKey
+	}
+	return out, nil
 }
 
 const maxJWKSBytes = 64 << 10
