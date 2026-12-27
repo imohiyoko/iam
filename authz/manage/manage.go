@@ -478,6 +478,12 @@ func (s *Service) DeleteGroup(ctx context.Context, tx port.Tx, sc Scope, a Actor
 	if err := tx.Groups().Delete(ctx, sc.RealmID, g.ID); err != nil {
 		return err
 	}
+	// SCIM の対応も外す（ADR 0137）。
+	if sc.OrgID != "" {
+		if err := tx.SCIMResources().Delete(ctx, sc.RealmID, sc.OrgID, port.SCIMGroup, g.ID); err != nil && !errors.Is(err, errs.NotFound) {
+			return err
+		}
+	}
 	// 含まれていた Group の閉包を計算し直す（g と、g を通じた祖先が外れる）。
 	if err := rebuild(ctx, tx, sc.RealmID, down[1:]); err != nil {
 		return err

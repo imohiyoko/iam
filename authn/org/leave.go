@@ -97,6 +97,9 @@ func (s *Service) end(ctx context.Context, tx port.Tx, o port.Org, m port.Member
 	if err := tx.Memberships().Update(ctx, m); err != nil {
 		return Ended{}, err
 	}
+	if err := dropSCIMUser(ctx, tx, o, u.ID); err != nil {
+		return Ended{}, err
+	}
 	if managed && reason != EndedAccountDeleted {
 		if err := s.release(ctx, tx, o, m, u, actor, requestID); err != nil {
 			return Ended{}, err

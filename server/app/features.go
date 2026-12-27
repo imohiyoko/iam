@@ -131,6 +131,11 @@ var cleaners = map[string]cleaner{
 		Purge: func(ctx context.Context, tx port.Tx, _ time.Time, limit int) (int, error) {
 			return eventsub.Purge(ctx, tx, limit)
 		}},
+	// SCIM の対応（externalId を含む）を消す。ユーザー・Group・SCIM による停止は残る（ADR 0137）。
+	feature.SCIM: {Count: func(ctx context.Context, tx port.Tx) (int, error) { return tx.SCIMResources().CountAll(ctx) },
+		Purge: func(ctx context.Context, tx port.Tx, _ time.Time, limit int) (int, error) {
+			return tx.SCIMResources().Purge(ctx, limit)
+		}},
 	// SAML の connection（realm 共通と Org 専用）を消し、紐付けた外部 ID を無効化する（ADR 0098）。
 	feature.SAML: {Count: func(ctx context.Context, tx port.Tx) (int, error) {
 		return eachTypedConnection(ctx, tx, saml.Type, -1, time.Time{}, false)

@@ -63,6 +63,8 @@ func newPublicHandler(a *App, login http.Handler) http.Handler {
 	samlIdP := newSAMLIdPHandler(a)
 	// SSF（ADR 0118）は受信側・送信側のサーバーから Bearer のトークン（または push の Authorization）で届く。
 	signals := newSSFHandler(a)
+	// SCIM（ADR 0137）は Org の人事システムのサーバーからサービスアカウントの Bearer で届く。
+	provisioning := newSCIMHandler(a)
 	endpoints := a.withLoginGuard(http.HandlerFunc(a.methodEndpoint))
 	protected := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isSAMLACS(r) {
@@ -79,6 +81,10 @@ func newPublicHandler(a *App, login http.Handler) http.Handler {
 		}
 		if signals != nil && isSSF(r.URL.Path) {
 			signals.ServeHTTP(w, r)
+			return
+		}
+		if provisioning != nil && isSCIM(r.URL.Path) {
+			provisioning.ServeHTTP(w, r)
 			return
 		}
 		// 方式のエンドポイント（ADR 0108）はウォレットなど、ブラウザでない相手から別オリジンで届く。

@@ -514,7 +514,7 @@ check(principal, action, resource, context) -> allow / deny
 | `realm:billing` | Quota の付与、`billing` の停止・解除、課金のプラン・利用権・シートの管理（`entitlements:manage`。ADR 0131）（課金連携用のサービスアカウント向け） |
 
 - 運営者ロールは `org_id` が NULL のロール付与で表し、ホスト先が独自のロールを追加できる。停止の種別ごとの解除権限は、これらのロールの permission として定義する
-- Org のロール：`org_role` を Org 範囲の既定ロールに対応させる。`owner`（削除・譲渡・全設定）、`admin`（招待・除名・Group とロール、`customer_request` の停止）、`member`。Group と所属の参照だけは `org:groups.read`（ADR 0085）
+- Org のロール：`org_role` を Org 範囲の既定ロールに対応させる。`owner`（削除・譲渡・全設定、SCIM の `org:provision`）、`admin`（招待・除名・Group とロール、`customer_request` の停止）、`member`。Group と所属の参照だけは `org:groups.read`（ADR 0085）
 - 個人情報の復号は独立した権限 `pii:read`。監査ログの IP・User-Agent の全文の復号も、照会（`audit:read`）とは別の権限 `audit:read_client_data`（ADR 0100）
 - 参照は読み取りの権限で渡す（ADR 0097）：`users:read`・`sessions:read`・`roles:read`・`groups:read` は admin・security・support、
   `connections:read` は admin・security、`signing_keys:read` は security。運営者によるメールの操作は `users:emails`（admin）
@@ -1031,6 +1031,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 | OpenID4VCI の発行者（5.14、ADR 0119） | オフ | ― | 発行者のメタデータ・nonce・credential・申し出・status list は 404、Pre-Authorized Code の grant は `unsupported_grant_type`、定義のスコープは認可要求で選べない。管理 API は `404 openid4vci_disabled`。無効化は定義と発行の記録を消して完了（status list も出なくなる） |
 | SSF の送信側（5.15、ADR 0118） | オフ | ― | `/.well-known/ssf-configuration` と `/ssf/*` の送信側の API は 404、ストリームの管理 API は `404 ssf_transmitter_disabled`。SET を送らない。無効化でストリーム（対象・poll の待ち・Authorization の鍵）を消して完了 |
 | SSF の受信側（5.15、ADR 0118） | オフ | ― | `/ssf/receiver/*` は 404、送信側の管理 API は `404 ssf_receiver_disabled`。無効化で送信側の登録と端末の準拠状態を消して完了 |
+| SCIM のサーバー（11.3、ADR 0137） | オフ | Org、Org 管理ユーザー、サービスアカウント | `/scim/v2` は 404。無効化で対応（`externalId` を含む）を消して完了。ユーザー・Group・SCIM による停止は残る |
 | 課金のプラン・利用権・シート（11.20、ADR 0131） | オフ | Org | プラン・利用権・シートの管理と判定なし。entitlements の Storage を開かない。オンなら `entitlements.storage`（省略すると `storage` と同じ DB の `entitlements_` の表）を開き、開けなければ起動しない。無効化でデータは消さない（表は IAM の Storage の外で、再び有効にすれば戻る） |
 
 ### 11.1 複数 realm
@@ -1077,6 +1078,7 @@ Org に属する機械の主体。ロール付与・Group 所属はユーザー�
 - Org 専用 SSO（ADR 0077）：Org の owner が `/v1/me/orgs/{id}/connections` で OIDC の connection を登録する。その Org の管理ユーザーだけがログインでき、未登録なら証明済みドメインのアドレスで管理ユーザーとして作る。戻り先は固定、トークンエンドポイントは公開のアドレスに限る。ログインポリシー `require_sso`、`/v1/login/sso:discover` でドメインから探す
 - SAML 2.0（ADR 0098）：フィーチャー `saml`。Org の owner は `/v1/me/orgs/{id}/connections:saml`、運営者は `/v1/admin/connections:saml` で、IdP のメタデータ（XML か URL）から connection を登録する。iam は SP になり、AuthnRequest（HTTP-Redirect、署名は任意）を送り、ACS（`/login/saml/acs`、HTTP-POST）で受けた応答をホスト型の画面が `/v1/login/saml:complete` に渡す。署名を確かめた Assertion だけを受け（SHA-256 以上、暗号化された Assertion は受けない）、応答は始めたフローに結び付けて 1 回だけ受ける。外部 ID は NameID。ログイン・登録・連携の扱いは OIDC の connection と同じ。Single Logout は後続
 - LDAP / Active Directory（ADR 0102）：フィーチャー `ldap`。Org の owner は `/v1/me/orgs/{id}/connections:ldap`、運営者は `/v1/admin/connections:ldap` で、ディレクトリ（`ldaps://` か StartTLS 必須。CA と SPKI のピン）、サービスアカウント（パスワードは封をして置く）、検索の基点と絞り込み、属性の対応を登録する。`/v1/login/ldap/{connection}:login` は、サービスアカウントでエスケープした名前の項目をちょうど 1 件探し、その DN と本人のパスワードで bind する（空のパスワードは送らない）。外部 ID は `entryUUID`（AD は `objectGUID`）、amr は `pwd`。ログイン・登録・連携の扱いは OIDC の connection と同じ。同期（任意）は root が間隔ごとに全件をページングで読み、消えた・無効の人を利用停止にし（大量の停止は安全装置で止める）、`memberOf` から Group とメンバーをそろえる（同期が作った Group だけ）
+- SCIM 2.0（ADR 0137）：フィーチャー `scim`。Org の人事システムが、その Org のサービスアカウント（権限 `org:provision`。Group の操作は `org:groups` も）で `/scim/v2` を呼び、入社（証明済みドメインのアドレスで管理ユーザーを作る）、異動（Group の所属）、退職・休職（`active: false` は Membership の停止、`DELETE` は除名）を反映する。扱う Org はサービスアカウントの Org だけで、見えるのは SCIM で作った（引き取った）ものだけ。氏名などの属性は保存しない
 
 ### 11.4 Org 階層
 

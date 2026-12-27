@@ -19,7 +19,7 @@ const (
 )
 
 // glue は Repository の実装（SQLite に依らないファイル）。
-var glue = []string{"attributes.go", "audit.go", "authn.go", "authz.go", "oidc.go", "org.go", "recovery.go", "suspension.go", "credential.go", "directory.go", "device.go", "pat.go", "wsfed.go", "samlidp.go", "oauthresource.go", "workloadidentity.go", "vci.go", "ssf.go", "accesshistory.go", "impersonation.go"}
+var glue = []string{"attributes.go", "audit.go", "authn.go", "authz.go", "oidc.go", "org.go", "recovery.go", "suspension.go", "credential.go", "directory.go", "device.go", "pat.go", "wsfed.go", "samlidp.go", "oauthresource.go", "workloadidentity.go", "vci.go", "ssf.go", "accesshistory.go", "impersonation.go", "scim.go"}
 
 var (
 	blockRE   = regexp.MustCompile(`(?m)^-- name:`)
@@ -27,7 +27,7 @@ var (
 	posRE     = regexp.MustCompile(`\?`)
 	namedRE   = regexp.MustCompile(`(([\w.]+) (?:=|<>|>=|<=|>|<) )\$\d+`)
 	dollarRE  = regexp.MustCompile(`\$\d`)
-	limCastRE = regexp.MustCompile(`sqlc\.arg\((lim|'limit')\)`)
+	limCastRE = regexp.MustCompile(`sqlc\.arg\((lim|off|'limit')\)`)
 )
 
 func main() {

@@ -45,6 +45,7 @@ import (
 	_ "github.com/imohiyoko/iam/features/rs256"
 	_ "github.com/imohiyoko/iam/features/saml"
 	_ "github.com/imohiyoko/iam/features/samlidp"
+	_ "github.com/imohiyoko/iam/features/scim"
 	_ "github.com/imohiyoko/iam/features/serviceaccounts"
 	_ "github.com/imohiyoko/iam/features/sessionbinding"
 	_ "github.com/imohiyoko/iam/features/sms"

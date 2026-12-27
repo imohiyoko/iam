@@ -134,7 +134,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 
 | 項目 | 出どころ | 状態 | メモ |
 | --- | --- | --- | --- |
-| SCIM 2.0 サーバー | S P C | ⛔ | design.md 1 章 |
+| SCIM 2.0 サーバー | S P C | ✅ | ADR 0137。Org ごと。SCIM で作ったものだけを扱う。Bulk・並べ替え・ETag は無い |
 | SCIM クライアント（連携先へ送り出す） | S P | ❌ | |
 | LDAP／AD の同期 | P | ✅ | ADR 0102。消えた人は利用停止（自動では消さない）、`memberOf` から Group。ネストしたグループは後続 |
 | JIT プロビジョニング | P | ✅ | Org 専用 SSO |

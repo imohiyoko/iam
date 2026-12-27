@@ -58,22 +58,27 @@ func (s *Service) AdmitSSO(ctx context.Context, tx port.Tx, orgID string, u port
 	if err := s.checkAdd(ctx, tx, o, spanOf(nil, nil), ""); err != nil {
 		return err
 	}
+	_, err = s.admit(ctx, tx, o, u, emailID, EventMemberJoinedSSO, audit.Actor{Type: "user", ID: u.PublicID}, requestID)
+	return err
+}
+
+// admit は作ったばかりのユーザー u を、o の管理ユーザーとメンバー（メールを結び付ける）にし、typ の出来事を残す。Quota は呼び出し側が見る。
+func (s *Service) admit(ctx context.Context, tx port.Tx, o port.Org, u port.User, emailID, typ string, actor audit.Actor, requestID string) (port.Membership, error) {
 	now := s.Clock.Now()
 	m := port.Membership{ID: id.New(id.Membership), PublicID: id.NewExternal(id.Membership), RealmID: u.RealmID, OrgID: o.ID, UserID: u.ID,
 		Status: port.MembershipActive, Role: port.OrgMember, EmailID: emailID, CreatedAt: now, UpdatedAt: now}
 	if err := tx.Memberships().Create(ctx, m); err != nil {
-		return err
+		return port.Membership{}, err
 	}
 	if err := tx.Users().SetManagedOrg(ctx, u.RealmID, u.ID, o.ID, now); err != nil {
-		return err
+		return port.Membership{}, err
 	}
-	actor := audit.Actor{Type: "user", ID: u.PublicID}
-	if _, err := eventlog.Record(ctx, tx, s.Clock, audit.Event{Type: EventMemberJoinedSSO, Result: audit.ResultSuccess, RealmID: o.RealmID,
+	if _, err := eventlog.Record(ctx, tx, s.Clock, audit.Event{Type: typ, Result: audit.ResultSuccess, RealmID: o.RealmID,
 		OrgID: o.PublicID, Actor: actor, RequestID: requestID,
 		Details: map[string]any{"membership_id": m.PublicID, "user_id": u.PublicID, "role": string(m.Role)}}); err != nil {
-		return err
+		return port.Membership{}, err
 	}
-	return s.recordManaged(ctx, tx, o, EventUserManaged, m, u, actor, requestID)
+	return m, s.recordManaged(ctx, tx, o, EventUserManaged, m, u, actor, requestID)
 }
 
 // Connections は Org の connection を作成の順に返す。
