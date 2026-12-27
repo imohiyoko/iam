@@ -37,6 +37,8 @@ type adminPrincipal struct {
 	AccessToken bool
 	// PAT はユーザーが Personal Access Token で呼んだか（ADR 0109）。権限は Context のスコープで絞り、max_auth_age は見ない。
 	PAT bool
+	// Console は運営者の画面のアクセストークンで呼んだか（ADR 0145）。max_auth_age は認可の auth_time で見る。
+	Console bool
 }
 
 // withAdminAuth は管理 API の認証。Bearer のトークンが運営者のセッションならそのユーザー、PAT（ADR 0109）ならその本人
@@ -49,7 +51,8 @@ func (a *App) withAdminAuth(next http.Handler) http.Handler {
 			return
 		}
 		// DPoP の方式で使えるのは、DPoP に結び付けたサービスアカウントのアクセストークンだけ（ADR 0113）。
-		if scheme == dpop.Scheme && !serviceaccount.IsAccessToken(key) {
+		// 運営者の画面のアクセストークン（ADR 0145）も DPoP に結び付いている。
+		if scheme == dpop.Scheme && !serviceaccount.IsAccessToken(key) && (a.console == nil || !consoleTokenShape(key)) {
 			a.challenge(w, "invalid_token", "")
 			next.ServeHTTP(w, r)
 			return
@@ -86,6 +89,24 @@ func (a *App) withAdminAuth(next http.Handler) http.Handler {
 			}
 			p = adminPrincipal{Type: port.PrincipalUser, ID: au.User.ID, Actor: audit.Actor{Type: "user", ID: au.User.PublicID},
 				AuthenticatedAt: au.Token.CreatedAt, Context: patContext(au), PAT: true}
+		} else if a.console != nil && consoleTokenShape(key) {
+			// 運営者の画面の、管理 API に向けたアクセストークン（ADR 0145）。DPoP の証明が要る。
+			cp, csid, ok, err := a.consolePrincipal(r, scheme, key)
+			if eb, isBinding := errors.AsType[*errBinding](err); isBinding {
+				a.challenge(w, eb.Code, "")
+				next.ServeHTTP(w, r)
+				return
+			}
+			if err != nil {
+				a.unavailable(w, r, err)
+				return
+			}
+			if !ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+			p, sid = cp, csid
+			w = &consoleChallenge{ResponseWriter: w, maxAge: a.cfg.Security.Session.MaxAuthAge.Default.D()}
 		} else {
 			var sa serviceaccount.Authenticated
 			err := a.deps.Storage.Tx(r.Context(), func(ctx context.Context, tx port.Tx) error {

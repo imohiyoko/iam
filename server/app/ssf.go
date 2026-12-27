@@ -405,5 +405,13 @@ func (e ssfEffects) Suspend(ctx context.Context, tx port.Tx, realmID string, u p
 	return func() { e.a.sessions.Forget(ctx, realmID, u.ID) }, nil
 }
 
+func (e ssfEffects) SetRisk(ctx context.Context, tx port.Tx, realmID string, u port.User, riskType string, score int, actor audit.Actor, requestID string) (func(), error) {
+	ids, err := e.a.sessions.SetUserRisk(ctx, tx, realmID, u.ID, session.RiskChanges{riskType: &score}, actor, requestID)
+	if errs.KindOf(err) == errs.KindInvalid { // 種類が realm の一覧に無いか、止めてある
+		return nil, ssf.ErrNotApplied
+	}
+	return func() { e.a.sessions.ForgetIDs(ctx, realmID, ids) }, err
+}
+
 // ReasonSSFSignal は SSF の受信側が受けた知らせによるセッションの失効（ADR 0118）。
 const ReasonSSFSignal = "ssf_signal"

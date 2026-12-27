@@ -106,6 +106,8 @@ type Deps struct {
 	Methods []port.Authenticator
 	Clock   clock.Clock
 	Logger  *slog.Logger
+	// ConsoleHTTP は運営者の画面（ADR 0145）が公開の issuer に話すクライアント。nil なら 10 秒で打ち切る既定のもの。
+	ConsoleHTTP *http.Client
 }
 
 // App は組み立て済みの IAM。
@@ -155,6 +157,9 @@ type App struct {
 	samlIdP *samlidp.Service
 	// par は Pushed Authorization Requests（RFC 9126。ADR 0112）が動いているか（フィーチャー par）。
 	par bool
+	// publicClientCredentials は、サービスアカウントの client credentials を公開の /oauth2/token でも受けるか（フィーチャー
+	// public_client_credentials。ADR 0146）。
+	publicClientCredentials bool
 	// fapi2 は FAPI 2.0 Security Profile（ADR 0117）が動いているか（フィーチャー fapi2）。偽なら realm の設定の
 	// fapi2_security_profile は見ない（連携先の設定は無効化で外れるまで強いる。fail-closed）。
 	fapi2 bool
@@ -234,6 +239,8 @@ type App struct {
 	// public と admin は待ち受けるハンドラ（複数 realm なら振り分け）。ownPublic と ownAdmin はこの realm のもの。
 	public, admin       http.Handler
 	ownPublic, ownAdmin http.Handler
+	// console は運営者の画面（フィーチャー admin_console。ADR 0145）。既定の realm だけで、無ければ nil。
+	console *adminConsole
 	// pats は本人の Personal Access Token（ADR 0109）。フィーチャー personal_access_tokens が動いていなければ nil。
 	pats *pat.Service
 	// dpop は DPoP の証明の確かめ、oauthMTLS は mTLS の連携先の認証（ADR 0113）。フィーチャー dpop・mtls_client_auth が
@@ -345,6 +352,10 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 		d.Logger.Warn("passkey attestation settings are configured but the passkey_attestation feature is not active")
 	}
 	if err := a.assemble(ctx, realm, defaultRealmSettings(cfg.Realm), endpointFor(cfg, realm, true)); err != nil {
+		return nil, err
+	}
+	// 運営者の画面は既定の realm だけ（ADR 0145）。
+	if a.console, err = newAdminConsole(ctx, cfg, d, plan, a); err != nil {
 		return nil, err
 	}
 	if a.issuer == "" {
@@ -554,6 +565,7 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	a.flow = &provider.Flow{Cache: d.Ephemeral, Crypter: a.pii, Clock: d.Clock, CodeTTL: cfg.OIDC.CodeTTL.D(), PushedTTL: cfg.OIDC.PARRequestURITTL.D()}
 	// PAR と自前の API 向けのトークン（ADR 0112）。
 	a.par, a.resources = plan.IsActive(feature.PAR), nil
+	a.publicClientCredentials = plan.IsActive(feature.PublicClientCredentials)
 	if plan.IsActive(feature.ResourceIndicators) {
 		a.resources = &provider.Resources{Clock: d.Clock}
 		a.serviceAccounts.Resource = provider.ResourceForServiceAccount
@@ -730,7 +742,7 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 		return err
 	}
 	a.ownPublic = withCommon(newPublicHandler(a, login), trusted, cfg.Server.AcceptTraceparent)
-	a.ownAdmin = withCommon(newAdminHandler(a), trusted, true)
+	a.ownAdmin = withCommon(a.withConsole(newAdminHandler(a)), trusted, true)
 	return nil
 }
 

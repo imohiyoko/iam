@@ -36,6 +36,11 @@ var IntrospectionFeature = feature.Feature{Name: feature.APIKeyIntrospection, Da
 // （作ったサービスアカウントは service_accounts のもの）。
 var OrgFeature = feature.Feature{Name: feature.OrgServiceAccounts, DataVersion: 1, Requires: []string{feature.Org, feature.ServiceAccounts}}
 
+// PublicTokenFeature はサービスアカウントの client credentials を公開の /oauth2/token でも受ける（ADR 0146）。出すのは登録した
+// リソースに向けたトークンだけ。持つデータは無い。
+var PublicTokenFeature = feature.Feature{Name: feature.PublicClientCredentials, DataVersion: 1,
+	Requires: []string{feature.ServiceAccounts, feature.ResourceIndicators}}
+
 // 認証情報の種類。
 const (
 	TypeAPIKey         = "api_key"

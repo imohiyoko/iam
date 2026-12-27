@@ -30,6 +30,7 @@ const (
 	EventCredentialChange       = caepPrefix + "credential-change"
 	EventAssuranceLevelChange   = caepPrefix + "assurance-level-change"
 	EventDeviceComplianceChange = caepPrefix + "device-compliance-change"
+	EventRiskLevelChange        = caepPrefix + "risk-level-change"
 
 	EventAccountDisabled      = riscPrefix + "account-disabled"
 	EventAccountPurged        = riscPrefix + "account-purged"

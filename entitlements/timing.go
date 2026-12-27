@@ -7,7 +7,7 @@ import (
 	"github.com/imohiyoko/iam/shared/id"
 )
 
-// Timing は連携先ごとに変えられる日数（ADR 0131 の「日数の設定」）と無料のサービスアカウントの枠（ADR 0147）。0 の日数と
+// Timing は連携先ごとに変えられる日数（ADR 0131 の「日数の設定」）と無料のサービスアカウントの枠（ADR 0148）。0 の日数と
 // nil の枠は上の段（全体の値、無ければ既定値）を使う。
 type Timing struct {
 	// UnpaidSuspension は未払いの一時停止から終了までの長さ。
@@ -16,11 +16,11 @@ type Timing struct {
 	DataRetention time.Duration
 	// StaleIfError は entitlements が応えないときに、連携先が手元の写しを使い続けてよい長さ。
 	StaleIfError time.Duration
-	// MachineIncluded は無料のサービスアカウントの枠の数（ADR 0147）。日数と違い 0 も意味を持つので、nil を上の段とする。
+	// MachineIncluded は無料のサービスアカウントの枠の数（ADR 0148）。日数と違い 0 も意味を持つので、nil を上の段とする。
 	MachineIncluded *int
 }
 
-// DefaultMachineIncluded は無料のサービスアカウントの枠の既定の数（ADR 0147）。
+// DefaultMachineIncluded は無料のサービスアカウントの枠の既定の数（ADR 0148）。
 const DefaultMachineIncluded = 3
 
 // DefaultTiming は全体の既定値（ADR 0131）。
@@ -57,7 +57,7 @@ func (s Settings) For(service string) Timing {
 func (s *Service) Timing(p Plan) Timing { return s.Settings.For(p.Service) }
 
 // MachineIncluded はプラン p の無料のサービスアカウントの枠の数を返す。引く順は「プランの上書き → 連携先の値 → 全体の値 →
-// 既定値」（ADR 0147）。p が MachineAssigned でなければ 0。
+// 既定値」（ADR 0148）。p が MachineAssigned でなければ 0。
 func (s *Service) MachineIncluded(p Plan) int {
 	switch {
 	case p.Machine() != MachineAssigned:

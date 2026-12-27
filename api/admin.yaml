@@ -3700,7 +3700,7 @@ paths:
         `404 entitlements_disabled`。`org_id` と `user_id` はトークンの `org_id` と `sub`。その人が Org の使えるメンバーであることは
         呼び出し元が IAM（トークン・`authz:check`）で確かめている前提で、ここではプランとシートだけを見る。
         `user_id` がサービスアカウント（`sva_`）なら、プランの `machine_access`・`machine_features` とサービスアカウントの枠で
-        判定する（ADR 0147）。
+        判定する（ADR 0148）。
         拒むときの `reason` は `not_in_plan`（どの利用権のプランにも無い。上位プランの案内）、`payment_required`（一時停止中。
         支払いの案内）、`no_seat`（シートが無い。管理者への依頼）、`not_for_service_accounts`（機能を含むプランはあるが、
         サービスアカウントに開いていない）。`limits` はこの人が今使える同じ連携先の利用権の数の上限
@@ -3824,7 +3824,7 @@ paths:
       operationId: setEntitlementSeats
       summary: 利用権のシート数を変える
       description: |
-        権限 `entitlements:manage`。`seats`（人のシート数）と `machine_seats`（買い足したサービスアカウントの枠の数。ADR 0147）の
+        権限 `entitlements:manage`。`seats`（人のシート数）と `machine_seats`（買い足したサービスアカウントの枠の数。ADR 0148）の
         少なくとも 1 つ。増やすのも減らすのも呼んだ時点で効く（減らす日を決めるのは契約の側）。今の割り当ての数より
         減らせない（`409 seats_exhausted`。先に外すものを選ぶ。枠は無料枠を足した数で比べる）。`seats` は人のシート制でないプラン、
         `machine_seats` は `machine_access` が `assigned` でないプランでは `409 not_seat_based`。
@@ -3868,7 +3868,7 @@ paths:
       operationId: assignSeat
       summary: シートを割り当てる
       description: |
-        権限 `entitlements:manage`。`user_id`（人のシート）か `service_account_id`（サービスアカウントの枠。ADR 0147）のどちらか
+        権限 `entitlements:manage`。`user_id`（人のシート）か `service_account_id`（サービスアカウントの枠。ADR 0148）のどちらか
         1 つ。人は Org の使えるメンバー、サービスアカウントはその Org に属し、削除・停止されていないものだけ（`409 not_a_member`）。
         人はシート数まで、サービスアカウントは無料枠と `machine_seats` の和までで、足りなければ `409 seats_exhausted`（待機列は無い）。
         同じ相手にもう割り当てていれば `409 seat_already_assigned`、人のシート制でない（サービスアカウントでは `machine_access` が
@@ -4388,7 +4388,8 @@ paths:
         権限 `ssf:manage`。送信側は SET（RFC 8417）を `push_endpoint`（RFC 8935）に POST する。署名は `jwks_uri`（https。公開のアドレスに限る）か
         `jwks`（公開鍵だけ）で確かめ、`iss` は `issuer` と完全一致、`aud` は `audience` のどれかと一致、`jti` は1度だけ動かす。
         送信側は `Authorization: Bearer <push_token>` を付ける（`push_token` はこの応答と作り直しの応答で1度だけ返す）。
-        `allowed_actions` に無い動作は行わない（受けて記録するだけ）。内容が正しくなければ `400 invalid_transmitter`、
+        `allowed_actions` に無い動作は行わない（受けて記録するだけ）。`set_risk` は CAEP の `risk-level-change` の `current_level` を
+        `risk_scores` で点数にし、本人の終わっていないセッションの `risk_type` に入れる（ADR 0147）。内容が正しくなければ `400 invalid_transmitter`、
         `issuer` が重複すれば `409 transmitter_exists`。`ssf.transmitter_created` を監査ログに残す。
       requestBody:
         required: true
@@ -6202,7 +6203,7 @@ components:
         machine_access:
           type: string
           enum: [none, all, assigned]
-          description: サービスアカウントへの開き方（ADR 0147）。省けば none（使えない）。all は Org のサービスアカウントすべて、assigned は枠を割り当てたものだけ
+          description: サービスアカウントへの開き方（ADR 0148）。省けば none（使えない）。all は Org のサービスアカウントすべて、assigned は枠を割り当てたものだけ
         machine_features:
           type: array
           maxItems: 500
@@ -6306,7 +6307,7 @@ components:
       description: user_id と service_account_id のどちらか 1 つ
       properties:
         user_id: { type: string, maxLength: 64, description: 人のシートを割り当てるユーザー }
-        service_account_id: { type: string, maxLength: 64, description: 枠を割り当てる、その Org に属するサービスアカウント（ADR 0147） }
+        service_account_id: { type: string, maxLength: 64, description: 枠を割り当てる、その Org に属するサービスアカウント（ADR 0148） }
     SeatAssignment:
       type: object
       required: [id, entitlement_id, holder_type, starts_at]
@@ -6334,7 +6335,7 @@ components:
         user_id:
           type: string
           maxLength: 64
-          description: 判定する主体。サービスアカウント（sva_）ならサービスアカウントとして判定する（ADR 0147）。人の代わりに動くトークンでは借りた人（sub）
+          description: 判定する主体。サービスアカウント（sva_）ならサービスアカウントとして判定する（ADR 0148）。人の代わりに動くトークンでは借りた人（sub）
         feature: { type: string, maxLength: 162 }
     EntitlementCheckResult:
       type: object
@@ -6624,9 +6625,15 @@ components:
           type: array
           items:
             type: string
-            enum: [revoke_sessions, revoke_password, suspend_user, record_device_posture]
+            enum: [revoke_sessions, revoke_password, suspend_user, record_device_posture, set_risk]
           description: 許す動作。無ければ何もしない
         subject_connection: { type: string, description: iss_sub の対象を外部 ID で引く connection の slug }
+        risk_type:
+          type: string
+          maxLength: 200
+          description: set_risk（CAEP risk-level-change）で点数を入れるリスクの種類（realm の一覧の名前）。set_risk を許すなら要る（ADR 0147）
+        risk_scores:
+          $ref: "#/components/schemas/SSFRiskScores"
         rotate_push_token: { type: boolean, description: 置き換えのとき、push_token を作り直す }
     SSFTransmitter:
       type: object
@@ -6641,10 +6648,19 @@ components:
         audience: { type: array, items: { type: string } }
         allowed_actions: { type: array, items: { type: string } }
         subject_connection: { type: string }
+        risk_type: { type: string }
+        risk_scores: { $ref: "#/components/schemas/SSFRiskScores" }
         push_endpoint: { type: string, description: 送信側が SET を POST する URL }
         push_token: { type: string, description: 送信側が付ける Bearer の値（作成と作り直しの応答だけ） }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+    SSFRiskScores:
+      type: object
+      description: risk-level-change の水準ごとの点数（0〜100）。省いた水準は LOW 0・MEDIUM 50・HIGH 80
+      properties:
+        LOW: { type: integer, minimum: 0, maximum: 100 }
+        MEDIUM: { type: integer, minimum: 0, maximum: 100 }
+        HIGH: { type: integer, minimum: 0, maximum: 100 }
     SSFTransmitters:
       type: object
       required: [transmitters]

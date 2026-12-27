@@ -815,7 +815,9 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
   ほかは倍々で送り直す）と poll（RFC 8936。ack・setErrs、長いポーリングなし）。`jti` は送り直しても同じ
 - 受信側：運営者が送信側（issuer・JWKS・aud・許す動作）を登録し、送信側は `POST /ssf/receiver/{id}` に Bearer の値を付けて push する。
   非対称の署名・`typ`・`iss`・`aud`・`iat`・`jti`（1 度だけ）を確かめ、許した動作（セッションの失効・パスワードの無効化・`security_risk` の
-  停止・端末の準拠状態の記録）だけを行う。初めて処理した SET を `ssf.signal_received` に残す（同じ jti の2度目は残さない）
+  停止・端末の準拠状態の記録・リスクの点数）だけを行う。初めて処理した SET を `ssf.signal_received` に残す（同じ jti の2度目は残さない）
+- CAEP の `risk-level-change` は、許した送信側なら本人の終わっていないセッションの、登録の `risk_type` の点数にする（`risk_scores` で
+  LOW・MEDIUM・HIGH を 0〜100 に直す。ADR 0147）。点数で何をするかは要件とロック（ADR 0084・0130）で決める
 - 端末の準拠状態はユーザーと端末ごとの最新の値として置く入力で、ログインの判定にはまだ使わない
 
 ## 6. 監査ログとイベント出力
@@ -1074,6 +1076,9 @@ Org に属する機械の主体。ロール付与・Group 所属はユーザー�
 - `POST /v1/admin/token`（管理 API）が client credentials で不透明なアクセストークン（`sat_…`、既定 10 分）を発行する。検証のたびに状態を確かめるので、停止・削除・認証情報の無効化は次の要求から効く
 - `resource`（と `scope`）を付ければ、管理 API ではなく登録した自前の API に向けたトークンになる（フィーチャー `resource_indicators`。5.10、ADR 0112）
 - 外部の基盤の JWT を RFC 8693 で同じエンドポイントでアクセストークンに替えられる（フィーチャー `workload_identity`。5.13、ADR 0116）
+- 公開の `/oauth2/token` でも、サービスアカウントの client credentials（client_id が `sva_…`）を受ける（フィーチャー `public_client_credentials`。ADR 0146）。
+  `resource` は必須で、出すのは登録したリソースに向けたトークンだけ（管理 API 向けは出さない）。接続元ごとのレートリミットと応答時間の下限はログインの設定を使い、
+  動いているときだけ Discovery の `grant_types_supported` に `client_credentials` を載せる
 - 配信用（2.4）は `iam service-account create` で作る。フィーチャーがオフでも作れ、認証できるのは配信用だけ
 - Org の管理者は公開 API の `/v1/me/orgs/{id}/service-accounts` で、自分の Org のものを扱える（フィーチャー `org_service_accounts`。権限 `org:service_accounts` と
   直近の本人確認、数の上限は `service_accounts.max_per_org`。ADR 0141）。`resource` に指定できるのは、名前で許したものと、運営者が `org_service_accounts` で開いたリソースだけ
@@ -1285,6 +1290,12 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   `403 device_blocked`）。本人はほかの端末から外すか、締め出された端末から前からのメールへのリンクで解く。運営者も外せる。
   `GET /v1/me/security-review?since=…` は報告した系列が始まってから足された認証情報・メール・外部 ID・PAT・offline access を
   並べ、`POST /v1/me/security-review:revert` で選んだものを同じ確認の後に取り消す
+- `admin_console`（ADR 0144、0145）：運営者の画面。管理のリスナーの `/console/` で配る機密の OIDC クライアント（BFF。
+  imohiyoko-go の `bff`）で、公開の issuer に認可コード + PKCE と `max_age`（`max_auth_age`）でログインし、管理 API に向けた
+  トークン（`resource` は `<server.admin_console_url>/v1/admin`）を DPoP に結び付けて受ける。トークンはサーバーの側だけに置き、
+  `/console/api/v1/admin/…` をプロセスの中で管理 API に通す。組み込みのクライアント `iam-admin-console` とそのリソースは設定から
+  作り、管理 API では変えられない（`403 reserved`）。管理 API は、組み込みのクライアント・リソース・DPoP の証明がそろった
+  アクセストークンだけを運営者として受け、`max_auth_age` は認可の `auth_time` で見る（足りなければ RFC 9470 の `WWW-Authenticate`）
 
 ### 11.18 本人の Personal Access Token
 
@@ -1361,7 +1372,7 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   連携先はそれまでデータを残す。判定の API は `stale_if_error`（連携先の、落ちたときに写しを使ってよい秒数）を返す
 - 日数は設定ファイルの `entitlements` に全体の値（`unpaid_suspension` 既定 7 日・`data_retention` 30 日・`stale_if_error` 24 時間）を置き、
   `entitlements.services.<service>` で連携先ごとに上書きする（引く順は連携先 → 全体 → 既定値）
-- サービスアカウントは人のシートと別の枠で数える（ADR 0147）。プランの `machine_access`（`none` 既定・`all`・`assigned`）と
+- サービスアカウントは人のシートと別の枠で数える（ADR 0148）。プランの `machine_access`（`none` 既定・`all`・`assigned`）と
   `machine_features`（サービスアカウントが使える機能。`features` の一部）で開き方を決め、`assigned` ならシートの割り当てに
   `service_account_id`（その Org に属し、削除・停止されていないもの）を渡して枠を割り当てる。枠は無料枠と利用権の `machine_seats`
   （買い足した数。`:set-seats` で変える。0 にもできる）の和まで。無料枠はプランの `machine_included` → 連携先の

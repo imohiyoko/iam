@@ -30,7 +30,7 @@ const (
 	SeatsAssigned SeatMode = "assigned"
 )
 
-// MachineAccess はプランをサービスアカウントにどう開くか（ADR 0147）。
+// MachineAccess はプランをサービスアカウントにどう開くか（ADR 0148）。
 type MachineAccess string
 
 const (
@@ -42,7 +42,7 @@ const (
 	MachineAssigned MachineAccess = "assigned"
 )
 
-// HolderType はシートの持ち主の種類（ADR 0147）。人のシートとサービスアカウントの枠を同じ記録で持ち、種類ごとに数える。
+// HolderType はシートの持ち主の種類（ADR 0148）。人のシートとサービスアカウントの枠を同じ記録で持ち、種類ごとに数える。
 type HolderType string
 
 const (
@@ -80,7 +80,7 @@ const (
 	SeatReleasedMembership  = "membership_ended"
 	SeatReleasedEntitlement = "entitlement_ended"
 	SeatReleasedMerged      = "merged" // アカウント統合で統合先のユーザーに移した
-	// SeatReleasedServiceAccount はサービスアカウントが削除・停止されたか、Org から外れた（ADR 0147）。
+	// SeatReleasedServiceAccount はサービスアカウントが削除・停止されたか、Org から外れた（ADR 0148）。
 	SeatReleasedServiceAccount = "service_account_ended"
 )
 
@@ -96,7 +96,7 @@ type Plan struct {
 	Limits   map[string]int64
 	OrgKinds []OrgKind
 	SeatMode SeatMode
-	// MachineAccess はサービスアカウントへの開き方（ADR 0147）。空は MachineNone として扱う。
+	// MachineAccess はサービスアカウントへの開き方（ADR 0148）。空は MachineNone として扱う。
 	MachineAccess MachineAccess
 	// MachineFeatures はサービスアカウントが使える機能（Features の一部）。MachineNone なら空。
 	MachineFeatures []string
@@ -132,7 +132,7 @@ type Entitlement struct {
 	// Seats はシート数。プランが assigned のときだけ使う（all_members なら 0）。
 	Seats int
 	// MachineSeats は買い足したサービスアカウントの枠の数。プランが MachineAssigned のときだけ使う（それ以外は 0）。
-	// 使える枠は無料枠（Service.MachineIncluded）とこの数の和（ADR 0147）。
+	// 使える枠は無料枠（Service.MachineIncluded）とこの数の和（ADR 0148）。
 	MachineSeats int
 	Source       Source
 	SourceRef    string

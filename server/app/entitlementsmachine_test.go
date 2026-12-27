@@ -30,7 +30,7 @@ func (l *loginEnv) orgServiceAccount(t *testing.T, orgID, name string) string {
 	return sa.ID
 }
 
-// サービスアカウントの枠（ADR 0147）：プランの登録、割り当て、判定、枠の数の変更、見直しでの解放。
+// サービスアカウントの枠（ADR 0148）：プランの登録、割り当て、判定、枠の数の変更、見直しでの解放。
 func TestEntitlementsServiceAccountSeats(t *testing.T) {
 	l := entitlementsEnv(t)
 	ctx := context.Background()

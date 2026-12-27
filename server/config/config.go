@@ -326,6 +326,11 @@ type Server struct {
 	AcceptTraceparent bool `yaml:"accept_traceparent"`
 	// ClientCertificates はクライアント証明書の受け取り方（X.509 の認証方式など。ADR 0103）。
 	ClientCertificates ClientCertificates `yaml:"client_certificates"`
+	// AdminConsoleURL は運営者の画面（フィーチャー admin_console）の外から見たオリジン（https://admin.example.com）。
+	// 管理のリスナーで配る。空なら運営者の画面を出さない（ADR 0145）。
+	AdminConsoleURL string `yaml:"admin_console_url"`
+	// AdminConsoleSecretEnv は運営者の画面の OIDC クライアントの秘密（32 バイト以上）を持つ環境変数の名前。読んだ後に消す。
+	AdminConsoleSecretEnv string `yaml:"admin_console_secret_env"`
 }
 
 // ClientCertificates はクライアント証明書の受け取り方。mTLS の専用の待ち受けと、TLS を終端するプロキシのヘッダーがある。
@@ -844,13 +849,13 @@ type Entitlements struct {
 	// 別の DB を指せば、IAM の DB と別に運べる。
 	Storage Adapter `yaml:"storage"`
 	// 日数の全体の値（0 なら既定値：未払いの一時停止から終了まで 7 日、終了後のデータの保持 30 日、落ちたときに写しを使う長さ 24 時間）
-	// と、無料のサービスアカウントの枠の全体の値（省けば 3。ADR 0147）。
+	// と、無料のサービスアカウントの枠の全体の値（省けば 3。ADR 0148）。
 	EntitlementsTiming `yaml:",inline"`
 	// Services は連携先（プランの service）ごとの上書き。0 の項目は全体の値を使う。
 	Services map[string]EntitlementsTiming `yaml:"services"`
 }
 
-// EntitlementsTiming は entitlements の日数（ADR 0131 の「日数の設定」）と無料のサービスアカウントの枠（ADR 0147）。
+// EntitlementsTiming は entitlements の日数（ADR 0131 の「日数の設定」）と無料のサービスアカウントの枠（ADR 0148）。
 type EntitlementsTiming struct {
 	UnpaidSuspension Duration `yaml:"unpaid_suspension"`
 	DataRetention    Duration `yaml:"data_retention"`
@@ -1166,6 +1171,14 @@ func (c Config) Validate() error {
 	}
 	if u := c.Server.PublicURL; u != "" && !validOrigin(u, c.Dev) {
 		problems = append(problems, "server.public_url must be an https origin (http only with dev: true)")
+	}
+	if u := c.Server.AdminConsoleURL; u != "" {
+		if !validOrigin(u, c.Dev) {
+			problems = append(problems, "server.admin_console_url must be an https origin (http only with dev: true)")
+		}
+		if c.Server.AdminConsoleSecretEnv == "" {
+			problems = append(problems, "server.admin_console_secret_env is required with server.admin_console_url")
+		}
 	}
 	if c.Notifier.Driver == "dev" && !c.Dev {
 		problems = append(problems, "notifier.driver=dev is only allowed with dev: true")

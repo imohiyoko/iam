@@ -20,6 +20,10 @@ server:
   #   header: X-SSL-Client-Cert       # TLS を終えるプロキシが証明書を渡すヘッダー
   #   header_format: pem              # pem（URL エンコードした PEM）か der_base64
   #   proxies: ["10.0.0.5"]           # ヘッダーを信じる直接の接続元（trusted_proxies とは別に書く）
+  # 運営者の画面（フィーチャー admin_console。ADR 0145）。管理のリスナーの /console/ で配り、公開の issuer に標準の OIDC で
+  # ログインする。server.public_url・oidc.dpop.admin_url と、フィーチャー dpop・resource_indicators が要る
+  # admin_console_url: "https://admin.example.com"     # 管理のリスナーの外から見たオリジン
+  # admin_console_secret_env: IAM_ADMIN_CONSOLE_SECRET # 組み込みの OIDC クライアントの秘密（32 バイト以上）を持つ環境変数
 
 storage:
   driver: sqlite
@@ -180,7 +184,7 @@ outbox:
 #   unpaid_suspension: 7d  # 未払いの一時停止から終了まで
 #   data_retention: 30d    # 終了の後に連携先がデータを残す長さ（data_retained_until で知らせる）
 #   stale_if_error: 24h    # entitlements が応えないときに、連携先が判定の写しを使ってよい長さ
-#   machine_included: 3    # 無料のサービスアカウントの枠の数（ADR 0147。プランの machine_included で上書きできる）
+#   machine_included: 3    # 無料のサービスアカウントの枠の数（ADR 0148。プランの machine_included で上書きできる）
 #   services:
 #     docs: { unpaid_suspension: 14d, data_retention: 90d, machine_included: 5 }
 

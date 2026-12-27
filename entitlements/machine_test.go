@@ -8,7 +8,7 @@ import (
 	"github.com/imohiyoko/iam/shared/errs"
 )
 
-// サービスアカウントの枠（ADR 0147）。
+// サービスアカウントの枠（ADR 0148）。
 
 func seatCount(n int) entitlements.SeatCounts { return entitlements.SeatCounts{Seats: &n} }
 

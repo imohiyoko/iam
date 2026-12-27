@@ -21,7 +21,7 @@ const (
 	ReasonPaymentRequired = "payment_required"
 	// ReasonNoSeat は機能を含む利用権はあるが、この人にシートが無い（管理者への依頼）。
 	ReasonNoSeat = "no_seat"
-	// ReasonNotForServiceAccounts は機能を含む利用権はあるが、どれもサービスアカウントにその機能を開いていない（ADR 0147）。
+	// ReasonNotForServiceAccounts は機能を含む利用権はあるが、どれもサービスアカウントにその機能を開いていない（ADR 0148）。
 	ReasonNotForServiceAccounts = "not_for_service_accounts"
 )
 
@@ -112,7 +112,7 @@ func (s *Service) RegisterPlan(ctx context.Context, p Plan) (Plan, error) {
 	return p, err
 }
 
-// machineFields はプランのサービスアカウントの項目を確かめ、並べ直した MachineFeatures を返す（ADR 0147）。空の
+// machineFields はプランのサービスアカウントの項目を確かめ、並べ直した MachineFeatures を返す（ADR 0148）。空の
 // MachineAccess は MachineNone にする。MachineNone なら機能も無料枠も持たない。それ以外は機能を 1 つ以上、Features の中から。
 func machineFields(p *Plan, feats []string) ([]string, error) {
 	p.MachineAccess = p.Machine()
@@ -352,7 +352,7 @@ func activeSeats(list []SeatAssignment, h HolderType, t time.Time) int {
 }
 
 // AssignSeat は持ち主（種類 holder、外部 ID holderID）にシートを割り当てる。人はシート数まで、サービスアカウントは無料枠と
-// 買い足した枠の和まで（ADR 0147）で、足りなければ seats_exhausted で拒む（待機列は持たない）。持ち主が Org の使える
+// 買い足した枠の和まで（ADR 0148）で、足りなければ seats_exhausted で拒む（待機列は持たない）。持ち主が Org の使える
 // メンバー・サービスアカウントであることは呼び出し元が IAM で確かめる。一時停止中の利用権にも割り当てられる（支払いの後に
 // そのまま使えるように）。割り当てとシートの数の確認は同じトランザクションで行うので、同時に割り当ててもシート数を超えない。
 func (s *Service) AssignSeat(ctx context.Context, realmID, entID string, holder HolderType, holderID string) (SeatAssignment, error) {
@@ -487,7 +487,7 @@ func (s *Service) Seats(ctx context.Context, realmID, entID string) ([]SeatAssig
 // 人の理由の順：機能を含む利用権が無ければ not_in_plan。この人が使える（all_members か、シートがある）有効な利用権があれば
 // 許す。この人が使える利用権が一時停止中だけか、機能を含む有効な利用権が無ければ payment_required。それ以外は no_seat。
 //
-// サービスアカウントは、機能をサービスアカウントに開いている（MachineHas）利用権だけを使えるものとして数える（ADR 0147）。
+// サービスアカウントは、機能をサービスアカウントに開いている（MachineHas）利用権だけを使えるものとして数える（ADR 0148）。
 // MachineAll なら Org のサービスアカウントすべて、MachineAssigned なら枠を割り当てたものだけが使える。機能を含む利用権は
 // あるが、どれも開いていなければ not_for_service_accounts。人のシートとサービスアカウントの枠は、互いの判定に数えない。
 func (s *Service) Check(ctx context.Context, realmID, orgID string, holder HolderType, subjectID, feature string) (Decision, error) {

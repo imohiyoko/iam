@@ -209,7 +209,8 @@ func TestResourceIndicators(t *testing.T) {
 }
 
 func TestDisableResourceIndicatorsWithData(t *testing.T) {
-	l := allFeaturesEnv(t)
+	// admin_console と public_client_credentials は resource_indicators に依存するので、バイナリから外しておく（ADR 0145、0146）。
+	l := allFeaturesEnvWithout(t, feature.ResourceIndicators)
 	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
 	if code, out := l.admin(t, "/v1/admin/oauth/resources", owner, map[string]any{"uri": ordersAPI, "name": "Orders", "scopes": []string{"a"}}); code != 201 {
 		t.Fatalf("create: %d %v", code, out)

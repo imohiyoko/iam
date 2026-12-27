@@ -19,7 +19,7 @@ import (
 //   - アカウント統合（user.merged）: 統合元の Membership は統合先に引き継がれるので、シートも統合先に移す。
 //   - 有効期間の終わりなど: 1 時間ごとに外していないシートを全部見て、Membership が使えなく（active で有効期間の中で
 //     なく）なっていれば空け、監査ログ entitlement_seat.released に残す。
-//   - サービスアカウントの枠（ADR 0147）: 同じ見直しで、サービスアカウントが削除・停止されたか、Org から外れていれば空ける。
+//   - サービスアカウントの枠（ADR 0148）: 同じ見直しで、サービスアカウントが削除・停止されたか、Org から外れていれば空ける。
 
 // seatSweepEvery は外していないシートを全部見直す間隔。
 const seatSweepEvery = time.Hour
@@ -118,7 +118,7 @@ func memberState(ctx context.Context, tx port.Tx, realmID, orgID, userID string,
 }
 
 // orgServiceAccountState はサービスアカウント（外部 ID）が Org（外部 ID）に属し、枠を持ち続けられる（削除しておらず、
-// 自身の有効期間の中）かを返す（ADR 0147）。人のシートと同じく、サービスアカウントや Org の一時的な停止では false にしない
+// 自身の有効期間の中）かを返す（ADR 0148）。人のシートと同じく、サービスアカウントや Org の一時的な停止では false にしない
 // （停止を解いたら元の枠で使えるように）。認証の可否（serviceaccount.Available）とは分ける。サービスアカウント・Org が
 // 無いか、Org を削除していれば false。
 func orgServiceAccountState(ctx context.Context, tx port.Tx, realmID, orgID, saID string, now time.Time) (bool, error) {

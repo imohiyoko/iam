@@ -86,6 +86,8 @@ const (
 	AccessReview = "access_review"
 	// OrgServiceAccounts は Org の管理者による、その Org のサービスアカウントの管理（ADR 0141）。
 	OrgServiceAccounts = "org_service_accounts"
+	// PublicClientCredentials はサービスアカウントの client credentials を公開の /oauth2/token でも受ける（ADR 0146）。
+	PublicClientCredentials = "public_client_credentials"
 	// APIKeyIntrospection はサービスアカウントの API キーをイントロスペクション（RFC 7662）で確かめられるようにする（ADR 0120）。
 	APIKeyIntrospection = "api_key_introspection" // #nosec G101 -- フィーチャーの名前で、秘密ではない
 	// RS256 は ID トークン・Logout Token の RS256 の署名を連携先ごとに選べるようにする（ADR 0122）。
@@ -106,6 +108,8 @@ const (
 	Entitlements = "entitlements"
 	// TakeoverResponse は本人が乗っ取りに気づいたときに、相手の系列を切り、端末を締め出し、相手が足したものを戻せるようにする（ADR 0133）。
 	TakeoverResponse = "takeover_response"
+	// AdminConsole は運営者の画面。管理のリスナーで OIDC クライアント（BFF）としてログインし、管理 API を中継する（ADR 0144、0145）。
+	AdminConsole = "admin_console"
 )
 
 // Feature はバイナリに含まれるフィーチャーの宣言。

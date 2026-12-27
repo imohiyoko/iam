@@ -101,7 +101,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 項目 | 出どころ | 状態 | メモ |
 | --- | --- | --- | --- |
 | サービスアカウント（API キー、client_secret、private_key_jwt） | S P | ✅ | 管理 API 専用 |
-| 自前の API 向けの client credentials（`aud`・スコープ、RFC 8707） | S P | ✅ | フィーチャー `resource_indicators`（ADR 0112）。入口は `/v1/admin/token`。認可コードフローの `resource` も |
+| 自前の API 向けの client credentials（`aud`・スコープ、RFC 8707） | S P | ✅ | フィーチャー `resource_indicators`（ADR 0112）。入口は `/v1/admin/token` と、フィーチャー `public_client_credentials` の公開の `/oauth2/token`（ADR 0146）。認可コードフローの `resource` も |
 | Token Exchange（RFC 8693）・委任・なりすまし | S P | ✅ | ADR 0099 |
 | DPoP（RFC 9449）、mTLS（RFC 8705） | S | ✅ | フィーチャー `dpop`・`mtls_client_auth`（ADR 0113）。`cnf` の結び付け、公開クライアントのリフレッシュトークン、nonce、UserInfo と管理 API での確かめ |
 | Workload Identity Federation（RFC 7523、SPIFFE） | S P | ✅ | フィーチャー `workload_identity`（ADR 0116）。入口は `/v1/admin/token` の RFC 8693。GitHub Actions・GitLab CI・Kubernetes・クラウドの JWT。SPIFFE は JWT-SVID だけ |
@@ -149,7 +149,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 管理 API の一覧・取得・検索（ユーザー、Org、セッション、connections、署名鍵） | P | ❌ | |
 | 運営者のなりすまし（記録付き） | P | ✅ | Token Exchange で（ADR 0099）。依頼と本人の許諾、制限時間つき（ADR 0135） |
 | 委任管理 | P C | △ | Org の owner・admin |
-| 管理画面 | P | ❌ | ADR 0089 でフィーチャーとして入れる。imohiyoko-ui で作り、管理のリスナーだけで配る（ADR 0144）。後続 |
+| 管理画面 | P | △ | フィーチャー `admin_console`（ADR 0144、0145）。管理のリスナーの `/console/` で、標準の OIDC（BFF）でログインし管理 API を中継する。画面は後続 |
 | Terraform プロバイダ・宣言的な設定 | P | ❌ | |
 | クライアント SDK | P | ❌ | |
 

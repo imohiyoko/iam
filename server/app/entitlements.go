@@ -97,7 +97,7 @@ func entPlanOut(p entitlements.Plan) adminapi.EntitlementPlan {
 }
 
 // entOut は利用権を API の形にする。終えた利用権には、連携先がデータを残す期限を付ける（プランの連携先の日数。ADR 0131）。
-// サービスアカウントに枠を割り当てるプランなら、無料枠を足した枠の数を付ける（ADR 0147）。
+// サービスアカウントに枠を割り当てるプランなら、無料枠を足した枠の数を付ける（ADR 0148）。
 func (s adminServer) entOut(ctx context.Context, e entitlements.Entitlement) adminapi.Entitlement {
 	out := adminapi.Entitlement{Id: e.ID, OrgId: e.OrgID, PlanId: e.PlanID, Seats: e.Seats, MachineSeats: e.MachineSeats,
 		Source: adminapi.EntitlementSource(e.Source), PayerOrgId: e.PayerOrgID, StartsAt: e.StartsAt, EndsAt: e.EndsAt,
@@ -203,7 +203,7 @@ func (s adminServer) usableMember(ctx context.Context, orgPublicID, userPublicID
 }
 
 // usableOrgServiceAccount は、サービスアカウント（外部 ID）が Org（外部 ID）に属し、今使える（削除・停止されていない）かを
-// IAM で確かめる（ADR 0147）。realm に属するものやほかの Org のものは 409 not_a_member。サービスアカウントか Org が無ければ
+// IAM で確かめる（ADR 0148）。realm に属するものやほかの Org のものは 409 not_a_member。サービスアカウントか Org が無ければ
 // errs.NotFound。
 func (s adminServer) usableOrgServiceAccount(ctx context.Context, orgPublicID, saID string) error {
 	return s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
@@ -553,7 +553,7 @@ func (s adminServer) AssignSeat(ctx context.Context, req adminapi.AssignSeatRequ
 			return nil, err
 		}
 		// シートは Org の使えるメンバーに、枠はその Org の使えるサービスアカウントにだけ割り当てる。所属が後で終われば、
-		// IAM の出来事か 1 時間ごとの見直しで外す（ADR 0131・0147）。
+		// IAM の出来事か 1 時間ごとの見直しで外す（ADR 0131・0148）。
 		holder, holderID := entitlements.HolderUser, deref(b.UserId)
 		if b.ServiceAccountId != nil {
 			holder, holderID = entitlements.HolderServiceAccount, *b.ServiceAccountId
@@ -654,7 +654,7 @@ func (s adminServer) CheckEntitlement(ctx context.Context, req adminapi.CheckEnt
 	return adminapi.CheckEntitlement200JSONResponse(out), nil
 }
 
-// holderOf は判定する主体の外部 ID の接頭辞から種類を決める（ADR 0147）。IAM の外部 ID は種類ごとに接頭辞が決まっているので、
+// holderOf は判定する主体の外部 ID の接頭辞から種類を決める（ADR 0148）。IAM の外部 ID は種類ごとに接頭辞が決まっているので、
 // IAM を読まずに決まる。サービスアカウント（sva_）でなければ人として判定する（今までどおり）。
 func holderOf(subjectID string) entitlements.HolderType {
 	if strings.HasPrefix(subjectID, string(id.ServiceAccount)+"_") {

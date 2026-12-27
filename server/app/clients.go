@@ -286,6 +286,9 @@ func (s adminServer) UpdateClient(ctx context.Context, req adminapi.UpdateClient
 		if err != nil {
 			return err
 		}
+		if reservedClient(c) {
+			return errReservedClient
+		}
 		c, secret, err := s.a.clients.Update(ctx, tx, c, in, p.Actor, requestID(ctx))
 		if err != nil {
 			return err
@@ -317,6 +320,9 @@ func (s adminServer) RotateClientSecret(ctx context.Context, req adminapi.Rotate
 		if err != nil {
 			return err
 		}
+		if reservedClient(c) {
+			return errReservedClient
+		}
 		secret, err = s.a.clients.RotateSecret(ctx, tx, c, p.Actor, requestID(ctx))
 		return err
 	})
@@ -342,6 +348,9 @@ func (s adminServer) DeleteClient(ctx context.Context, req adminapi.DeleteClient
 		c, err := tx.Clients().GetByPublicID(ctx, s.a.realm.ID, req.Id)
 		if err != nil {
 			return err
+		}
+		if reservedClient(c) {
+			return errReservedClient
 		}
 		return s.a.clients.Delete(ctx, tx, c, p.Actor, requestID(ctx))
 	})
