@@ -128,17 +128,24 @@ func TestLineageEndsByTime(t *testing.T) {
 	}
 }
 
-// 停止などで系列をまとめて終えた後に失効させても、終わりは1回だけ残る。
-func TestLineageEndedOnceAcrossPaths(t *testing.T) {
+// 停止ではセッションが失効せず、解ければ同じ系列が続くので、終わりを記録しない。戻らない終わりは1回だけ残る。
+func TestLineageSuspensionIsNotTheEnd(t *testing.T) {
 	k, m, u := setup(t)
 	is := issue(t, k, m, u, "")
-	k.Tx(t, func(ctx context.Context, tx port.Tx) error {
-		return m.EndUserTx(ctx, tx, k.RealmID, u.ID, "suspended", "req_1")
-	})
+	endUser := func(reason string) {
+		k.Tx(t, func(ctx context.Context, tx port.Tx) error { return m.EndUserTx(ctx, tx, k.RealmID, u.ID, reason, "req_1") })
+	}
+	endUser(session.ReasonSuspended)
+	endUser(session.ReasonValidity)
+	if es := ended(t, k, is.Session.SID); len(es) != 0 {
+		t.Fatalf("a suspension ended the lineage: %+v", es)
+	}
+	mustValid(t, m, k.RealmID, is.Token) // 解除の後
+	endUser("merged")
 	if _, err := m.RevokeAll(context.Background(), k.RealmID, u.ID, "", "credential_changed", audit.Actor{Type: "user", ID: "usr_operator"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	if es := ended(t, k, is.Session.SID); len(es) != 1 || es[0].Details["reason"] != "suspended" || es[0].Actor.Type != "system" {
+	if es := ended(t, k, is.Session.SID); len(es) != 1 || es[0].Details["reason"] != "merged" || es[0].Actor.Type != "system" {
 		t.Fatalf("ended = %+v", es)
 	}
 }

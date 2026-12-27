@@ -1515,9 +1515,12 @@ func (m *Manager) EndUserTx(ctx context.Context, tx port.Tx, realmID, userID, re
 			continue
 		}
 		done[s.SID] = true
-		// 停止・有効期間の終わりなどの結果として終わるので、主体は system にする（きっかけの操作はリクエスト ID でたどれる）。
-		if err := m.recordEnd(ctx, tx, s, reason, systemActor, requestID); err != nil {
-			return err
+		// 停止・有効期間の外ではセッションを失効させないので、解ければ同じ系列が続く。終わりとしては記録せず、予約を残す（ADR 0136）。
+		// それ以外（統合）は戻らない終わり。主体は system にする（きっかけの操作はリクエスト ID でたどれる）。
+		if reason != ReasonSuspended && reason != ReasonValidity {
+			if err := m.recordEnd(ctx, tx, s, reason, systemActor, requestID); err != nil {
+				return err
+			}
 		}
 		if m.Lineages == nil {
 			continue
