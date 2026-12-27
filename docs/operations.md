@@ -125,9 +125,11 @@ ADR 0151。サーバー側に専用のフィーチャーは無い。使うログ
      -d '{"name":"iam-cli","token_endpoint_auth_method":"none","redirect_uris":["http://127.0.0.1/callback"]}'
    ```
 
-3. API ごとに向き先を分けるなら、フィーチャー `resource_indicators` でリソースを登録し、`clients` にこの `client_id` を入れる。利用者は
-   `iam-cli profile set -client-id … -resource … -scope …` で指定する
-4. 使える人を絞るなら、この連携先に絞り込み（ADR 0149）を置く。会社のネットワークからだけに限るなら、Org のログインポリシーの `ip_allowlist` を置き、
-   利用者は `profile set -org <Org の ID>` を指定する（合わなければ CLI のログインは失敗する）
+3. 利用者は、受け取った `client_id` を必ず `iam-cli profile set -client-id …` で登録する（無いと `token` と `login -browser` は使えない）。
+   API ごとに向き先を分けるなら、フィーチャー `resource_indicators` でリソースを登録し、`clients` にこの `client_id` を入れる。利用者は
+   `-resource … -scope …` も指定する
+4. 使える人を絞るなら、この連携先に絞り込み（ADR 0149）を置く。会社のネットワークからのログインだけに限るなら、Org のログインポリシーの `ip_allowlist` を置き、
+   利用者は `profile set -org <Org の ID>` を指定する（合わなければ CLI のログインは失敗する）。
+   この制限はログインと Org の切り替えのときだけ効き、受け取ったトークンは期限まで外からも使える。API の利用も社内に限るなら、API の側でも接続元を制限する
 
 端末を失くしたときは、本人の画面のセッションの一覧か、運営者の無効化で失効させる。CLI の `logout` もサーバーの側を失効させる。

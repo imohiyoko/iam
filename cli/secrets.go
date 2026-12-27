@@ -33,7 +33,7 @@ var allKinds = []string{kindPassword, kindSession, kindAccess, kindRefresh, kind
 // vault はプロファイル1つ分の秘密。
 type vault struct {
 	s Secrets
-	// prefix は名前・URL・メールを含む。登録の URL が変われば、前の URL のために預けた秘密は見つからない（別のサーバーに送らない）。
+	// prefix は登録の ID・名前・URL・メールを含む。登録の URL が変われば、前の URL のために預けた秘密は見つからない（別のサーバーに送らない）。
 	prefix string
 }
 
@@ -42,7 +42,7 @@ func (a *App) vault(name string, p Profile) vault {
 	if p.Store == StoreFile {
 		s = fileSecrets{path: filepath.Join(a.Dir, "secrets-"+name+".json")}
 	}
-	return vault{s: s, prefix: name + "|" + p.URL + "|" + p.Email + "|"}
+	return vault{s: s, prefix: p.ID + "|" + name + "|" + p.URL + "|" + p.Email + "|"}
 }
 
 func (v vault) get(kind string) (string, error) { return v.s.Get(v.prefix + kind) }

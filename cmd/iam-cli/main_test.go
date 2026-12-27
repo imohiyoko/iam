@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,5 +66,13 @@ func TestPasswordStdinReadsLines(t *testing.T) {
 	}
 	if _, err := p.Line(context.Background(), ""); err == nil {
 		t.Fatal("read past the end")
+	}
+	// 改行が届かなくても中断できる。
+	r, w := io.Pipe()
+	defer w.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := (&prompt{stdin: true, in: bufio.NewReader(r)}).Secret(ctx, ""); err != errCanceled {
+		t.Fatalf("canceled: %v", err)
 	}
 }

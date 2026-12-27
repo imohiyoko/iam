@@ -35,9 +35,10 @@ curl localhost:8081/healthz   # 管理 API
 
 ```sh
 go build -o iam-cli ./cmd/iam-cli
-./iam-cli profile set -url https://id.example.com -email you@example.com   # 最初に 1 回
+# 最初に 1 回。-client-id は運営者から受け取る（login -browser と token に要る）
+./iam-cli profile set -url https://id.example.com -email you@example.com -client-id cli_…
 ./iam-cli login              # パスワード（OS の保管庫に預ける）とワンタイムコード
-./iam-cli login -browser     # passkey・会社の SSO など（-client-id の登録が要る）
+./iam-cli login -browser     # passkey・会社の SSO など
 curl -H "Authorization: Bearer $(./iam-cli token)" https://api.example.com/…
 ```
 

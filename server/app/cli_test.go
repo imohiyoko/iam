@@ -75,6 +75,7 @@ func (a *answers) next(label string) (string, error) {
 	return f(), nil
 }
 func (a *answers) Secret(_ context.Context, label string) (string, error) { return a.next(label) }
+func (a *answers) UseStdin()                                              {}
 func (a *answers) Line(_ context.Context, label string) (string, error)   { return a.next(label) }
 
 func say(s string) func() string { return func() string { return s } }

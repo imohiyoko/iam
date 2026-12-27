@@ -19,6 +19,8 @@ type Prompt interface {
 	// Secret は表示しない入力。
 	Secret(ctx context.Context, label string) (string, error)
 	Line(ctx context.Context, label string) (string, error)
+	// UseStdin は、端末でなくても標準入力から1行ずつ読むようにする（-password-stdin）。
+	UseStdin()
 }
 
 // App は CLI の1回の実行。
@@ -132,7 +134,10 @@ func (a *App) Run(ctx context.Context, args []string) error {
 		if err := parse(); err != nil {
 			return err
 		}
-		o.askPassword = o.askPassword || *stdin
+		if *stdin {
+			a.Prompt.UseStdin()
+			o.askPassword = true
+		}
 		return a.withProfile(ctx, *name, func(p Profile) error { return a.login(ctx, *name, p, o) })
 	case "token":
 		session := fs.Bool("session", false, "iam 自身の API 向けのセッションのトークンを出す")
@@ -226,26 +231,31 @@ func (a *App) profileSet(ctx context.Context, fs *flag.FlagSet, name *string, pa
 			return err
 		}
 		// 相手・本人・置き場所・トークンの向き先が変わったら、前のログインを持ち越さない。
-		if existed && old.validate() == nil {
+		if !existed {
+			p.ID = random()
+		} else if old.validate() == nil {
 			moved := old.URL != p.URL || old.Email != p.Email || old.Store != p.Store
 			if moved || old.Org != p.Org || old.ClientID != p.ClientID || old.Resource != p.Resource || strings.Join(old.Scopes, " ") != strings.Join(p.Scopes, " ") {
 				err := a.logout(ctx, *name, old)
-				if _, broken := errors.AsType[errStore](err); broken {
-					// 保管庫の無い環境で -store file に替えるとき。預けられたことも無いので、片付けるものは無い。
-					a.info("前の置き場所（%s）を使えないので、前のログインは片付けていません\n", old.Store)
-					moved = false
+				_, kept := errors.AsType[errStore](err)
+				if kept && !moved {
+					// 手元に残ったトークンは前の Org・API に向いたもの。変えた後に使ってしまうので、登録を変えない。
+					return err
+				}
+				if !kept && moved {
+					kept = a.vault(*name, old).delete(allKinds...) != nil
+				}
+				if kept {
+					a.info("前の置き場所（%s）を使えないので、前の秘密が残っているかもしれません（この登録からは使いません）\n", old.Store)
 				} else if err != nil {
 					a.info("%v\n", err)
 				}
 			}
 			if moved {
-				if err := a.vault(*name, old).delete(allKinds...); err != nil {
-					a.info("前の秘密を消せませんでした: %v\n", err)
-				}
+				p.ID = random()
 			}
 		}
-		c.Profiles[*name] = p
-		if err := a.saveConfig(c); err != nil {
+		if err := a.updateConfig(ctx, func(m map[string]Profile) { m[*name] = p }); err != nil {
 			return err
 		}
 		a.info("プロファイル %s を登録しました\n", *name)
@@ -274,12 +284,7 @@ func (a *App) profileRemove(ctx context.Context, name string, p Profile) error {
 	if err := a.vault(name, p).delete(allKinds...); err != nil {
 		return storeError(err)
 	}
-	c, err := a.loadConfig()
-	if err != nil {
-		return err
-	}
-	delete(c.Profiles, name)
-	if err := a.saveConfig(c); err != nil {
+	if err := a.updateConfig(ctx, func(m map[string]Profile) { delete(m, name) }); err != nil {
 		return err
 	}
 	a.info("プロファイル %s を消しました\n", name)

@@ -21,6 +21,7 @@ type client struct {
 	userAgent string
 	v         vault
 	now       func() time.Time
+	info      func(format string, args ...any)
 }
 
 func (a *App) client(p Profile, v vault) *client {
@@ -30,7 +31,7 @@ func (a *App) client(p Profile, v vault) *client {
 	}
 	// 転送は追わない。307・308 の転送先にパスワードやトークンを送らないため。
 	h.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &client{base: p.URL, http: h, userAgent: "iam-cli/" + a.Version, v: v, now: a.now}
+	return &client{base: p.URL, http: h, userAgent: "iam-cli/" + a.Version, v: v, now: a.now, info: a.info}
 }
 
 // apiError は iam が返した拒否。
@@ -80,7 +81,7 @@ func (c *client) send(req *http.Request, out any) (*http.Response, error) {
 	req.Header.Set("Accept", "application/json")
 	device, err := c.v.get(kindDevice)
 	if err != nil && !errors.Is(err, ErrNoSecret) {
-		return nil, storeError(err)
+		c.info("端末の印を読めませんでした（新しい端末として扱われます）: %v\n", err)
 	}
 	if device != "" {
 		req.Header.Set("Cookie", device)
@@ -93,7 +94,8 @@ func (c *client) send(req *http.Request, out any) (*http.Response, error) {
 	for _, ck := range resp.Cookies() {
 		if v := ck.Name + "=" + ck.Value; strings.HasPrefix(ck.Name, deviceCookiePrefix) && ck.Value != "" && v != device {
 			if err := c.v.set(kindDevice, v); err != nil {
-				return nil, storeError(err)
+				// ここで止めると、応答の中のセッションを読めず、失効させることもできなくなる。
+				c.info("端末の印を保管庫に置けませんでした（次も新しい端末として扱われます）: %v\n", err)
 			}
 		}
 	}

@@ -18,13 +18,15 @@ type prompt struct {
 	in    *bufio.Reader
 }
 
-func newPrompt(stdin bool) *prompt { return &prompt{stdin: stdin, in: bufio.NewReader(os.Stdin)} }
+func newPrompt() *prompt { return &prompt{in: bufio.NewReader(os.Stdin)} }
+
+func (p *prompt) UseStdin() { p.stdin = true }
 
 var errCanceled = errors.New("中断しました")
 
 func (p *prompt) Secret(ctx context.Context, label string) (string, error) {
 	if p.stdin {
-		return p.line()
+		return wait(ctx, p.line)
 	}
 	fd := int(os.Stdin.Fd()) // #nosec G115 -- ファイル記述子は int に収まる
 	if !term.IsTerminal(fd) {

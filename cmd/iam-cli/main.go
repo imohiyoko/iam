@@ -12,7 +12,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"syscall"
 
 	"github.com/imohiyoko/iam/cli"
@@ -39,10 +38,9 @@ func run() error {
 		}
 		dir = filepath.Join(base, "iam-cli")
 	}
-	args := os.Args[1:]
 	a := &cli.App{Version: version, Dir: dir, Keyring: osKeyring{}, OpenBrowser: openBrowser, Lock: lock, Stdout: os.Stdout, Stderr: os.Stderr,
-		Prompt: newPrompt(slices.Contains(args, "-password-stdin") || slices.Contains(args, "--password-stdin"))}
-	return a.Run(ctx, args)
+		Prompt: newPrompt()}
+	return a.Run(ctx, os.Args[1:])
 }
 
 // openBrowser は url（iam-cli が組み立てた https か localhost の URL）を既定のブラウザで開く。シェルは通さない。

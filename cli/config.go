@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,9 @@ import (
 
 // Profile は1つのログイン先の登録。秘密は持たない（秘密は Secrets に置く）。
 type Profile struct {
+	// ID は登録ごとの乱数で、秘密のキーに入れる。相手・本人・置き場所が変われば作り直すので、消せずに残った前の秘密や、別の設定の
+	// 置き場所（IAM_CLI_DIR。ロックも別になる）の同じ名前の登録の秘密を取り違えない。
+	ID string `json:"id"`
 	// URL は iam の公開 URL（issuer。realm をパスで指すときは /realms/{slug} まで）。
 	URL   string `json:"url"`
 	Email string `json:"email,omitempty"`
@@ -82,8 +86,17 @@ func (a *App) loadConfig() (configFile, error) {
 	return c, nil
 }
 
-func (a *App) saveConfig(c configFile) error {
-	return writePrivate(filepath.Join(a.Dir, "config.json"), c)
+// updateConfig は config.json を読み直して書き換える。全プロファイルが1つのファイルなので、プロファイルごとのロックとは別に、共通の
+// ロックを取る（名前は . で始められないので、プロファイルのロックと重ならない）。
+func (a *App) updateConfig(ctx context.Context, edit func(map[string]Profile)) error {
+	return a.locked(ctx, ".config", func() error {
+		c, err := a.loadConfig()
+		if err != nil {
+			return err
+		}
+		edit(c.Profiles)
+		return writePrivate(filepath.Join(a.Dir, "config.json"), c)
+	})
 }
 
 // profile は name の登録を返す。手で書き換えられた URL にもパスワードを送らないよう、読むたびに形を確かめる。

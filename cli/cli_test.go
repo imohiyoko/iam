@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -29,9 +32,37 @@ func (brokenSecrets) Get(string) (string, error) { return "", errors.New("no sec
 func (brokenSecrets) Set(string, string) error   { return errors.New("no secret service") }
 func (brokenSecrets) Delete(string) error        { return errors.New("no secret service") }
 
+// flaky は、down の間は使えず、ro の間は書けない保管庫。
+type flaky struct {
+	mapSecrets
+	down, ro bool
+}
+
+var errDown = errors.New("keyring is down")
+
+func (f *flaky) Get(k string) (string, error) {
+	if f.down {
+		return "", errDown
+	}
+	return f.mapSecrets.Get(k)
+}
+func (f *flaky) Set(k, v string) error {
+	if f.down || f.ro {
+		return errDown
+	}
+	return f.mapSecrets.Set(k, v)
+}
+func (f *flaky) Delete(k string) error {
+	if f.down {
+		return errDown
+	}
+	return f.mapSecrets.Delete(k)
+}
+
 type fixedPrompt struct{ secret, line string }
 
 func (p fixedPrompt) Secret(context.Context, string) (string, error) { return p.secret, nil }
+func (p fixedPrompt) UseStdin()                                      {}
 func (p fixedPrompt) Line(context.Context, string) (string, error)   { return p.line, nil }
 
 func newTestApp(t *testing.T, s Secrets) (*App, *bytes.Buffer) {
@@ -131,5 +162,106 @@ func TestErrorsDropControlCharacters(t *testing.T) {
 	e := &apiError{Status: 403, Code: "x\x1b[2J", Reasons: []string{"a\u009bb"}}
 	if s := e.Error(); strings.ContainsAny(s, "\x1b\u009b") {
 		t.Fatalf("%q", s)
+	}
+}
+
+func do(t *testing.T, a *App, args ...string) {
+	t.Helper()
+	if err := a.Run(t.Context(), args); err != nil {
+		t.Fatalf("%v: %v", args, err)
+	}
+}
+
+func loginServer(t *testing.T, paths *[]string) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		*paths = append(*paths, r.URL.Path+" "+r.Header.Get("Authorization"))
+		w.Header().Add("Set-Cookie", deviceCookiePrefix+"=d1; Path=/; Secure")
+		_ = json.NewEncoder(w).Encode(map[string]any{"token": "ses", "expires_at": "2100-01-01T00:00:00Z"})
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// 保管庫に書けなければ、受け取ったセッションを失効させてから失敗にする（端末の印を書けない段で止まらない）。
+func TestLoginDiscardsSessionWhenStoreIsReadOnly(t *testing.T) {
+	var paths []string
+	srv := loginServer(t, &paths)
+	a, _ := newTestApp(t, &flaky{mapSecrets: mapSecrets{}, ro: true})
+	do(t, a, "profile", "set", "-url", srv.URL, "-email", "pat@example.com")
+	if err := a.Run(t.Context(), []string{"login"}); err == nil {
+		t.Fatal("login succeeded")
+	}
+	if last := paths[len(paths)-1]; last != "/v1/logout Bearer ses" {
+		t.Fatalf("requests: %v", paths)
+	}
+}
+
+// 前のトークンを消せない間は、トークンの向き先だけを変えない。置き場所ごと変えるなら、残った秘密は二度と使わない。
+func TestProfileChangeWithBrokenStore(t *testing.T) {
+	var paths []string
+	srv := loginServer(t, &paths)
+	s := &flaky{mapSecrets: mapSecrets{}}
+	a, _ := newTestApp(t, s)
+	do(t, a, "profile", "set", "-url", srv.URL, "-email", "pat@example.com")
+	do(t, a, "login")
+	s.down = true
+	if err := a.Run(t.Context(), []string{"profile", "set", "-org", "org_2"}); err == nil {
+		t.Fatal("org changed while the old session is kept")
+	}
+	if p, _ := a.profile("default"); p.Org != "" {
+		t.Fatalf("org = %q", p.Org)
+	}
+	do(t, a, "profile", "set", "-store", "file")
+	s.down = false
+	do(t, a, "profile", "set", "-store", "keyring")
+	if err := a.Run(t.Context(), []string{"token", "-session"}); !errors.Is(err, errLoginRequired) {
+		t.Fatalf("a leftover session was used: %v", err)
+	}
+}
+
+// 設定の置き場所が違えば、同じ名前・URL・メールでも秘密を共有しない（ロックも別なので）。
+func TestSecretsAreSeparatePerDirectory(t *testing.T) {
+	var paths []string
+	srv := loginServer(t, &paths)
+	s := mapSecrets{}
+	a, _ := newTestApp(t, s)
+	b, _ := newTestApp(t, s)
+	for _, x := range []*App{a, b} {
+		do(t, x, "profile", "set", "-url", srv.URL, "-email", "pat@example.com")
+	}
+	do(t, a, "login")
+	if err := b.Run(t.Context(), []string{"token", "-session"}); !errors.Is(err, errLoginRequired) {
+		t.Fatalf("shared: %v", err)
+	}
+}
+
+// 別のプロファイルを同時に登録しても、どちらも残る。
+func TestConcurrentProfileSet(t *testing.T) {
+	a, _ := newTestApp(t, mapSecrets{})
+	a.Stdout, a.Stderr = io.Discard, io.Discard
+	var mu sync.Mutex
+	locks := map[string]*sync.Mutex{}
+	a.Lock = func(_ context.Context, path string) (func(), error) {
+		mu.Lock()
+		l := locks[path]
+		if l == nil {
+			l = &sync.Mutex{}
+			locks[path] = l
+		}
+		mu.Unlock()
+		l.Lock()
+		return l.Unlock, nil
+	}
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			if err := a.Run(t.Context(), []string{"profile", "set", "-profile", fmt.Sprint("p", i), "-url", "https://id.example.com"}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if c, err := a.loadConfig(); err != nil || len(c.Profiles) != 20 {
+		t.Fatalf("%d profiles, %v", len(c.Profiles), err)
 	}
 }
