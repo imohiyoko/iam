@@ -117,7 +117,8 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | OpenID AuthZEN の評価 API | S | ❌ | |
 | ReBAC（Zanzibar 型） | P | ⛔ | design.md 1 章 |
 | ポリシー言語（CEL、Cedar、Rego） | P | ❌ | |
-| 時限付きの付与・アクセスの棚卸し | C | ❌ | |
+| 時限付きの付与 | C | ✅ | ロールの付与と Group の所属の `valid_from`・`valid_until`（ADR 0138） |
+| アクセスの棚卸し | C | ❌ | |
 
 ## 7. Org・マルチテナント
 

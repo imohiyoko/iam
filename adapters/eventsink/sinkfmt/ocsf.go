@@ -48,7 +48,7 @@ func classOf(typ string) int {
 		return ocsfUserAccessMgmt
 	case "role":
 		// 付与・取り消しは User Access Management、ロールそのものの作成・変更・削除は Entity Management。
-		if typ == "role.granted" || typ == "role.revoked" {
+		if typ == "role.granted" || typ == "role.revoked" || typ == "role.binding_expired" {
 			return ocsfUserAccessMgmt
 		}
 	case "group":
@@ -119,14 +119,14 @@ func activityOf(class int, typ string) int {
 		switch {
 		case has("granted", "assigned"):
 			return 1
-		case has("revoked", "removed"):
+		case has("revoked", "removed", "binding_expired"):
 			return 2
 		}
 	case ocsfGroupMgmt: // 1 Assign Privileges, 2 Revoke Privileges, 3 Add User, 4 Remove User, 5 Delete, 6 Create
 		switch {
 		case has("member_added"):
 			return 3
-		case has("member_removed"):
+		case has("member_removed", "member_expired"):
 			return 4
 		case has("deleted"):
 			return 5

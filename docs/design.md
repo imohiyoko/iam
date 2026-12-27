@@ -258,14 +258,14 @@ installed_features   feature, state（enabling / active / disabling）, data_ver
 
 ```
 groups         id, realm_id, org_id（NULL=realm 全体）, name, UNIQUE (realm_id, org_id, name)（org_id が NULL の場合も一意になるよう、アダプタが DB に応じて実現する）
-group_members  group_id, member_type（user / service_account / group）, member_id, PK (group_id, member_type, member_id)
+group_members  group_id, member_type（user / service_account / group）, member_id, valid_from, valid_until, PK (group_id, member_type, member_id)
 authn_directory_groups  realm_id, connection_id, external_key（ディレクトリのグループの DN）, group_id, created_at
                PK (realm_id, connection_id, external_key), UNIQUE (realm_id, group_id)。LDAP の同期が作った Group（ADR 0102）
 roles          id, realm_id, org_id（NULL=realm 共通）, name
 role_permissions  role_id, permission（IAM 自身の "users:read" か、連携先の "docs.doc:read" など）
 authz_permission_catalogs  realm_id, prefix, display_name, permissions（JSON）。連携先の権限のカタログ（ADR 0121）
 role_bindings  role_id, principal_type, principal_id
-               org_id（NULL=realm 全体）, resource_type, resource_id（NULL=Org 全体）
+               org_id（NULL=realm 全体）, resource_type, resource_id（NULL=Org 全体）, valid_from, valid_until
 ```
 
 Group に入れるのは、その Org の active な Membership を持つユーザーか、その Org のサービスアカウントのみ（authz は authn の公開 API で確認する）。
@@ -438,6 +438,7 @@ check(principal, action, resource, context) -> allow / deny
 
 - 使えるのは「有効期間内」かつ「停止中でない」とき。判定は停止と同じく時刻から計算する
 - 停止との違い：有効期間は本来使える期間で対象ごとに1つ。停止は措置で重ねられる
+- ロールの付与と Group の所属にも同じ形で持たせられる（ADR 0138）。期限が来た行は後始末で消える。期限付きで持つ権限は、その期限を越えて人に渡せない
 - 時刻の境界でのイベント（有効化、期限切れ、停止の開始、Quota の付与の開始・終了など）は `scheduled_events` に予約し、outbox 経由で出す。**アクセスの可否はこの処理の遅れに左右されない**
 
 ### 4.9 Org の制約と拒否理由

@@ -84,19 +84,25 @@ func (r roleBindings) ListConditional(_ context.Context, realmID string) ([]port
 }
 
 func (r roleBindings) ListEffective(_ context.Context, realmID string, t port.PrincipalType, principalID string, nested bool) ([]port.EffectiveBinding, error) {
-	groupOrg := map[string]string{}
-	for _, m := range r.t.s.groupMembers {
-		if m.MemberType == t && m.MemberID == principalID {
-			if g, ok := r.t.s.groups[m.GroupID]; ok && g.RealmID == realmID {
-				groupOrg[g.ID] = g.OrgID
-			}
+	// 付与の効く Group と、それに入る所属の有効期間（同じ期間は1つにする）。
+	via := map[string][]port.Period{}
+	add := func(groupID string, p port.Period) {
+		if !slices.ContainsFunc(via[groupID], func(x port.Period) bool { return samePeriod(x, p) }) {
+			via[groupID] = append(via[groupID], p)
 		}
 	}
-	if nested {
-		for _, l := range r.t.s.groupClosure {
-			if _, ok := groupOrg[l.group]; ok && l.realm == realmID {
-				if g, ok := r.t.s.groups[l.ancestor]; ok {
-					groupOrg[g.ID] = g.OrgID
+	for _, m := range r.t.s.groupMembers {
+		if m.MemberType != t || m.MemberID != principalID {
+			continue
+		}
+		if g, ok := r.t.s.groups[m.GroupID]; !ok || g.RealmID != realmID {
+			continue
+		}
+		add(m.GroupID, m.Valid)
+		if nested {
+			for _, l := range r.t.s.groupClosure {
+				if l.realm == realmID && l.group == m.GroupID {
+					add(l.ancestor, m.Valid)
 				}
 			}
 		}
@@ -108,25 +114,34 @@ func (r roleBindings) ListEffective(_ context.Context, realmID string, t port.Pr
 		if x.PrincipalType == t && x.PrincipalID == principalID {
 			return true
 		}
-		_, ok := groupOrg[x.PrincipalID]
-		return ok && x.PrincipalType == port.PrincipalGroup
+		return len(via[x.PrincipalID]) > 0 && x.PrincipalType == port.PrincipalGroup
 	})
 	out := make([]port.EffectiveBinding, 0, len(bs))
 	for _, b := range bs {
 		e := port.EffectiveBinding{RoleBinding: b}
-		if b.PrincipalType == port.PrincipalGroup {
-			e.GroupOrgID = groupOrg[b.PrincipalID]
-		}
 		if x, ok := r.t.s.roles[b.Role]; ok && x.RealmID == realmID {
 			c := cloneRole(x)
 			e.Custom = &c
 		}
-		out = append(out, e)
+		if b.PrincipalType != port.PrincipalGroup {
+			out = append(out, e)
+			continue
+		}
+		e.GroupOrgID = r.t.s.groups[b.PrincipalID].OrgID
+		for _, p := range via[b.PrincipalID] {
+			e.Valid = b.Valid.Intersect(p)
+			out = append(out, e)
+		}
 	}
 	return out, nil
 }
 
 // ---------------------------------------------------------------------------
+
+func samePeriod(a, b port.Period) bool {
+	same := func(x, y *time.Time) bool { return x == y || (x != nil && y != nil && x.Equal(*y)) }
+	return same(a.From, b.From) && same(a.Until, b.Until)
+}
 
 type roles struct{ t *tx }
 
@@ -334,9 +349,9 @@ func (r groups) ListMembers(_ context.Context, realmID, groupID string) ([]port.
 	return out, nil
 }
 
-func (r groups) ListByMember(_ context.Context, realmID string, t port.PrincipalType, memberID string) ([]port.Group, error) {
+func (r groups) ListByMember(_ context.Context, realmID string, t port.PrincipalType, memberID string) ([]port.MemberGroup, error) {
 	type joined struct {
-		g  port.Group
+		g  port.MemberGroup
 		at time.Time
 	}
 	var js []joined
@@ -345,11 +360,11 @@ func (r groups) ListByMember(_ context.Context, realmID string, t port.Principal
 			continue
 		}
 		if g, ok := r.t.s.groups[m.GroupID]; ok && g.RealmID == realmID {
-			js = append(js, joined{g, m.CreatedAt})
+			js = append(js, joined{port.MemberGroup{Group: g, Valid: m.Valid}, m.CreatedAt})
 		}
 	}
 	sortByCreated(js, func(j joined) (time.Time, string) { return j.at, j.g.ID })
-	out := make([]port.Group, len(js))
+	out := make([]port.MemberGroup, len(js))
 	for i, j := range js {
 		out[i] = j.g
 	}

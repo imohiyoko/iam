@@ -135,6 +135,8 @@ type Grant struct {
 	Role string
 	// Condition は付与の条件（ADR 0084）。nil なら条件なし。
 	Condition *Condition
+	// Valid は付与の効く期間（ADR 0138）。判定のたびに時刻と突き合わせるので、キャッシュが境界の時刻を越えても判定はずれない。
+	Valid port.Period
 }
 
 func (g Grant) covers(r Resource, action string) bool {
@@ -321,7 +323,7 @@ func (c *Checker) decide(gs []Grant, r Request, src source) (Decision, error) {
 	var step StepUp
 	allow, conditional := false, false
 	for _, g := range gs {
-		if !g.covers(r.Resource, r.Action) {
+		if !g.Valid.Contains(now) || !g.covers(r.Resource, r.Action) {
 			continue
 		}
 		if g.Condition == nil {
@@ -378,6 +380,17 @@ func (c *Checker) decide(gs []Grant, r Request, src source) (Decision, error) {
 // 持っていない権限を人に渡せないようにするために使う。条件付きの付与は、主体の今の文脈 ac で条件を満たすものだけを数える
 // （ADR 0084。ac が nil なら数えない。境界は realm の一覧のもの）。
 func (c *Checker) Holds(ctx context.Context, tx port.Tx, realmID string, p Principal, orgID string, perms []string, ac *AuthContext) (bool, error) {
+	return c.holds(ctx, tx, realmID, p, orgID, perms, ac, port.Period.Contains)
+}
+
+// HoldsUntil は Holds のうち、until（nil なら無期限）まで続く付与だけを数える。期限付きの権限を、その期限を越えて人に
+// （または自分に）渡せないようにするために使う（ADR 0138）。
+func (c *Checker) HoldsUntil(ctx context.Context, tx port.Tx, realmID string, p Principal, orgID string, perms []string, ac *AuthContext, until *time.Time) (bool, error) {
+	return c.holds(ctx, tx, realmID, p, orgID, perms, ac, func(v port.Period, now time.Time) bool { return v.Lasts(now, until) })
+}
+
+func (c *Checker) holds(ctx context.Context, tx port.Tx, realmID string, p Principal, orgID string, perms []string, ac *AuthContext,
+	counts func(port.Period, time.Time) bool) (bool, error) {
 	gs, err := c.Grants(ctx, tx, realmID, p, orgID)
 	if err != nil {
 		return false, err
@@ -386,6 +399,9 @@ func (c *Checker) Holds(ctx context.Context, tx port.Tx, realmID string, p Princ
 	var bands Bands
 	var have []string
 	for _, g := range gs {
+		if !counts(g.Valid, now) {
+			continue
+		}
 		if g.Condition != nil {
 			if bands == nil {
 				if bands, err = RealmBands(ctx, tx, realmID); err != nil {
@@ -465,7 +481,7 @@ func (c *Checker) Invalidate(realmID string) {
 	c.gen[realmID]++
 }
 
-// Grants は主体の、範囲（orgID が空なら realm）で効く付与を集める。
+// Grants は主体の、範囲（orgID が空なら realm）で効く付与を集める。有効期間が始まっていない付与も含む（Grant.Valid で見分ける）。
 func (c *Checker) Grants(ctx context.Context, tx port.Tx, realmID string, p Principal, orgID string) ([]Grant, error) {
 	if c.Members == nil {
 		orgID = "" // Org がオフなら realm の範囲だけ
@@ -546,6 +562,9 @@ func (c *Checker) Grants(ctx context.Context, tx port.Tx, realmID string, p Prin
 		return true, nil
 	}
 	for _, b := range bs {
+		if b.Valid.Expired(now) {
+			continue
+		}
 		ok, err := inScope(b)
 		if err != nil {
 			return nil, err
@@ -555,7 +574,7 @@ func (c *Checker) Grants(ctx context.Context, tx port.Tx, realmID string, p Prin
 			if !valid {
 				continue
 			}
-			out = append(out, Grant{ResourceType: b.ResourceType, ResourceID: b.ResourceID, Permissions: perms, Role: b.Role, Condition: cond})
+			out = append(out, Grant{ResourceType: b.ResourceType, ResourceID: b.ResourceID, Permissions: perms, Role: b.Role, Condition: cond, Valid: b.Valid})
 		}
 	}
 	for _, sc := range scopes {

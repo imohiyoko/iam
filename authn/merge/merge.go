@@ -6,6 +6,7 @@
 package merge
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -394,7 +395,12 @@ func (s *Service) moveSingle(name string) func(context.Context, port.Tx, port.Us
 	}
 }
 
-// moveBindings はロールの付与を統合先に付け直す（同じ付与が既にあれば、統合元の付与を消すだけ）。個人 Org personal での
+// outlasts は、期間 a が b より後まで続くか（統合で同じ付与・所属が重なったとき、長く続く方を残す。ADR 0138）。
+func outlasts(a, b port.Period) bool {
+	return b.Until != nil && (a.Until == nil || a.Until.After(*b.Until))
+}
+
+// moveBindings はロールの付与を統合先に付け直す（同じ付与が既にあれば、条件が同じで長く続く方を残す）。個人 Org personal での
 // 付与は統合元に残す。
 func (s *Service) moveBindings(ctx context.Context, tx port.Tx, from, into port.User, personal string) (int, error) {
 	all, err := tx.RoleBindings().ListByPrincipal(ctx, from.RealmID, port.PrincipalUser, from.ID)
@@ -407,11 +413,30 @@ func (s *Service) moveBindings(ctx context.Context, tx port.Tx, from, into port.
 			bs = append(bs, b)
 		}
 	}
+	mine, err := tx.RoleBindings().ListByPrincipal(ctx, into.RealmID, port.PrincipalUser, into.ID)
+	if err != nil {
+		return 0, err
+	}
 	for _, b := range bs {
-		c := b
-		c.ID, c.PublicID, c.PrincipalID = id.New(id.RoleBinding), id.NewExternal(id.RoleBinding), into.ID
-		if err := tx.RoleBindings().Create(ctx, c); err != nil && !errors.Is(err, errs.Conflict) {
-			return 0, err
+		i := slices.IndexFunc(mine, func(x port.RoleBinding) bool {
+			return x.Role == b.Role && x.OrgID == b.OrgID && x.ResourceType == b.ResourceType && x.ResourceID == b.ResourceID
+		})
+		move := i < 0
+		if i >= 0 && outlasts(b.Valid, mine[i].Valid) && bytes.Equal(b.Condition, mine[i].Condition) {
+			if err := tx.RoleBindings().Delete(ctx, into.RealmID, mine[i].ID); err != nil {
+				return 0, err
+			}
+			move = true
+		}
+		if move {
+			c := b
+			c.ID, c.PublicID, c.PrincipalID = id.New(id.RoleBinding), id.NewExternal(id.RoleBinding), into.ID
+			if err := tx.RoleBindings().Create(ctx, c); err != nil {
+				return 0, err
+			}
+			if err := eventlog.ScheduleBindingExpiry(ctx, tx, s.Clock, c); err != nil {
+				return 0, err
+			}
 		}
 		if err := tx.RoleBindings().Delete(ctx, b.RealmID, b.ID); err != nil {
 			return 0, err
@@ -420,17 +445,34 @@ func (s *Service) moveBindings(ctx context.Context, tx port.Tx, from, into port.
 	return len(bs), nil
 }
 
-// moveGroups は Group の所属を統合先に付け直す。
+// moveGroups は Group の所属を統合先に付け直す（既に所属していれば、長く続く方を残す）。
 func (s *Service) moveGroups(ctx context.Context, tx port.Tx, from, into port.User) (int, error) {
 	gs, err := tx.Groups().ListByMember(ctx, from.RealmID, port.PrincipalUser, from.ID)
 	if err != nil {
 		return 0, err
 	}
+	mine, err := tx.Groups().ListByMember(ctx, into.RealmID, port.PrincipalUser, into.ID)
+	if err != nil {
+		return 0, err
+	}
 	now := s.Clock.Now()
 	for _, g := range gs {
-		err := tx.Groups().AddMember(ctx, g.RealmID, port.GroupMember{GroupID: g.ID, MemberType: port.PrincipalUser, MemberID: into.ID, CreatedAt: now})
-		if err != nil && !errors.Is(err, errs.Conflict) {
-			return 0, err
+		i := slices.IndexFunc(mine, func(x port.MemberGroup) bool { return x.ID == g.ID })
+		move := i < 0
+		if i >= 0 && outlasts(g.Valid, mine[i].Valid) {
+			if err := tx.Groups().RemoveMember(ctx, g.RealmID, g.ID, port.PrincipalUser, into.ID); err != nil {
+				return 0, err
+			}
+			move = true
+		}
+		if move {
+			if err := tx.Groups().AddMember(ctx, g.RealmID, port.GroupMember{GroupID: g.ID, MemberType: port.PrincipalUser, MemberID: into.ID,
+				Valid: g.Valid, CreatedAt: now}); err != nil {
+				return 0, err
+			}
+			if err := eventlog.ScheduleMemberExpiry(ctx, tx, s.Clock, g.Group, port.PrincipalUser, into.PublicID, g.Valid.Until); err != nil {
+				return 0, err
+			}
 		}
 		if err := tx.Groups().RemoveMember(ctx, g.RealmID, g.ID, port.PrincipalUser, from.ID); err != nil {
 			return 0, err

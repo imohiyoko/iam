@@ -90,31 +90,6 @@ func resolvePrincipal(ctx context.Context, tx port.Tx, sc manage.Scope, typ, pub
 	return manage.Target{}, errInvalidPrincipal
 }
 
-// principalPublicID は主体の内部 ID を公開 ID にする。消えた主体は空。
-func principalPublicID(ctx context.Context, tx port.Tx, realmID string, t port.PrincipalType, internalID string) (string, error) {
-	var pub string
-	var err error
-	switch t {
-	case port.PrincipalUser:
-		var u port.User
-		u, err = tx.Users().Get(ctx, realmID, internalID)
-		pub = u.PublicID
-	case port.PrincipalGroup:
-		var g port.Group
-		g, err = tx.Groups().Get(ctx, realmID, internalID)
-		pub = g.PublicID
-	case port.PrincipalServiceAccount:
-		// サービスアカウントの ID は外部 ID（ADR 0045）。
-		return internalID, nil
-	default:
-		return "", nil
-	}
-	if errors.Is(err, errs.NotFound) {
-		return "", nil
-	}
-	return pub, err
-}
-
 // ---------------------------------------------------------------------------
 // ロール
 
@@ -196,12 +171,12 @@ func (a *App) bindingOut(ctx context.Context, tx port.Tx, b port.RoleBinding) (p
 	if err != nil {
 		return publicapi.RoleBinding{}, err
 	}
-	pid, err := principalPublicID(ctx, tx, b.RealmID, b.PrincipalType, b.PrincipalID)
+	pid, err := manage.PrincipalPublicID(ctx, tx, b.RealmID, b.PrincipalType, b.PrincipalID)
 	if err != nil {
 		return publicapi.RoleBinding{}, err
 	}
 	out := publicapi.RoleBinding{Id: b.PublicID, Role: name, PrincipalType: string(b.PrincipalType), PrincipalId: pid, CreatedAt: b.CreatedAt,
-		Condition: conditionOut(b.Condition)}
+		Condition: conditionOut(b.Condition), ValidFrom: b.Valid.From, ValidUntil: b.Valid.Until}
 	if b.ResourceType != "" {
 		out.ResourceType, out.ResourceId = &b.ResourceType, &b.ResourceID
 	}
@@ -245,7 +220,7 @@ func (a *App) createBinding(ctx context.Context, tx port.Tx, c authzCall, in pub
 			return publicapi.RoleBinding{}, err
 		}
 	}
-	b, err := a.manage.Bind(ctx, tx, c.sc, c.ac, in.Role, t, res, cond)
+	b, err := a.manage.Bind(ctx, tx, c.sc, c.ac, in.Role, t, res, cond, port.Period{From: in.ValidFrom, Until: in.ValidUntil})
 	if err != nil {
 		return publicapi.RoleBinding{}, conflictAs(err, errBindingExists)
 	}
@@ -257,7 +232,7 @@ func (a *App) deleteBinding(ctx context.Context, tx port.Tx, c authzCall, public
 	if err != nil {
 		return err
 	}
-	pid, err := principalPublicID(ctx, tx, b.RealmID, b.PrincipalType, b.PrincipalID)
+	pid, err := manage.PrincipalPublicID(ctx, tx, b.RealmID, b.PrincipalType, b.PrincipalID)
 	if err != nil {
 		return err
 	}
@@ -302,8 +277,9 @@ func (a *App) myGroups(ctx context.Context, tx port.Tx, realmID, userID, orgID s
 	seen := map[string]bool{}
 	out := []publicapi.MyGroup{}
 	var direct []string
+	now := a.deps.Clock.Now()
 	for _, g := range gs {
-		if g.OrgID != orgID || seen[g.ID] {
+		if g.OrgID != orgID || seen[g.ID] || !g.Valid.Contains(now) {
 			continue
 		}
 		seen[g.ID] = true
@@ -394,11 +370,12 @@ func (a *App) listGroupMembers(ctx context.Context, tx port.Tx, c authzCall, pub
 	}
 	out := make([]publicapi.GroupMember, 0, len(ms))
 	for _, m := range ms {
-		pid, err := principalPublicID(ctx, tx, c.sc.RealmID, m.MemberType, m.MemberID)
+		pid, err := manage.PrincipalPublicID(ctx, tx, c.sc.RealmID, m.MemberType, m.MemberID)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, publicapi.GroupMember{PrincipalType: string(m.MemberType), PrincipalId: pid, CreatedAt: m.CreatedAt})
+		out = append(out, publicapi.GroupMember{PrincipalType: string(m.MemberType), PrincipalId: pid, CreatedAt: m.CreatedAt,
+			ValidFrom: m.Valid.From, ValidUntil: m.Valid.Until})
 	}
 	return out, nil
 }
@@ -412,7 +389,7 @@ func (a *App) addGroupMember(ctx context.Context, tx port.Tx, c authzCall, publi
 	if err != nil {
 		return err
 	}
-	return conflictAs(a.manage.AddMember(ctx, tx, c.sc, c.ac, g, t), errMemberExists)
+	return conflictAs(a.manage.AddMember(ctx, tx, c.sc, c.ac, g, t, port.Period{From: in.ValidFrom, Until: in.ValidUntil}), errMemberExists)
 }
 
 func (a *App) removeGroupMember(ctx context.Context, tx port.Tx, c authzCall, publicID string, in publicapi.GroupMemberInput) error {

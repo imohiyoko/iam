@@ -1593,6 +1593,7 @@ paths:
         権限 `roles:manage`。ロールの IAM 自身の権限をすべて自分が持っていなければならない。`role` は組み込みのロールの名前か、独自のロールの ID。
         運営者ロールの付与は `realm:owner` だけ（`roles:manage`）。主体はユーザー、realm 全体の Group、サービスアカウント（`service_account`。ID はサービスアカウントの ID）。
         `resource_type`・`resource_id` を渡せば、そのリソースだけに効く。同じ付与は `409 binding_exists`。`role.granted` を監査ログに残す。
+        `valid_from`・`valid_until` で有効期間を付けられる（ADR 0138）。IAM の権限を持つロールは、自分がその期限まで続く付与で持っていなければ渡せない。
       requestBody:
         required: true
         content:
@@ -1728,6 +1729,7 @@ paths:
         フィーチャー `nested_groups` が有効なら、同じ範囲の Group も入れられる（入れた Group の所属に、この Group の付与が効く。
         循環は `409 group_cycle`、入れ子が 5 段を超えるなら `409 group_too_deep`。ADR 0079）。
         既に所属していれば `409 member_exists`。`group.member_added` を監査ログに残す。
+        `valid_from`・`valid_until` で所属に有効期間を付けられる（ADR 0138）。
       parameters:
         - { name: group_id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -5102,6 +5104,8 @@ components:
           additionalProperties: true
           description: 付与の条件（ADR 0084）。無ければ条件なし
         created_at: { type: string, format: date-time }
+        valid_from: { type: string, format: date-time, description: 効く期間の始まり（Group の付与では、付与と所属の両方が有効な期間） }
+        valid_until: { type: string, format: date-time, description: 効く期間の終わり。無ければ無期限 }
     PrincipalGroup:
       type: object
       required: [id, name, direct, created_at]
@@ -5111,6 +5115,8 @@ components:
         org_id: { type: string, description: Org の範囲の Group の Org（公開 ID）。無ければ realm の範囲 }
         direct: { type: boolean, description: 直接の所属か（false はネストで含む Group） }
         created_at: { type: string, format: date-time }
+        valid_from: { type: string, format: date-time, description: 直接の所属の有効期間の始まり }
+        valid_until: { type: string, format: date-time, description: 直接の所属の有効期間の終わり。無ければ無期限 }
     AdminConnection:
       type: object
       required: [id, slug, type, client_id, scopes, redirect_uris, active_identities, created_at]
@@ -5327,6 +5333,8 @@ components:
           additionalProperties: true
           description: 付与の条件（ADR 0084）。無ければ条件なし
         created_at: { type: string, format: date-time }
+        valid_from: { type: string, format: date-time, description: 有効期間の始まり。無ければ作成時から }
+        valid_until: { type: string, format: date-time, description: 有効期間の終わり（この時刻から効かない）。無ければ無期限 }
     RoleBindings:
       type: object
       required: [bindings]
@@ -5353,6 +5361,8 @@ components:
             `risk_at_most`（`{type, level}`。level は low / medium / high）、`attested`（true。文脈を IAM が確かめた）、
             `aal_at_least`（1〜3。amr から求めた AAL。フィーチャー acr が要る。ADR 0093）。
             深さ 4・葉 16 まで。リスクの種類は realm の一覧で有効なものだけ。外れれば `400 invalid_condition`。
+        valid_from: { type: string, format: date-time, description: 有効期間の始まり（ADR 0138）。省けば今から }
+        valid_until: { type: string, format: date-time, description: 有効期間の終わり。この時刻から効かず、付与は消える。省けば無期限。過去や valid_from 以前なら 400 invalid_validity }
     Group:
       type: object
       required: [id, name, created_at]
@@ -5379,6 +5389,8 @@ components:
         principal_type: { type: string, description: "user・service_account・group（nested_groups が有効なとき）" }
         principal_id: { type: string, description: 主体の公開 ID }
         created_at: { type: string, format: date-time }
+        valid_from: { type: string, format: date-time, description: 所属の有効期間の始まり。無ければ作成時から }
+        valid_until: { type: string, format: date-time, description: 所属の有効期間の終わり（この時刻から効かない）。無ければ無期限 }
     GroupMembers:
       type: object
       required: [members]
@@ -5392,6 +5404,8 @@ components:
       properties:
         principal_type: { type: string, description: "user・service_account・group（nested_groups が有効なとき）" }
         principal_id: { type: string }
+        valid_from: { type: string, format: date-time, description: 所属の有効期間の始まり（ADR 0138）。省けば今から。group には付けられない。外すときは使わない }
+        valid_until: { type: string, format: date-time, description: 所属の有効期間の終わり。この時刻から効かず、所属は消える。省けば無期限。group には付けられない。外すときは使わない }
     CheckRequest:
       type: object
       required: [principal_id, action]

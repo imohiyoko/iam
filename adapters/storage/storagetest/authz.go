@@ -287,6 +287,73 @@ func testEffectiveBindings(t *testing.T, h Harness) {
 	})
 }
 
+// testValidity は付与と Group の所属の有効期間（ADR 0138）。期間の違う複数の所属から効く付与は、期間ごとに返す。
+func testValidity(t *testing.T, h Harness) {
+	s, _ := open(t, h)
+	r, u := id.New(id.Realm), id.New(id.User)
+	at := func(d time.Duration) *time.Time { return new(T0.Add(d * time.Hour)) }
+	mk := func(name string) port.Group {
+		return port.Group{ID: id.New(id.Group), PublicID: id.NewExternal(id.Group), RealmID: r, Name: name, CreatedAt: T0, UpdatedAt: T0}
+	}
+	top, left, right := mk("top"), mk("left"), mk("right")
+	direct := newBinding(r, "realm:support", port.PrincipalUser, u, "", T0)
+	direct.Valid = port.Period{From: at(1), Until: at(9)}
+	onTop := newBinding(r, "realm:admin", port.PrincipalGroup, top.ID, "", T0.Add(time.Second))
+	onTop.Valid = port.Period{Until: at(5)}
+	tx(t, s, func(ctx context.Context, tx port.Tx) error {
+		for _, g := range []port.Group{top, left, right} {
+			if err := tx.Groups().Create(ctx, g); err != nil {
+				return err
+			}
+		}
+		for g, p := range map[string]port.Period{left.ID: {Until: at(3)}, right.ID: {From: at(4), Until: at(7)}} {
+			if err := tx.Groups().AddMember(ctx, r, port.GroupMember{GroupID: g, MemberType: port.PrincipalUser, MemberID: u, Valid: p, CreatedAt: T0}); err != nil {
+				return err
+			}
+			if err := tx.Groups().AddMember(ctx, r, port.GroupMember{GroupID: top.ID, MemberType: port.PrincipalGroup, MemberID: g, CreatedAt: T0}); err != nil {
+				return err
+			}
+			if err := tx.Groups().SetAncestors(ctx, r, g, []port.GroupLink{{GroupID: top.ID, Depth: 1}}); err != nil {
+				return err
+			}
+		}
+		for _, b := range []port.RoleBinding{direct, onTop} {
+			if err := tx.RoleBindings().Create(ctx, b); err != nil {
+				return err
+			}
+			if got, err := tx.RoleBindings().GetByPublicID(ctx, r, b.PublicID); err != nil || !reflect.DeepEqual(got, b) {
+				return fmt.Errorf("GetByPublicID = %+v, %v, want %+v", got, err, b)
+			}
+		}
+		ms, err := tx.Groups().ListMembers(ctx, r, left.ID)
+		if err != nil || len(ms) != 1 || !reflect.DeepEqual(ms[0].Valid, port.Period{Until: at(3)}) {
+			return fmt.Errorf("ListMembers = %+v, %v", ms, err)
+		}
+		gs, err := tx.Groups().ListByMember(ctx, r, port.PrincipalUser, u)
+		if err != nil || len(gs) != 2 {
+			return fmt.Errorf("ListByMember = %+v, %v", gs, err)
+		}
+		for _, g := range gs {
+			if g.ID == right.ID && !reflect.DeepEqual(g.Valid, port.Period{From: at(4), Until: at(7)}) {
+				return fmt.Errorf("ListByMember = %+v", g)
+			}
+		}
+		got, err := tx.RoleBindings().ListEffective(ctx, r, port.PrincipalUser, u, true)
+		if err != nil || len(got) != 3 || !reflect.DeepEqual(got[0].Valid, direct.Valid) {
+			return fmt.Errorf("ListEffective = %+v, %v", got, err)
+		}
+		// left からは 3 まで、right からは 4 から付与の終わりの 5 まで。
+		a, b := got[1].Valid, got[2].Valid
+		if a.From != nil {
+			a, b = b, a
+		}
+		if !reflect.DeepEqual(a, port.Period{Until: at(3)}) || !reflect.DeepEqual(b, port.Period{From: at(4), Until: at(5)}) {
+			return fmt.Errorf("ListEffective via groups = %+v", got[1:])
+		}
+		return nil
+	})
+}
+
 // testNestedGroups は Group のネスト（design.md 11.5）の閉包と、それを使う ListEffective。閉包の計算は呼び出し側がする。
 func testNestedGroups(t *testing.T, h Harness) {
 	s, _ := open(t, h)

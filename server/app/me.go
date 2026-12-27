@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"time"
 
 	"github.com/imohiyoko/iam/server/publicapi"
 	"github.com/imohiyoko/iam/shared/port"
@@ -38,7 +39,7 @@ func (s publicServer) GetMe(ctx context.Context, _ publicapi.GetMeRequestObject)
 			if err != nil {
 				return err
 			}
-			groups, err := myGroups(ctx, tx, s.a.realm.ID, au.PrincipalID, o.ID)
+			groups, err := myGroups(ctx, tx, s.a.realm.ID, au.PrincipalID, o.ID, s.a.deps.Clock.Now())
 			if err != nil {
 				return err
 			}
@@ -74,11 +75,13 @@ func (s publicServer) GetMe(ctx context.Context, _ publicapi.GetMeRequestObject)
 
 // myGroups は Org の中でユーザーが入っている Group を名前の順に返す。入れ子で上の Group から受け継ぐものも含め、
 // 直接の所属かを Direct で表す（design.md 11.5）。
-func myGroups(ctx context.Context, tx port.Tx, realmID, userID, orgID string) ([]publicapi.MeGroup, error) {
+func myGroups(ctx context.Context, tx port.Tx, realmID, userID, orgID string, now time.Time) ([]publicapi.MeGroup, error) {
 	direct, err := tx.Groups().ListByMember(ctx, realmID, port.PrincipalUser, userID)
 	if err != nil {
 		return nil, err
 	}
+	// 有効期間の外の所属は、その Group の付与も効かないので見せない（ADR 0138）。
+	direct = slices.DeleteFunc(direct, func(g port.MemberGroup) bool { return !g.Valid.Contains(now) })
 	byID := map[string]*publicapi.MeGroup{}
 	for _, g := range direct {
 		if g.OrgID != orgID {

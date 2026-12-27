@@ -2089,6 +2089,12 @@ type EffectiveRoleBinding struct {
 	// Role 組み込みのロールの名前か、独自のロールの ID
 	Role string `json:"role"`
 
+	// ValidFrom 効く期間の始まり（Group の付与では、付与と所属の両方が有効な期間）
+	ValidFrom *time.Time `json:"valid_from,omitempty"`
+
+	// ValidUntil 効く期間の終わり。無ければ無期限
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
+
 	// ViaGroupId この Group の所属を通して効く（Group の付与のときだけ）
 	ViaGroupId *string `json:"via_group_id,omitempty"`
 }
@@ -2323,6 +2329,12 @@ type GroupMember struct {
 
 	// PrincipalType user・service_account・group（nested_groups が有効なとき）
 	PrincipalType string `json:"principal_type"`
+
+	// ValidFrom 所属の有効期間の始まり。無ければ作成時から
+	ValidFrom *time.Time `json:"valid_from,omitempty"`
+
+	// ValidUntil 所属の有効期間の終わり（この時刻から効かない）。無ければ無期限
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
 }
 
 // GroupMemberInput defines model for GroupMemberInput.
@@ -2331,6 +2343,12 @@ type GroupMemberInput struct {
 
 	// PrincipalType user・service_account・group（nested_groups が有効なとき）
 	PrincipalType string `json:"principal_type"`
+
+	// ValidFrom 所属の有効期間の始まり（ADR 0138）。省けば今から。group には付けられない。外すときは使わない
+	ValidFrom *time.Time `json:"valid_from,omitempty"`
+
+	// ValidUntil 所属の有効期間の終わり。この時刻から効かず、所属は消える。省けば無期限。group には付けられない。外すときは使わない
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
 }
 
 // GroupMembers defines model for GroupMembers.
@@ -2836,6 +2854,12 @@ type PrincipalGroup struct {
 
 	// OrgId Org の範囲の Group の Org（公開 ID）。無ければ realm の範囲
 	OrgId *string `json:"org_id,omitempty"`
+
+	// ValidFrom 直接の所属の有効期間の始まり
+	ValidFrom *time.Time `json:"valid_from,omitempty"`
+
+	// ValidUntil 直接の所属の有効期間の終わり。無ければ無期限
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
 }
 
 // QuotaGrant defines model for QuotaGrant.
@@ -3071,6 +3095,12 @@ type RoleBinding struct {
 
 	// Role 組み込みのロールの名前か、独自のロールの ID
 	Role string `json:"role"`
+
+	// ValidFrom 有効期間の始まり。無ければ作成時から
+	ValidFrom *time.Time `json:"valid_from,omitempty"`
+
+	// ValidUntil 有効期間の終わり（この時刻から効かない）。無ければ無期限
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
 }
 
 // RoleBindingInput defines model for RoleBindingInput.
@@ -3089,6 +3119,12 @@ type RoleBindingInput struct {
 	ResourceId    *string `json:"resource_id,omitempty"`
 	ResourceType  *string `json:"resource_type,omitempty"`
 	Role          string  `json:"role"`
+
+	// ValidFrom 有効期間の始まり（ADR 0138）。省けば今から
+	ValidFrom *time.Time `json:"valid_from,omitempty"`
+
+	// ValidUntil 有効期間の終わり。この時刻から効かず、付与は消える。省けば無期限。過去や valid_from 以前なら 400 invalid_validity
+	ValidUntil *time.Time `json:"valid_until,omitempty"`
 }
 
 // RoleBindings defines model for RoleBindings.
