@@ -21,6 +21,8 @@ const (
 	ReasonPaymentRequired = "payment_required"
 	// ReasonNoSeat は機能を含む利用権はあるが、この人にシートが無い（管理者への依頼）。
 	ReasonNoSeat = "no_seat"
+	// ReasonNotForServiceAccounts は機能を含む利用権はあるが、どれもサービスアカウントにその機能を開いていない（ADR 0148）。
+	ReasonNotForServiceAccounts = "not_for_service_accounts"
 )
 
 // 操作の誤りのコード。
@@ -97,12 +99,56 @@ func (s *Service) RegisterPlan(ctx context.Context, p Plan) (Plan, error) {
 	if p.SeatMode != SeatsAllMembers && p.SeatMode != SeatsAssigned {
 		return p, invalidPlan("invalid seat_mode")
 	}
+	mfeats, err := machineFields(&p, feats)
+	if err != nil {
+		return p, err
+	}
 	p.ID = id.NewExternal(id.Plan)
+	p.MachineFeatures = mfeats
 	p.Features = feats
 	p.Limits = maps.Clone(p.Limits)
 	p.OrgKinds = kinds
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error { return tx.PutPlan(ctx, p) })
+	err = s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error { return tx.PutPlan(ctx, p) })
 	return p, err
+}
+
+// machineFields はプランのサービスアカウントの項目を確かめ、並べ直した MachineFeatures を返す（ADR 0148）。空の
+// MachineAccess は MachineNone にする。MachineNone なら機能も無料枠も持たない。それ以外は機能を 1 つ以上、Features の中から。
+func machineFields(p *Plan, feats []string) ([]string, error) {
+	p.MachineAccess = p.Machine()
+	mfeats := slices.Clone(p.MachineFeatures)
+	slices.Sort(mfeats)
+	mfeats = slices.Compact(mfeats)
+	switch p.MachineAccess {
+	case MachineNone:
+		if len(mfeats) > 0 || p.MachineIncluded != nil {
+			return nil, invalidPlan("machine_features and machine_included require machine_access")
+		}
+		return []string{}, nil
+	case MachineAll:
+		if p.MachineIncluded != nil {
+			return nil, invalidPlan("machine_included requires machine_access assigned")
+		}
+	case MachineAssigned:
+		if p.MachineIncluded != nil && (*p.MachineIncluded < 0 || *p.MachineIncluded > MaxSeats) {
+			return nil, invalidPlan("invalid machine_included")
+		}
+	default:
+		return nil, invalidPlan("invalid machine_access")
+	}
+	if len(mfeats) == 0 {
+		return nil, invalidPlan("machine_features is empty")
+	}
+	for _, f := range mfeats {
+		if _, ok := slices.BinarySearch(feats, f); !ok {
+			return nil, invalidPlan("machine feature is not in features: " + f)
+		}
+	}
+	if p.MachineIncluded != nil {
+		n := *p.MachineIncluded
+		p.MachineIncluded = &n
+	}
+	return mfeats, nil
 }
 
 // SyncOrg は IAM の Org の写しを登録・更新する。Org の種類は作成の後に変わらない（ADR 0013）ので、変わる更新は拒む。
@@ -164,6 +210,10 @@ func (s *Service) Grant(ctx context.Context, e Entitlement) (Entitlement, error)
 			return invalidEnt("invalid seats")
 		case p.SeatMode == SeatsAllMembers && e.Seats != 0:
 			return invalidEnt("seats must be 0 for all_members")
+		case p.Machine() == MachineAssigned && (e.MachineSeats < 0 || e.MachineSeats > MaxSeats):
+			return invalidEnt("invalid machine_seats")
+		case p.Machine() != MachineAssigned && e.MachineSeats != 0:
+			return invalidEnt("machine_seats must be 0 unless machine_access is assigned")
 		}
 		return tx.CreateEntitlement(ctx, e)
 	})
@@ -238,49 +288,80 @@ func (s *Service) End(ctx context.Context, realmID, entID string) (Entitlement, 
 	})
 }
 
-// SetSeats はシート数を変える。今の割り当ての数より減らすことはできない（黙って誰かを外さない。先に外す人を選ぶ）。
-// いつ減らすか（次の更新日など）は契約の側が決め、その時刻にこれを呼ぶ。
-func (s *Service) SetSeats(ctx context.Context, realmID, entID string, seats int) (Entitlement, error) {
+// SeatCounts は SetSeats で変える数。nil の項目は変えない。
+type SeatCounts struct {
+	// Seats は人のシート数（プランが assigned のとき）。
+	Seats *int
+	// MachineSeats は買い足したサービスアカウントの枠の数（プランが MachineAssigned のとき。0 にもできる）。
+	MachineSeats *int
+}
+
+// SetSeats は人のシート数と、買い足したサービスアカウントの枠の数を変える。どちらも今の割り当ての数より減らすことはできない
+// （黙って誰かを外さない。先に外すものを選ぶ）。枠は無料枠を足した数で比べる。いつ減らすか（次の更新日など）は契約の側が決め、
+// その時刻にこれを呼ぶ。
+func (s *Service) SetSeats(ctx context.Context, realmID, entID string, c SeatCounts) (Entitlement, error) {
+	if c.Seats == nil && c.MachineSeats == nil {
+		return Entitlement{}, invalidEnt("seats or machine_seats is required")
+	}
 	return s.change(ctx, realmID, entID, func(ctx context.Context, tx Tx, e *Entitlement, now time.Time) error {
 		p, err := tx.GetPlan(ctx, realmID, e.PlanID)
 		if err != nil {
 			return err
 		}
-		if p.SeatMode != SeatsAssigned {
+		if c.Seats != nil && p.SeatMode != SeatsAssigned {
 			return errs.WithCode(errs.KindFailedPrecondition, CodeNotSeatBased, "plan is not seat based")
 		}
-		if seats < 1 || seats > MaxSeats {
+		if c.MachineSeats != nil && p.Machine() != MachineAssigned {
+			return errs.WithCode(errs.KindFailedPrecondition, CodeNotSeatBased, "plan does not assign service account seats")
+		}
+		if c.Seats != nil && (*c.Seats < 1 || *c.Seats > MaxSeats) {
 			return invalidEnt("invalid seats")
+		}
+		if c.MachineSeats != nil && (*c.MachineSeats < 0 || *c.MachineSeats > MaxSeats) {
+			return invalidEnt("invalid machine_seats")
 		}
 		list, err := tx.ListSeatsByEntitlement(ctx, realmID, e.ID)
 		if err != nil {
 			return err
 		}
-		if n := activeSeats(list, now); n > seats {
-			return errs.WithCode(errs.KindFailedPrecondition, CodeSeatsExhausted, "more seats are assigned than the new count")
+		if c.Seats != nil {
+			if activeSeats(list, HolderUser, now) > *c.Seats {
+				return errs.WithCode(errs.KindFailedPrecondition, CodeSeatsExhausted, "more seats are assigned than the new count")
+			}
+			e.Seats = *c.Seats
 		}
-		e.Seats = seats
+		if c.MachineSeats != nil {
+			if activeSeats(list, HolderServiceAccount, now) > s.MachineIncluded(p)+*c.MachineSeats {
+				return errs.WithCode(errs.KindFailedPrecondition, CodeSeatsExhausted, "more service accounts are assigned than the new count")
+			}
+			e.MachineSeats = *c.MachineSeats
+		}
 		return nil
 	})
 }
 
-func activeSeats(list []SeatAssignment, t time.Time) int {
+// activeSeats は list のうち、持ち主の種類が h で時刻 t に有効な割り当ての数を返す。
+func activeSeats(list []SeatAssignment, h HolderType, t time.Time) int {
 	n := 0
 	for _, a := range list {
-		if a.Active(t) {
+		if a.Holder() == h && a.Active(t) {
 			n++
 		}
 	}
 	return n
 }
 
-// AssignSeat はユーザーにシートを割り当てる。シート数までで、足りなければ seats_exhausted で拒む（待機列は持たない）。
-// 一時停止中の利用権にも割り当てられる（支払いの後にそのまま使えるように）。割り当てとシートの数の確認は同じ
-// トランザクションで行うので、同時に割り当ててもシート数を超えない。
-func (s *Service) AssignSeat(ctx context.Context, realmID, entID, userID string) (SeatAssignment, error) {
-	a := SeatAssignment{ID: id.NewExternal(id.SeatAssignment), RealmID: realmID, EntitlementID: entID, UserID: userID}
-	if userID == "" {
-		return a, invalidEnt("user_id is required")
+// AssignSeat は持ち主（種類 holder、外部 ID holderID）にシートを割り当てる。人はシート数まで、サービスアカウントは無料枠と
+// 買い足した枠の和まで（ADR 0148）で、足りなければ seats_exhausted で拒む（待機列は持たない）。持ち主が Org の使える
+// メンバー・サービスアカウントであることは呼び出し元が IAM で確かめる。一時停止中の利用権にも割り当てられる（支払いの後に
+// そのまま使えるように）。割り当てとシートの数の確認は同じトランザクションで行うので、同時に割り当ててもシート数を超えない。
+func (s *Service) AssignSeat(ctx context.Context, realmID, entID string, holder HolderType, holderID string) (SeatAssignment, error) {
+	a := SeatAssignment{ID: id.NewExternal(id.SeatAssignment), RealmID: realmID, EntitlementID: entID, HolderType: holder, UserID: holderID}
+	if holder != HolderUser && holder != HolderServiceAccount {
+		return a, invalidEnt("invalid holder_type")
+	}
+	if holderID == "" {
+		return a, invalidEnt("holder id is required")
 	}
 	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
 		now := s.Clock.Now()
@@ -296,17 +377,23 @@ func (s *Service) AssignSeat(ctx context.Context, realmID, entID, userID string)
 		if err != nil {
 			return err
 		}
-		if p.SeatMode != SeatsAssigned {
+		limit := e.Seats
+		switch {
+		case holder == HolderUser && p.SeatMode != SeatsAssigned:
 			return errs.WithCode(errs.KindFailedPrecondition, CodeNotSeatBased, "plan is not seat based")
+		case holder == HolderServiceAccount && p.Machine() != MachineAssigned:
+			return errs.WithCode(errs.KindFailedPrecondition, CodeNotSeatBased, "plan does not assign service account seats")
+		case holder == HolderServiceAccount:
+			limit = s.MachineIncluded(p) + e.MachineSeats
 		}
 		list, err := tx.ListSeatsByEntitlement(ctx, realmID, entID)
 		if err != nil {
 			return err
 		}
-		if slices.ContainsFunc(list, func(x SeatAssignment) bool { return x.UserID == userID && x.Active(now) }) {
-			return errs.WithCode(errs.KindConflict, CodeSeatAssigned, "user already has a seat")
+		if slices.ContainsFunc(list, func(x SeatAssignment) bool { return x.Holder() == holder && x.UserID == holderID && x.Active(now) }) {
+			return errs.WithCode(errs.KindConflict, CodeSeatAssigned, "already has a seat")
 		}
-		if activeSeats(list, now) >= e.Seats {
+		if activeSeats(list, holder, now) >= limit {
 			return errs.WithCode(errs.KindFailedPrecondition, CodeSeatsExhausted, "no seat left")
 		}
 		return tx.CreateSeat(ctx, a)
@@ -393,12 +480,20 @@ func (s *Service) Seats(ctx context.Context, realmID, entID string) ([]SeatAssig
 	return out, err
 }
 
-// Check は、Org orgID のユーザー userID が機能 feature を今使えるかを判定する。userID が Org の使えるメンバーであることは
-// 呼び出し元が IAM（トークンの org_id）で確かめている前提で、ここではプランとシートだけを見る。
+// Check は、Org orgID の主体（種類 holder、外部 ID subjectID）が機能 feature を今使えるかを判定する。主体が Org の使える
+// メンバー・サービスアカウントであることは呼び出し元が IAM（トークンの org_id）で確かめている前提で、ここではプランとシート
+// だけを見る。
 //
-// 理由の順：機能を含む利用権が無ければ not_in_plan。この人が使える（all_members か、シートがある）有効な利用権があれば許す。
-// この人が使える利用権が一時停止中だけか、機能を含む有効な利用権が無ければ payment_required。それ以外は no_seat。
-func (s *Service) Check(ctx context.Context, realmID, orgID, userID, feature string) (Decision, error) {
+// 人の理由の順：機能を含む利用権が無ければ not_in_plan。この人が使える（all_members か、シートがある）有効な利用権があれば
+// 許す。この人が使える利用権が一時停止中だけか、機能を含む有効な利用権が無ければ payment_required。それ以外は no_seat。
+//
+// サービスアカウントは、機能をサービスアカウントに開いている（MachineHas）利用権だけを使えるものとして数える（ADR 0148）。
+// MachineAll なら Org のサービスアカウントすべて、MachineAssigned なら枠を割り当てたものだけが使える。機能を含む利用権は
+// あるが、どれも開いていなければ not_for_service_accounts。人のシートとサービスアカウントの枠は、互いの判定に数えない。
+func (s *Service) Check(ctx context.Context, realmID, orgID string, holder HolderType, subjectID, feature string) (Decision, error) {
+	if holder != HolderUser && holder != HolderServiceAccount {
+		return Decision{}, errs.New(errs.KindInvalid, "invalid holder_type")
+	}
 	svc, ok := ServiceOf(feature)
 	if !ok {
 		return Decision{}, errs.New(errs.KindInvalid, "invalid feature")
@@ -410,7 +505,8 @@ func (s *Service) Check(ctx context.Context, realmID, orgID, userID, feature str
 		if err != nil {
 			return err
 		}
-		var covering, reachable, reachableActive, coveringActive int
+		// covering は機能を含む利用権、open はそのうちこの主体の種類に機能を開いているもの。
+		var covering, open, reachable, reachableActive, openActive int
 		d = Decision{Limits: map[string]int64{}}
 		for _, e := range ents {
 			if !e.InEffect(now) {
@@ -423,13 +519,9 @@ func (s *Service) Check(ctx context.Context, realmID, orgID, userID, feature str
 			if p.Service != svc {
 				continue
 			}
-			usable := p.SeatMode == SeatsAllMembers
-			if !usable {
-				seats, err := tx.ListSeatsByEntitlement(ctx, realmID, e.ID)
-				if err != nil {
-					return err
-				}
-				usable = slices.ContainsFunc(seats, func(a SeatAssignment) bool { return a.UserID == userID && a.Active(now) })
+			usable, err := s.reaches(ctx, tx, p, e, holder, subjectID, now)
+			if err != nil {
+				return err
 			}
 			active := e.Status == StatusActive
 			if usable && active {
@@ -443,8 +535,12 @@ func (s *Service) Check(ctx context.Context, realmID, orgID, userID, feature str
 				continue
 			}
 			covering++
+			if holder == HolderServiceAccount && !p.MachineHas(feature) {
+				continue
+			}
+			open++
 			if active {
-				coveringActive++
+				openActive++
 			}
 			if usable {
 				reachable++
@@ -459,7 +555,9 @@ func (s *Service) Check(ctx context.Context, realmID, orgID, userID, feature str
 			d.Reason = ReasonNotInPlan
 		case reachableActive > 0:
 			d.Allowed = true
-		case reachable > 0 || coveringActive == 0:
+		case open == 0:
+			d.Reason = ReasonNotForServiceAccounts
+		case reachable > 0 || openActive == 0:
 			d.Reason = ReasonPaymentRequired
 		default:
 			d.Reason = ReasonNoSeat
@@ -467,4 +565,24 @@ func (s *Service) Check(ctx context.Context, realmID, orgID, userID, feature str
 		return nil
 	})
 	return d, err
+}
+
+// reaches は主体（種類 holder、外部 ID subjectID）が利用権 e（プラン p）を時刻 now に使える立場にあるか（機能は問わない）を
+// 返す。人は all_members か人のシート、サービスアカウントは MachineAll かサービスアカウントの枠。
+func (s *Service) reaches(ctx context.Context, tx Tx, p Plan, e Entitlement, holder HolderType, subjectID string, now time.Time) (bool, error) {
+	switch {
+	case holder == HolderUser && p.SeatMode == SeatsAllMembers:
+		return true, nil
+	case holder == HolderServiceAccount && p.Machine() == MachineAll:
+		return true, nil
+	case holder == HolderServiceAccount && p.Machine() == MachineNone:
+		return false, nil
+	}
+	seats, err := tx.ListSeatsByEntitlement(ctx, e.RealmID, e.ID)
+	if err != nil {
+		return false, err
+	}
+	return slices.ContainsFunc(seats, func(a SeatAssignment) bool {
+		return a.Holder() == holder && a.UserID == subjectID && a.Active(now)
+	}), nil
 }

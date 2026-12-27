@@ -30,6 +30,26 @@ const (
 	SeatsAssigned SeatMode = "assigned"
 )
 
+// MachineAccess はプランをサービスアカウントにどう開くか（ADR 0148）。
+type MachineAccess string
+
+const (
+	// MachineNone はサービスアカウントは使えない（既定）。
+	MachineNone MachineAccess = "none"
+	// MachineAll は Org に属するサービスアカウントはすべて使える。
+	MachineAll MachineAccess = "all"
+	// MachineAssigned は枠を割り当てたサービスアカウントだけが使える。枠は無料枠と買い足した数（MachineSeats）まで。
+	MachineAssigned MachineAccess = "assigned"
+)
+
+// HolderType はシートの持ち主の種類（ADR 0148）。人のシートとサービスアカウントの枠を同じ記録で持ち、種類ごとに数える。
+type HolderType string
+
+const (
+	HolderUser           HolderType = "user"
+	HolderServiceAccount HolderType = "service_account"
+)
+
 // Source は利用権の出どころ。判定には使わない（記録と表示のため）。
 type Source string
 
@@ -60,6 +80,8 @@ const (
 	SeatReleasedMembership  = "membership_ended"
 	SeatReleasedEntitlement = "entitlement_ended"
 	SeatReleasedMerged      = "merged" // アカウント統合で統合先のユーザーに移した
+	// SeatReleasedServiceAccount はサービスアカウントが削除・停止されたか、Org から外れた（ADR 0148）。
+	SeatReleasedServiceAccount = "service_account_ended"
 )
 
 // Plan はプランの定義。連携先（サービス）が登録する。
@@ -74,6 +96,25 @@ type Plan struct {
 	Limits   map[string]int64
 	OrgKinds []OrgKind
 	SeatMode SeatMode
+	// MachineAccess はサービスアカウントへの開き方（ADR 0148）。空は MachineNone として扱う。
+	MachineAccess MachineAccess
+	// MachineFeatures はサービスアカウントが使える機能（Features の一部）。MachineNone なら空。
+	MachineFeatures []string
+	// MachineIncluded は無料の枠の数の上書き（MachineAssigned のとき）。nil なら連携先の設定（Settings.MachineIncludedFor）。
+	MachineIncluded *int
+}
+
+// Machine は p のサービスアカウントへの開き方を返す（空は MachineNone）。
+func (p Plan) Machine() MachineAccess {
+	if p.MachineAccess == "" {
+		return MachineNone
+	}
+	return p.MachineAccess
+}
+
+// MachineHas は p がサービスアカウントに機能 f を開いているかを返す。
+func (p Plan) MachineHas(f string) bool {
+	return p.Machine() != MachineNone && slices.Contains(p.MachineFeatures, f)
 }
 
 // Has は p が機能 f を含むかを返す。
@@ -89,9 +130,12 @@ type Entitlement struct {
 	OrgID   string
 	PlanID  string
 	// Seats はシート数。プランが assigned のときだけ使う（all_members なら 0）。
-	Seats     int
-	Source    Source
-	SourceRef string
+	Seats int
+	// MachineSeats は買い足したサービスアカウントの枠の数。プランが MachineAssigned のときだけ使う（それ以外は 0）。
+	// 使える枠は無料枠（Service.MachineIncluded）とこの数の和（ADR 0148）。
+	MachineSeats int
+	Source       Source
+	SourceRef    string
 	// PayerOrgID は負担する Org。福利厚生では個人 Org の利用権を別の Org が負担する。
 	PayerOrgID    string
 	StartsAt      time.Time
@@ -116,15 +160,26 @@ type SeatAssignment struct {
 	ID            string
 	RealmID       string
 	EntitlementID string
-	UserID        string
-	StartsAt      time.Time
-	EndsAt        *time.Time // nil は外すまで
-	EndReason     string
+	// HolderType は持ち主の種類。空は HolderUser として扱う。
+	HolderType HolderType
+	// UserID は持ち主の外部 ID（HolderType が service_account ならサービスアカウントの sva_ の ID）。
+	UserID    string
+	StartsAt  time.Time
+	EndsAt    *time.Time // nil は外すまで
+	EndReason string
 }
 
 // Active は時刻 t に a が有効かを返す。
 func (a SeatAssignment) Active(t time.Time) bool {
 	return !t.Before(a.StartsAt) && (a.EndsAt == nil || t.Before(*a.EndsAt))
+}
+
+// Holder は a の持ち主の種類を返す（空は HolderUser）。
+func (a SeatAssignment) Holder() HolderType {
+	if a.HolderType == "" {
+		return HolderUser
+	}
+	return a.HolderType
 }
 
 // NoticeKind は監査ログに残す知らせの種類。

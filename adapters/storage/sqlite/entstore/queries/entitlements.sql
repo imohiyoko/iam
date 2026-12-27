@@ -2,10 +2,12 @@
 SELECT * FROM entitlements_plans WHERE realm_id = ? AND id = ?;
 
 -- name: PutPlan :exec
-INSERT INTO entitlements_plans (realm_id, id, service, name, features, limits, org_kinds, seat_mode)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO entitlements_plans (realm_id, id, service, name, features, limits, org_kinds, seat_mode, machine_access, machine_features,
+    machine_included)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (realm_id, id) DO UPDATE SET service = excluded.service, name = excluded.name, features = excluded.features,
-    limits = excluded.limits, org_kinds = excluded.org_kinds, seat_mode = excluded.seat_mode;
+    limits = excluded.limits, org_kinds = excluded.org_kinds, seat_mode = excluded.seat_mode, machine_access = excluded.machine_access,
+    machine_features = excluded.machine_features, machine_included = excluded.machine_included;
 
 -- name: GetOrg :one
 SELECT * FROM entitlements_orgs WHERE realm_id = ? AND id = ?;
@@ -18,12 +20,12 @@ ON CONFLICT (realm_id, id) DO UPDATE SET kind = excluded.kind;
 SELECT * FROM entitlements_entitlements WHERE realm_id = ? AND id = ?;
 
 -- name: CreateEntitlement :exec
-INSERT INTO entitlements_entitlements (realm_id, id, org_id, plan_id, seats, source, source_ref, payer_org_id, starts_at, ends_at,
-    status, suspend_reason, suspended_at, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO entitlements_entitlements (realm_id, id, org_id, plan_id, seats, machine_seats, source, source_ref, payer_org_id, starts_at,
+    ends_at, status, suspend_reason, suspended_at, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateEntitlement :execrows
-UPDATE entitlements_entitlements SET org_id = ?, plan_id = ?, seats = ?, source = ?, source_ref = ?, payer_org_id = ?,
+UPDATE entitlements_entitlements SET org_id = ?, plan_id = ?, seats = ?, machine_seats = ?, source = ?, source_ref = ?, payer_org_id = ?,
     starts_at = ?, ends_at = ?, status = ?, suspend_reason = ?, suspended_at = ?, created_at = ?
 WHERE realm_id = ? AND id = ?;
 
@@ -34,11 +36,11 @@ SELECT * FROM entitlements_entitlements WHERE realm_id = ? AND org_id = ? ORDER 
 SELECT * FROM entitlements_seats WHERE realm_id = ? AND id = ?;
 
 -- name: CreateSeat :exec
-INSERT INTO entitlements_seats (realm_id, id, entitlement_id, user_id, starts_at, ends_at, end_reason)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO entitlements_seats (realm_id, id, entitlement_id, holder_type, user_id, starts_at, ends_at, end_reason)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: UpdateSeat :execrows
-UPDATE entitlements_seats SET entitlement_id = ?, user_id = ?, starts_at = ?, ends_at = ?, end_reason = ?
+UPDATE entitlements_seats SET entitlement_id = ?, holder_type = ?, user_id = ?, starts_at = ?, ends_at = ?, end_reason = ?
 WHERE realm_id = ? AND id = ?;
 
 -- name: ListSeatsByEntitlement :many

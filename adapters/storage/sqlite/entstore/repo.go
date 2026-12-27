@@ -52,7 +52,15 @@ func (t *tx) GetPlan(ctx context.Context, realmID, id string) (entitlements.Plan
 	if err != nil {
 		return entitlements.Plan{}, mapErr(err)
 	}
-	p := entitlements.Plan{ID: r.ID, RealmID: r.RealmID, Service: r.Service, Name: r.Name, SeatMode: entitlements.SeatMode(r.SeatMode)}
+	p := entitlements.Plan{ID: r.ID, RealmID: r.RealmID, Service: r.Service, Name: r.Name, SeatMode: entitlements.SeatMode(r.SeatMode),
+		MachineAccess: entitlements.MachineAccess(r.MachineAccess)}
+	if r.MachineIncluded.Valid {
+		n := int(r.MachineIncluded.Int64)
+		p.MachineIncluded = &n
+	}
+	if err := json.Unmarshal([]byte(r.MachineFeatures), &p.MachineFeatures); err != nil {
+		return p, err
+	}
 	if err := json.Unmarshal([]byte(r.Features), &p.Features); err != nil {
 		return p, err
 	}
@@ -82,8 +90,17 @@ func (t *tx) PutPlan(ctx context.Context, p entitlements.Plan) error {
 	if err != nil {
 		return err
 	}
+	mfeats, err := json.Marshal(nonNil(p.MachineFeatures))
+	if err != nil {
+		return err
+	}
+	var included sql.NullInt64
+	if p.MachineIncluded != nil {
+		included = sql.NullInt64{Int64: int64(*p.MachineIncluded), Valid: true}
+	}
 	return mapErr(t.q.PutPlan(ctx, db.PutPlanParams{RealmID: p.RealmID, ID: p.ID, Service: p.Service, Name: p.Name,
-		Features: string(features), Limits: string(lim), OrgKinds: string(kinds), SeatMode: string(p.SeatMode)}))
+		Features: string(features), Limits: string(lim), OrgKinds: string(kinds), SeatMode: string(p.SeatMode),
+		MachineAccess: string(p.Machine()), MachineFeatures: string(mfeats), MachineIncluded: included}))
 }
 
 func nonNil[T any](s []T) []T {
@@ -107,7 +124,7 @@ func (t *tx) PutOrg(ctx context.Context, o entitlements.Org) error {
 
 func toEntitlement(r db.EntitlementsEntitlement) (entitlements.Entitlement, error) {
 	e := entitlements.Entitlement{ID: r.ID, RealmID: r.RealmID, OrgID: r.OrgID, PlanID: r.PlanID, Seats: int(r.Seats),
-		Source: entitlements.Source(r.Source), SourceRef: r.SourceRef, PayerOrgID: r.PayerOrgID,
+		MachineSeats: int(r.MachineSeats), Source: entitlements.Source(r.Source), SourceRef: r.SourceRef, PayerOrgID: r.PayerOrgID,
 		Status: entitlements.Status(r.Status), SuspendReason: r.SuspendReason}
 	var err error
 	if e.StartsAt, err = parseTime(r.StartsAt); err != nil {
@@ -135,14 +152,14 @@ func (t *tx) GetEntitlement(ctx context.Context, realmID, id string) (entitlemen
 
 func (t *tx) CreateEntitlement(ctx context.Context, e entitlements.Entitlement) error {
 	return mapErr(t.q.CreateEntitlement(ctx, db.CreateEntitlementParams{RealmID: e.RealmID, ID: e.ID, OrgID: e.OrgID, PlanID: e.PlanID,
-		Seats: int64(e.Seats), Source: string(e.Source), SourceRef: e.SourceRef, PayerOrgID: e.PayerOrgID,
+		Seats: int64(e.Seats), MachineSeats: int64(e.MachineSeats), Source: string(e.Source), SourceRef: e.SourceRef, PayerOrgID: e.PayerOrgID,
 		StartsAt: formatTime(e.StartsAt), EndsAt: formatOptTime(e.EndsAt), Status: string(e.Status),
 		SuspendReason: e.SuspendReason, SuspendedAt: formatOptTime(e.SuspendedAt), CreatedAt: formatTime(e.CreatedAt)}))
 }
 
 func (t *tx) UpdateEntitlement(ctx context.Context, e entitlements.Entitlement) error {
 	n, err := t.q.UpdateEntitlement(ctx, db.UpdateEntitlementParams{OrgID: e.OrgID, PlanID: e.PlanID,
-		Seats: int64(e.Seats), Source: string(e.Source), SourceRef: e.SourceRef, PayerOrgID: e.PayerOrgID,
+		Seats: int64(e.Seats), MachineSeats: int64(e.MachineSeats), Source: string(e.Source), SourceRef: e.SourceRef, PayerOrgID: e.PayerOrgID,
 		StartsAt: formatTime(e.StartsAt), EndsAt: formatOptTime(e.EndsAt), Status: string(e.Status),
 		SuspendReason: e.SuspendReason, SuspendedAt: formatOptTime(e.SuspendedAt), CreatedAt: formatTime(e.CreatedAt), RealmID: e.RealmID, ID: e.ID})
 	if err != nil {
@@ -168,7 +185,8 @@ func (t *tx) ListEntitlementsByOrg(ctx context.Context, realmID, orgID string) (
 }
 
 func toSeat(r db.EntitlementsSeat) (entitlements.SeatAssignment, error) {
-	a := entitlements.SeatAssignment{ID: r.ID, RealmID: r.RealmID, EntitlementID: r.EntitlementID, UserID: r.UserID, EndReason: r.EndReason}
+	a := entitlements.SeatAssignment{ID: r.ID, RealmID: r.RealmID, EntitlementID: r.EntitlementID,
+		HolderType: entitlements.HolderType(r.HolderType), UserID: r.UserID, EndReason: r.EndReason}
 	var err error
 	if a.StartsAt, err = parseTime(r.StartsAt); err != nil {
 		return a, err
@@ -188,12 +206,13 @@ func (t *tx) GetSeat(ctx context.Context, realmID, id string) (entitlements.Seat
 }
 
 func (t *tx) CreateSeat(ctx context.Context, a entitlements.SeatAssignment) error {
-	return mapErr(t.q.CreateSeat(ctx, db.CreateSeatParams{RealmID: a.RealmID, ID: a.ID, EntitlementID: a.EntitlementID, UserID: a.UserID,
+	return mapErr(t.q.CreateSeat(ctx, db.CreateSeatParams{RealmID: a.RealmID, ID: a.ID, EntitlementID: a.EntitlementID,
+		HolderType: string(a.Holder()), UserID: a.UserID,
 		StartsAt: formatTime(a.StartsAt), EndsAt: formatOptTime(a.EndsAt), EndReason: a.EndReason}))
 }
 
 func (t *tx) UpdateSeat(ctx context.Context, a entitlements.SeatAssignment) error {
-	n, err := t.q.UpdateSeat(ctx, db.UpdateSeatParams{EntitlementID: a.EntitlementID, UserID: a.UserID,
+	n, err := t.q.UpdateSeat(ctx, db.UpdateSeatParams{EntitlementID: a.EntitlementID, HolderType: string(a.Holder()), UserID: a.UserID,
 		StartsAt: formatTime(a.StartsAt), EndsAt: formatOptTime(a.EndsAt), EndReason: a.EndReason, RealmID: a.RealmID, ID: a.ID})
 	if err != nil {
 		return mapErr(err)

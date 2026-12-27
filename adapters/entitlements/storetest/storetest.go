@@ -49,7 +49,8 @@ func ptr(t time.Time) *time.Time { return &t }
 func planRoundTrip(t *testing.T, s entitlements.Store) {
 	p := entitlements.Plan{ID: "pln_1", RealmID: "rlm_1", Service: "docs", Name: "Team", Features: []string{"docs.a", "docs.b"},
 		Limits: map[string]int64{"docs.projects": 10}, OrgKinds: []entitlements.OrgKind{entitlements.OrgPersonal, entitlements.OrgShared},
-		SeatMode: entitlements.SeatsAssigned}
+		SeatMode: entitlements.SeatsAssigned, MachineAccess: entitlements.MachineAssigned, MachineFeatures: []string{"docs.b"},
+		MachineIncluded: new(0)}
 	empty := entitlements.Plan{ID: "pln_2", RealmID: "rlm_1", Service: "docs", Name: "Empty", OrgKinds: []entitlements.OrgKind{entitlements.OrgShared},
 		SeatMode: entitlements.SeatsAllMembers}
 	tx(t, s, func(ctx context.Context, tx entitlements.Tx) error {
@@ -64,14 +65,17 @@ func planRoundTrip(t *testing.T, s entitlements.Store) {
 			return err
 		}
 		if got.Service != p.Service || got.Name != p.Name || !slices.Equal(got.Features, p.Features) || got.Limits["docs.projects"] != 10 ||
-			len(got.Limits) != 1 || !slices.Equal(got.OrgKinds, p.OrgKinds) || got.SeatMode != p.SeatMode {
+			len(got.Limits) != 1 || !slices.Equal(got.OrgKinds, p.OrgKinds) || got.SeatMode != p.SeatMode ||
+			got.MachineAccess != p.MachineAccess || !slices.Equal(got.MachineFeatures, p.MachineFeatures) ||
+			got.MachineIncluded == nil || *got.MachineIncluded != 0 {
 			return fmt.Errorf("plan = %+v", got)
 		}
 		got, err = tx.GetPlan(ctx, "rlm_1", "pln_2")
 		if err != nil {
 			return err
 		}
-		if len(got.Features) != 0 || len(got.Limits) != 0 {
+		if len(got.Features) != 0 || len(got.Limits) != 0 || got.Machine() != entitlements.MachineNone || len(got.MachineFeatures) != 0 ||
+			got.MachineIncluded != nil {
 			return fmt.Errorf("empty plan = %+v", got)
 		}
 		if _, err := tx.GetPlan(ctx, "rlm_1", "pln_x"); !errors.Is(err, errs.NotFound) {
@@ -101,7 +105,7 @@ func orgRoundTrip(t *testing.T, s entitlements.Store) {
 }
 
 func entitlementRoundTrip(t *testing.T, s entitlements.Store) {
-	e1 := entitlements.Entitlement{ID: "ent_1", RealmID: "rlm_1", OrgID: "org_1", PlanID: "pln_1", Seats: 3, Source: entitlements.SourceBenefit,
+	e1 := entitlements.Entitlement{ID: "ent_1", RealmID: "rlm_1", OrgID: "org_1", PlanID: "pln_1", Seats: 3, MachineSeats: 2, Source: entitlements.SourceBenefit,
 		SourceRef: "ref", PayerOrgID: "org_2", StartsAt: T0, EndsAt: ptr(T0.Add(time.Hour)), Status: entitlements.StatusActive, CreatedAt: T0.Add(time.Second)}
 	e2 := entitlements.Entitlement{ID: "ent_2", RealmID: "rlm_1", OrgID: "org_1", PlanID: "pln_1", Source: entitlements.SourceSubscription,
 		PayerOrgID: "org_1", StartsAt: T0, Status: entitlements.StatusActive, CreatedAt: T0}
@@ -164,7 +168,7 @@ func sameTime(a, b *time.Time) bool {
 }
 
 func sameEntitlement(a, b entitlements.Entitlement) bool {
-	return a.ID == b.ID && a.RealmID == b.RealmID && a.OrgID == b.OrgID && a.PlanID == b.PlanID && a.Seats == b.Seats &&
+	return a.ID == b.ID && a.RealmID == b.RealmID && a.OrgID == b.OrgID && a.PlanID == b.PlanID && a.Seats == b.Seats && a.MachineSeats == b.MachineSeats &&
 		a.Source == b.Source && a.SourceRef == b.SourceRef && a.PayerOrgID == b.PayerOrgID && a.StartsAt.Equal(b.StartsAt) &&
 		sameTime(a.EndsAt, b.EndsAt) && a.Status == b.Status && a.SuspendReason == b.SuspendReason &&
 		sameTime(a.SuspendedAt, b.SuspendedAt) && a.CreatedAt.Equal(b.CreatedAt)
@@ -173,7 +177,8 @@ func sameEntitlement(a, b entitlements.Entitlement) bool {
 func seatRoundTrip(t *testing.T, s entitlements.Store) {
 	a1 := entitlements.SeatAssignment{ID: "sea_1", RealmID: "rlm_1", EntitlementID: "ent_1", UserID: "usr_1", StartsAt: T0.Add(time.Minute)}
 	a2 := entitlements.SeatAssignment{ID: "sea_2", RealmID: "rlm_1", EntitlementID: "ent_1", UserID: "usr_2", StartsAt: T0}
-	a3 := entitlements.SeatAssignment{ID: "sea_3", RealmID: "rlm_1", EntitlementID: "ent_2", UserID: "usr_1", StartsAt: T0}
+	a3 := entitlements.SeatAssignment{ID: "sea_3", RealmID: "rlm_1", EntitlementID: "ent_2", HolderType: entitlements.HolderServiceAccount,
+		UserID: "sva_1", StartsAt: T0}
 	tx(t, s, func(ctx context.Context, tx entitlements.Tx) error {
 		for _, a := range []entitlements.SeatAssignment{a1, a2, a3} {
 			if err := tx.CreateSeat(ctx, a); err != nil {
@@ -201,8 +206,12 @@ func seatRoundTrip(t *testing.T, s entitlements.Store) {
 		if err != nil {
 			return err
 		}
-		if got.UserID != "usr_1" || !got.StartsAt.Equal(a1.StartsAt) || !sameTime(got.EndsAt, a1.EndsAt) || got.EndReason != a1.EndReason {
+		if got.UserID != "usr_1" || got.Holder() != entitlements.HolderUser || !got.StartsAt.Equal(a1.StartsAt) || !sameTime(got.EndsAt, a1.EndsAt) ||
+			got.EndReason != a1.EndReason {
 			return fmt.Errorf("seat = %+v", got)
+		}
+		if got, err := tx.GetSeat(ctx, "rlm_1", "sea_3"); err != nil || got.HolderType != entitlements.HolderServiceAccount || got.UserID != "sva_1" {
+			return fmt.Errorf("service account seat = %+v, %v", got, err)
 		}
 		missing := a1
 		missing.ID = "sea_x"
@@ -281,7 +290,7 @@ func assignSeatConcurrent(t *testing.T, s entitlements.Store) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := svc.AssignSeat(ctx, "rlm_1", e.ID, fmt.Sprintf("usr_%d", i))
+			_, err := svc.AssignSeat(ctx, "rlm_1", e.ID, entitlements.HolderUser, fmt.Sprintf("usr_%d", i))
 			if err == nil {
 				mu.Lock()
 				ok++

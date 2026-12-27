@@ -158,3 +158,4 @@
 | [0145](0145-admin-console-oidc-bff.md) | 運営者の画面は管理のリスナーの OIDC クライアント（BFF）にし、認可コード + PKCE で管理 API に向けたトークンを受ける | 承認 |
 | [0146](0146-service-account-client-credentials-on-token-endpoint.md) | サービスアカウントの client credentials を公開の `/oauth2/token` でも受け、出すのは開いたリソースに向けたトークンだけにする | 承認 |
 | [0147](0147-ssf-risk-level-change.md) | SSF の受信側で CAEP の risk-level-change を受け、登録ごとに決めたリスクの種類の点数にする。点数で何をするかは今の要件とロックで決める | 承認 |
+| [0148](0148-service-account-seats.md) | サービスアカウントは人のシートと別の枠で数え、プランごとに開く機能を絞る。無料枠は連携先ごとの設定とプランで決める | 承認 |

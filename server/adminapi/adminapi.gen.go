@@ -393,15 +393,18 @@ func (e EntitlementStatus) Valid() bool {
 
 // Defines values for EntitlementCheckResultReason.
 const (
-	NoSeat          EntitlementCheckResultReason = "no_seat"
-	NotInPlan       EntitlementCheckResultReason = "not_in_plan"
-	PaymentRequired EntitlementCheckResultReason = "payment_required"
+	NoSeat                EntitlementCheckResultReason = "no_seat"
+	NotForServiceAccounts EntitlementCheckResultReason = "not_for_service_accounts"
+	NotInPlan             EntitlementCheckResultReason = "not_in_plan"
+	PaymentRequired       EntitlementCheckResultReason = "payment_required"
 )
 
 // Valid indicates whether the value is a known member of the EntitlementCheckResultReason enum.
 func (e EntitlementCheckResultReason) Valid() bool {
 	switch e {
 	case NoSeat:
+		return true
+	case NotForServiceAccounts:
 		return true
 	case NotInPlan:
 		return true
@@ -430,6 +433,27 @@ func (e EntitlementInputSource) Valid() bool {
 	case EntitlementInputSourceSubscription:
 		return true
 	case EntitlementInputSourceTrial:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EntitlementPlanMachineAccess.
+const (
+	EntitlementPlanMachineAccessAll      EntitlementPlanMachineAccess = "all"
+	EntitlementPlanMachineAccessAssigned EntitlementPlanMachineAccess = "assigned"
+	EntitlementPlanMachineAccessNone     EntitlementPlanMachineAccess = "none"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementPlanMachineAccess enum.
+func (e EntitlementPlanMachineAccess) Valid() bool {
+	switch e {
+	case EntitlementPlanMachineAccessAll:
+		return true
+	case EntitlementPlanMachineAccessAssigned:
+		return true
+	case EntitlementPlanMachineAccessNone:
 		return true
 	default:
 		return false
@@ -466,6 +490,27 @@ func (e EntitlementPlanSeatMode) Valid() bool {
 	case EntitlementPlanSeatModeAllMembers:
 		return true
 	case EntitlementPlanSeatModeAssigned:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EntitlementPlanInputMachineAccess.
+const (
+	EntitlementPlanInputMachineAccessAll      EntitlementPlanInputMachineAccess = "all"
+	EntitlementPlanInputMachineAccessAssigned EntitlementPlanInputMachineAccess = "assigned"
+	EntitlementPlanInputMachineAccessNone     EntitlementPlanInputMachineAccess = "none"
+)
+
+// Valid indicates whether the value is a known member of the EntitlementPlanInputMachineAccess enum.
+func (e EntitlementPlanInputMachineAccess) Valid() bool {
+	switch e {
+	case EntitlementPlanInputMachineAccessAll:
+		return true
+	case EntitlementPlanInputMachineAccessAssigned:
+		return true
+	case EntitlementPlanInputMachineAccessNone:
 		return true
 	default:
 		return false
@@ -1080,10 +1125,11 @@ func (e SSFTransmitterInputAllowedActions) Valid() bool {
 
 // Defines values for SeatAssignmentEndReason.
 const (
-	SeatAssignmentEndReasonEntitlementEnded SeatAssignmentEndReason = "entitlement_ended"
-	SeatAssignmentEndReasonMembershipEnded  SeatAssignmentEndReason = "membership_ended"
-	SeatAssignmentEndReasonMerged           SeatAssignmentEndReason = "merged"
-	SeatAssignmentEndReasonReleased         SeatAssignmentEndReason = "released"
+	SeatAssignmentEndReasonEntitlementEnded    SeatAssignmentEndReason = "entitlement_ended"
+	SeatAssignmentEndReasonMembershipEnded     SeatAssignmentEndReason = "membership_ended"
+	SeatAssignmentEndReasonMerged              SeatAssignmentEndReason = "merged"
+	SeatAssignmentEndReasonReleased            SeatAssignmentEndReason = "released"
+	SeatAssignmentEndReasonServiceAccountEnded SeatAssignmentEndReason = "service_account_ended"
 )
 
 // Valid indicates whether the value is a known member of the SeatAssignmentEndReason enum.
@@ -1096,6 +1142,26 @@ func (e SeatAssignmentEndReason) Valid() bool {
 	case SeatAssignmentEndReasonMerged:
 		return true
 	case SeatAssignmentEndReasonReleased:
+		return true
+	case SeatAssignmentEndReasonServiceAccountEnded:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SeatAssignmentHolderType.
+const (
+	SeatAssignmentHolderTypeServiceAccount SeatAssignmentHolderType = "service_account"
+	SeatAssignmentHolderTypeUser           SeatAssignmentHolderType = "user"
+)
+
+// Valid indicates whether the value is a known member of the SeatAssignmentHolderType enum.
+func (e SeatAssignmentHolderType) Valid() bool {
+	switch e {
+	case SeatAssignmentHolderTypeServiceAccount:
+		return true
+	case SeatAssignmentHolderTypeUser:
 		return true
 	default:
 		return false
@@ -2118,18 +2184,24 @@ type Entitlement struct {
 	CreatedAt time.Time `json:"created_at"`
 
 	// DataRetainedUntil 終えた利用権のデータを連携先が残す期限（終わりの時刻に連携先の保持の日数を足した時刻）。終えていなければ無い
-	DataRetainedUntil *time.Time        `json:"data_retained_until,omitempty"`
-	EndsAt            *time.Time        `json:"ends_at,omitempty"`
-	Id                string            `json:"id"`
-	OrgId             string            `json:"org_id"`
-	PayerOrgId        string            `json:"payer_org_id"`
-	PlanId            string            `json:"plan_id"`
-	Seats             int               `json:"seats"`
-	Source            EntitlementSource `json:"source"`
-	SourceRef         *string           `json:"source_ref,omitempty"`
-	StartsAt          time.Time         `json:"starts_at"`
-	Status            EntitlementStatus `json:"status"`
-	SuspendReason     *string           `json:"suspend_reason,omitempty"`
+	DataRetainedUntil *time.Time `json:"data_retained_until,omitempty"`
+	EndsAt            *time.Time `json:"ends_at,omitempty"`
+	Id                string     `json:"id"`
+
+	// MachineCapacity サービスアカウントの枠の数（無料枠と machine_seats の和）。プランの machine_access が assigned のときだけ
+	MachineCapacity *int `json:"machine_capacity,omitempty"`
+
+	// MachineSeats 買い足したサービスアカウントの枠の数
+	MachineSeats  int               `json:"machine_seats"`
+	OrgId         string            `json:"org_id"`
+	PayerOrgId    string            `json:"payer_org_id"`
+	PlanId        string            `json:"plan_id"`
+	Seats         int               `json:"seats"`
+	Source        EntitlementSource `json:"source"`
+	SourceRef     *string           `json:"source_ref,omitempty"`
+	StartsAt      time.Time         `json:"starts_at"`
+	Status        EntitlementStatus `json:"status"`
+	SuspendReason *string           `json:"suspend_reason,omitempty"`
 
 	// SuspendedAt 今の一時停止の始まり（未払いの日数はここから数える）
 	SuspendedAt *time.Time `json:"suspended_at,omitempty"`
@@ -2145,7 +2217,9 @@ type EntitlementStatus string
 type EntitlementCheckRequest struct {
 	Feature string `json:"feature"`
 	OrgId   string `json:"org_id"`
-	UserId  string `json:"user_id"`
+
+	// UserId 判定する主体。サービスアカウント（sva_）ならサービスアカウントとして判定する（ADR 0148）。人の代わりに動くトークンでは借りた人（sub）
+	UserId string `json:"user_id"`
 }
 
 // EntitlementCheckResult defines model for EntitlementCheckResult.
@@ -2166,11 +2240,14 @@ type EntitlementCheckResultReason string
 
 // EntitlementInput defines model for EntitlementInput.
 type EntitlementInput struct {
-	EndsAt     *time.Time `json:"ends_at,omitempty"`
-	OrgId      string     `json:"org_id"`
-	PayerOrgId *string    `json:"payer_org_id,omitempty"`
-	PlanId     string     `json:"plan_id"`
-	Seats      *int       `json:"seats,omitempty"`
+	EndsAt *time.Time `json:"ends_at,omitempty"`
+
+	// MachineSeats 買い足したサービスアカウントの枠の数（プランの machine_access が assigned のとき。既定 0）。使える枠は無料枠とこの数の和
+	MachineSeats *int    `json:"machine_seats,omitempty"`
+	OrgId        string  `json:"org_id"`
+	PayerOrgId   *string `json:"payer_org_id,omitempty"`
+	PlanId       string  `json:"plan_id"`
+	Seats        *int    `json:"seats,omitempty"`
 
 	// Source 出どころ（契約・福利厚生・試用・手動）
 	Source EntitlementInputSource `json:"source"`
@@ -2185,14 +2262,22 @@ type EntitlementInputSource string
 
 // EntitlementPlan defines model for EntitlementPlan.
 type EntitlementPlan struct {
-	Features []string                  `json:"features"`
-	Id       string                    `json:"id"`
-	Limits   map[string]int64          `json:"limits"`
-	Name     string                    `json:"name"`
-	OrgKinds []EntitlementPlanOrgKinds `json:"org_kinds"`
-	SeatMode EntitlementPlanSeatMode   `json:"seat_mode"`
-	Service  string                    `json:"service"`
+	Features        []string                     `json:"features"`
+	Id              string                       `json:"id"`
+	Limits          map[string]int64             `json:"limits"`
+	MachineAccess   EntitlementPlanMachineAccess `json:"machine_access"`
+	MachineFeatures []string                     `json:"machine_features"`
+
+	// MachineIncluded プランで決めた無料のサービスアカウントの枠の数。無ければ連携先の設定に従う
+	MachineIncluded *int                      `json:"machine_included,omitempty"`
+	Name            string                    `json:"name"`
+	OrgKinds        []EntitlementPlanOrgKinds `json:"org_kinds"`
+	SeatMode        EntitlementPlanSeatMode   `json:"seat_mode"`
+	Service         string                    `json:"service"`
 }
+
+// EntitlementPlanMachineAccess defines model for EntitlementPlan.MachineAccess.
+type EntitlementPlanMachineAccess string
 
 // EntitlementPlanOrgKinds defines model for EntitlementPlan.OrgKinds.
 type EntitlementPlanOrgKinds string
@@ -2205,14 +2290,26 @@ type EntitlementPlanInput struct {
 	Features []string `json:"features"`
 
 	// Limits 数の上限（`docs.projects` → 10）。今の数との比較は連携先がする
-	Limits   *map[string]int64              `json:"limits,omitempty"`
-	Name     string                         `json:"name"`
-	OrgKinds []EntitlementPlanInputOrgKinds `json:"org_kinds"`
-	SeatMode EntitlementPlanInputSeatMode   `json:"seat_mode"`
+	Limits *map[string]int64 `json:"limits,omitempty"`
+
+	// MachineAccess サービスアカウントへの開き方（ADR 0148）。省けば none（使えない）。all は Org のサービスアカウントすべて、assigned は枠を割り当てたものだけ
+	MachineAccess *EntitlementPlanInputMachineAccess `json:"machine_access,omitempty"`
+
+	// MachineFeatures サービスアカウントが使える機能（features の一部）。machine_access が none なら省く、それ以外は 1 つ以上
+	MachineFeatures *[]string `json:"machine_features,omitempty"`
+
+	// MachineIncluded 無料のサービスアカウントの枠の数（machine_access が assigned のとき）。省けば連携先の設定（entitlements.services.<連携先>.machine_included、既定 3）
+	MachineIncluded *int                           `json:"machine_included,omitempty"`
+	Name            string                         `json:"name"`
+	OrgKinds        []EntitlementPlanInputOrgKinds `json:"org_kinds"`
+	SeatMode        EntitlementPlanInputSeatMode   `json:"seat_mode"`
 
 	// Service 権限のカタログの接頭辞
 	Service string `json:"service"`
 }
+
+// EntitlementPlanInputMachineAccess サービスアカウントへの開き方（ADR 0148）。省けば none（使えない）。all は Org のサービスアカウントすべて、assigned は枠を割り当てたものだけ
+type EntitlementPlanInputMachineAccess string
 
 // EntitlementPlanInputOrgKinds defines model for EntitlementPlanInput.OrgKinds.
 type EntitlementPlanInputOrgKinds string
@@ -2220,9 +2317,13 @@ type EntitlementPlanInputOrgKinds string
 // EntitlementPlanInputSeatMode defines model for EntitlementPlanInput.SeatMode.
 type EntitlementPlanInputSeatMode string
 
-// EntitlementSeatsInput defines model for EntitlementSeatsInput.
+// EntitlementSeatsInput seats と machine_seats の少なくとも 1 つ。省いた方は変えない
 type EntitlementSeatsInput struct {
-	Seats int `json:"seats"`
+	// MachineSeats 買い足したサービスアカウントの枠の数（プランの machine_access が assigned のとき。0 にもできる）
+	MachineSeats *int `json:"machine_seats,omitempty"`
+
+	// Seats 人のシート数（プランの seat_mode が assigned のとき）
+	Seats *int `json:"seats,omitempty"`
 }
 
 // EntitlementSuspend defines model for EntitlementSuspend.
@@ -3378,17 +3479,32 @@ type SeatAssignment struct {
 	EndReason     *SeatAssignmentEndReason `json:"end_reason,omitempty"`
 	EndsAt        *time.Time               `json:"ends_at,omitempty"`
 	EntitlementId string                   `json:"entitlement_id"`
-	Id            string                   `json:"id"`
-	StartsAt      time.Time                `json:"starts_at"`
-	UserId        string                   `json:"user_id"`
+
+	// HolderType 人のシートか、サービスアカウントの枠か
+	HolderType SeatAssignmentHolderType `json:"holder_type"`
+	Id         string                   `json:"id"`
+
+	// ServiceAccountId holder_type が service_account のとき
+	ServiceAccountId *string   `json:"service_account_id,omitempty"`
+	StartsAt         time.Time `json:"starts_at"`
+
+	// UserId holder_type が user のとき
+	UserId *string `json:"user_id,omitempty"`
 }
 
 // SeatAssignmentEndReason defines model for SeatAssignment.EndReason.
 type SeatAssignmentEndReason string
 
-// SeatAssignmentInput defines model for SeatAssignmentInput.
+// SeatAssignmentHolderType 人のシートか、サービスアカウントの枠か
+type SeatAssignmentHolderType string
+
+// SeatAssignmentInput user_id と service_account_id のどちらか 1 つ
 type SeatAssignmentInput struct {
-	UserId string `json:"user_id"`
+	// ServiceAccountId 枠を割り当てる、その Org に属するサービスアカウント（ADR 0148）
+	ServiceAccountId *string `json:"service_account_id,omitempty"`
+
+	// UserId 人のシートを割り当てるユーザー
+	UserId *string `json:"user_id,omitempty"`
 }
 
 // SeatAssignments defines model for SeatAssignments.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/eventlog"
+	"github.com/imohiyoko/iam/shared/id"
 	"github.com/imohiyoko/iam/shared/port"
 )
 
@@ -82,7 +84,9 @@ func entOutcome(err error) (outcome, bool, error) {
 
 func entPlanOut(p entitlements.Plan) adminapi.EntitlementPlan {
 	out := adminapi.EntitlementPlan{Id: p.ID, Service: p.Service, Name: p.Name, Features: append([]string{}, p.Features...),
-		Limits: map[string]int64{}, OrgKinds: []adminapi.EntitlementPlanOrgKinds{}, SeatMode: adminapi.EntitlementPlanSeatMode(p.SeatMode)}
+		Limits: map[string]int64{}, OrgKinds: []adminapi.EntitlementPlanOrgKinds{}, SeatMode: adminapi.EntitlementPlanSeatMode(p.SeatMode),
+		MachineAccess: adminapi.EntitlementPlanMachineAccess(p.Machine()), MachineFeatures: append([]string{}, p.MachineFeatures...),
+		MachineIncluded: p.MachineIncluded}
 	for k, v := range p.Limits {
 		out.Limits[k] = v
 	}
@@ -93,13 +97,18 @@ func entPlanOut(p entitlements.Plan) adminapi.EntitlementPlan {
 }
 
 // entOut は利用権を API の形にする。終えた利用権には、連携先がデータを残す期限を付ける（プランの連携先の日数。ADR 0131）。
+// サービスアカウントに枠を割り当てるプランなら、無料枠を足した枠の数を付ける（ADR 0148）。
 func (s adminServer) entOut(ctx context.Context, e entitlements.Entitlement) adminapi.Entitlement {
-	out := adminapi.Entitlement{Id: e.ID, OrgId: e.OrgID, PlanId: e.PlanID, Seats: e.Seats, Source: adminapi.EntitlementSource(e.Source),
-		PayerOrgId: e.PayerOrgID, StartsAt: e.StartsAt, EndsAt: e.EndsAt, Status: adminapi.EntitlementStatus(e.Status), SuspendedAt: e.SuspendedAt,
-		CreatedAt: e.CreatedAt}
-	if e.Status == entitlements.StatusEnded {
-		if p, err := s.a.entitlements.Plan(ctx, e.RealmID, e.PlanID); err == nil {
+	out := adminapi.Entitlement{Id: e.ID, OrgId: e.OrgID, PlanId: e.PlanID, Seats: e.Seats, MachineSeats: e.MachineSeats,
+		Source: adminapi.EntitlementSource(e.Source), PayerOrgId: e.PayerOrgID, StartsAt: e.StartsAt, EndsAt: e.EndsAt,
+		Status: adminapi.EntitlementStatus(e.Status), SuspendedAt: e.SuspendedAt, CreatedAt: e.CreatedAt}
+	if p, err := s.a.entitlements.Plan(ctx, e.RealmID, e.PlanID); err == nil {
+		if e.Status == entitlements.StatusEnded {
 			out.DataRetainedUntil = s.a.entitlements.DataRetainedUntil(p, e)
+		}
+		if p.Machine() == entitlements.MachineAssigned {
+			n := s.a.entitlements.MachineIncluded(p) + e.MachineSeats
+			out.MachineCapacity = &n
 		}
 	}
 	if e.SourceRef != "" {
@@ -112,12 +121,28 @@ func (s adminServer) entOut(ctx context.Context, e entitlements.Entitlement) adm
 }
 
 func seatOut(a entitlements.SeatAssignment) adminapi.SeatAssignment {
-	out := adminapi.SeatAssignment{Id: a.ID, EntitlementId: a.EntitlementID, UserId: a.UserID, StartsAt: a.StartsAt, EndsAt: a.EndsAt}
+	out := adminapi.SeatAssignment{Id: a.ID, EntitlementId: a.EntitlementID, HolderType: adminapi.SeatAssignmentHolderType(a.Holder()),
+		StartsAt: a.StartsAt, EndsAt: a.EndsAt}
+	if a.Holder() == entitlements.HolderServiceAccount {
+		out.ServiceAccountId = &a.UserID
+	} else {
+		out.UserId = &a.UserID
+	}
 	if a.EndReason != "" {
 		r := adminapi.SeatAssignmentEndReason(a.EndReason)
 		out.EndReason = &r
 	}
 	return out
+}
+
+// seatDetails は監査ログに残すシートの割り当ての持ち主（人は user_id、サービスアカウントは service_account_id）。
+func seatDetails(a entitlements.SeatAssignment, d map[string]any) map[string]any {
+	if a.Holder() == entitlements.HolderServiceAccount {
+		d["service_account_id"] = a.UserID
+	} else {
+		d["user_id"] = a.UserID
+	}
+	return d
 }
 
 func entDetails(e entitlements.Entitlement) map[string]any {
@@ -177,6 +202,22 @@ func (s adminServer) usableMember(ctx context.Context, orgPublicID, userPublicID
 	})
 }
 
+// usableOrgServiceAccount は、サービスアカウント（外部 ID）が Org（外部 ID）に属し、今使える（削除・停止されていない）かを
+// IAM で確かめる（ADR 0148）。realm に属するものやほかの Org のものは 409 not_a_member。サービスアカウントか Org が無ければ
+// errs.NotFound。
+func (s adminServer) usableOrgServiceAccount(ctx context.Context, orgPublicID, saID string) error {
+	return s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		if _, err := tx.ServiceAccounts().Get(ctx, s.a.realm.ID, saID); err != nil {
+			return err
+		}
+		ok, err := orgServiceAccountState(ctx, tx, s.a.realm.ID, orgPublicID, saID, s.a.deps.Clock.Now())
+		if err == nil && !ok {
+			err = errs.WithCode(errs.KindFailedPrecondition, codeNotAMember, "service account is not usable in the org")
+		}
+		return err
+	})
+}
+
 func (s adminServer) CreateEntitlementPlan(ctx context.Context, req adminapi.CreateEntitlementPlanRequestObject) (adminapi.CreateEntitlementPlanResponseObject, error) {
 	var out entitlements.Plan
 	o, err := s.entOp(ctx, func(ctx context.Context) (*entAudit, error) {
@@ -194,7 +235,11 @@ func (s adminServer) CreateEntitlementPlan(ctx context.Context, req adminapi.Cre
 		} else if err != nil {
 			return nil, err
 		}
-		p := entitlements.Plan{RealmID: s.a.realm.ID, Service: b.Service, Name: b.Name, Features: b.Features, SeatMode: entitlements.SeatMode(b.SeatMode)}
+		p := entitlements.Plan{RealmID: s.a.realm.ID, Service: b.Service, Name: b.Name, Features: b.Features, SeatMode: entitlements.SeatMode(b.SeatMode),
+			MachineFeatures: deref(b.MachineFeatures), MachineIncluded: b.MachineIncluded}
+		if b.MachineAccess != nil {
+			p.MachineAccess = entitlements.MachineAccess(*b.MachineAccess)
+		}
 		if b.Limits != nil {
 			p.Limits = *b.Limits
 		}
@@ -204,8 +249,12 @@ func (s adminServer) CreateEntitlementPlan(ctx context.Context, req adminapi.Cre
 		if out, err = s.a.entitlements.RegisterPlan(ctx, p); err != nil {
 			return nil, err
 		}
-		return &entAudit{"entitlement_plan.created", map[string]any{"plan_id": out.ID, "service": out.Service, "name": out.Name,
-			"features": out.Features, "seat_mode": string(out.SeatMode)}}, nil
+		d := map[string]any{"plan_id": out.ID, "service": out.Service, "name": out.Name, "features": out.Features,
+			"seat_mode": string(out.SeatMode), "machine_access": string(out.MachineAccess), "machine_features": out.MachineFeatures}
+		if out.MachineIncluded != nil {
+			d["machine_included"] = *out.MachineIncluded
+		}
+		return &entAudit{"entitlement_plan.created", d}, nil
 	})
 	switch {
 	case err != nil:
@@ -254,7 +303,7 @@ func (s adminServer) GrantEntitlement(ctx context.Context, req adminapi.GrantEnt
 			return nil, errs.WithCode(errs.KindInvalid, entitlements.CodeInvalidEntitlement, "body is required")
 		}
 		e := entitlements.Entitlement{RealmID: s.a.realm.ID, OrgID: b.OrgId, PlanID: b.PlanId, Seats: deref(b.Seats),
-			Source: entitlements.Source(b.Source), SourceRef: deref(b.SourceRef), PayerOrgID: deref(b.PayerOrgId), EndsAt: b.EndsAt}
+			MachineSeats: deref(b.MachineSeats), Source: entitlements.Source(b.Source), SourceRef: deref(b.SourceRef), PayerOrgID: deref(b.PayerOrgId), EndsAt: b.EndsAt}
 		if b.StartsAt != nil {
 			e.StartsAt = *b.StartsAt
 		}
@@ -270,7 +319,7 @@ func (s adminServer) GrantEntitlement(ctx context.Context, req adminapi.GrantEnt
 			return nil, err
 		}
 		d := entDetails(out)
-		d["source"], d["payer_org_id"], d["seats"] = string(out.Source), out.PayerOrgID, out.Seats
+		d["source"], d["payer_org_id"], d["seats"], d["machine_seats"] = string(out.Source), out.PayerOrgID, out.Seats, out.MachineSeats
 		return &entAudit{"entitlement.granted", d}, nil
 	})
 	switch {
@@ -440,11 +489,13 @@ func (s adminServer) SetEntitlementSeats(ctx context.Context, req adminapi.SetEn
 		if err != nil {
 			return nil, err
 		}
-		if out, err = s.a.entitlements.SetSeats(ctx, s.a.realm.ID, req.EntitlementId, req.Body.Seats); err != nil {
+		c := entitlements.SeatCounts{Seats: req.Body.Seats, MachineSeats: req.Body.MachineSeats}
+		if out, err = s.a.entitlements.SetSeats(ctx, s.a.realm.ID, req.EntitlementId, c); err != nil {
 			return nil, err
 		}
 		d := entDetails(out)
 		d["seats"], d["previous_seats"] = out.Seats, prev.Seats
+		d["machine_seats"], d["previous_machine_seats"] = out.MachineSeats, prev.MachineSeats
 		return &entAudit{"entitlement.seats_changed", d}, nil
 	})
 	switch {
@@ -493,22 +544,31 @@ func (s adminServer) ListSeatAssignments(ctx context.Context, req adminapi.ListS
 func (s adminServer) AssignSeat(ctx context.Context, req adminapi.AssignSeatRequestObject) (adminapi.AssignSeatResponseObject, error) {
 	var out entitlements.SeatAssignment
 	o, err := s.entOp(ctx, func(ctx context.Context) (*entAudit, error) {
-		if req.Body == nil {
-			return nil, errs.WithCode(errs.KindInvalid, "invalid_request", "body is required")
+		b := req.Body
+		if b == nil || (b.UserId == nil) == (b.ServiceAccountId == nil) {
+			return nil, errs.WithCode(errs.KindInvalid, "invalid_request", "exactly one of user_id and service_account_id is required")
 		}
 		e, err := s.a.entitlements.Entitlement(ctx, s.a.realm.ID, req.EntitlementId)
 		if err != nil {
 			return nil, err
 		}
-		// シートは Org の使えるメンバーにだけ割り当てる。所属が後で終われば、IAM の出来事で外す（ADR 0131 の実装 4）。
-		if err := s.usableMember(ctx, e.OrgID, req.Body.UserId); err != nil {
+		// シートは Org の使えるメンバーに、枠はその Org の使えるサービスアカウントにだけ割り当てる。所属が後で終われば、
+		// IAM の出来事か 1 時間ごとの見直しで外す（ADR 0131・0148）。
+		holder, holderID := entitlements.HolderUser, deref(b.UserId)
+		if b.ServiceAccountId != nil {
+			holder, holderID = entitlements.HolderServiceAccount, *b.ServiceAccountId
+			err = s.usableOrgServiceAccount(ctx, e.OrgID, holderID)
+		} else {
+			err = s.usableMember(ctx, e.OrgID, holderID)
+		}
+		if err != nil {
 			return nil, err
 		}
-		if out, err = s.a.entitlements.AssignSeat(ctx, s.a.realm.ID, e.ID, req.Body.UserId); err != nil {
+		if out, err = s.a.entitlements.AssignSeat(ctx, s.a.realm.ID, e.ID, holder, holderID); err != nil {
 			return nil, err
 		}
-		return &entAudit{"entitlement_seat.assigned", map[string]any{"seat_id": out.ID, "entitlement_id": e.ID, "org_id": e.OrgID,
-			"user_id": out.UserID}}, nil
+		return &entAudit{"entitlement_seat.assigned", seatDetails(out, map[string]any{"seat_id": out.ID, "entitlement_id": e.ID,
+			"org_id": e.OrgID})}, nil
 	})
 	switch {
 	case err != nil:
@@ -536,8 +596,8 @@ func (s adminServer) ReleaseSeat(ctx context.Context, req adminapi.ReleaseSeatRe
 		if out, err = s.a.entitlements.ReleaseSeat(ctx, s.a.realm.ID, req.SeatId, entitlements.SeatReleasedByAdmin); err != nil {
 			return nil, err
 		}
-		return &entAudit{"entitlement_seat.released", map[string]any{"seat_id": out.ID, "entitlement_id": out.EntitlementID,
-			"user_id": out.UserID, "reason": out.EndReason}}, nil
+		return &entAudit{"entitlement_seat.released", seatDetails(out, map[string]any{"seat_id": out.ID, "entitlement_id": out.EntitlementID,
+			"reason": out.EndReason})}, nil
 	})
 	switch {
 	case err != nil:
@@ -577,7 +637,7 @@ func (s adminServer) CheckEntitlement(ctx context.Context, req adminapi.CheckEnt
 	case s.a.entitlements == nil:
 		return adminapi.CheckEntitlement404JSONResponse(adminError(codeEntitlementsDisabled, "")), nil
 	}
-	dec, err := s.a.entitlements.Check(ctx, s.a.realm.ID, req.Body.OrgId, req.Body.UserId, req.Body.Feature)
+	dec, err := s.a.entitlements.Check(ctx, s.a.realm.ID, req.Body.OrgId, holderOf(req.Body.UserId), req.Body.UserId, req.Body.Feature)
 	if err != nil {
 		return nil, err
 	}
@@ -592,6 +652,15 @@ func (s adminServer) CheckEntitlement(ctx context.Context, req adminapi.CheckEnt
 		out.Reason = &r
 	}
 	return adminapi.CheckEntitlement200JSONResponse(out), nil
+}
+
+// holderOf は判定する主体の外部 ID の接頭辞から種類を決める（ADR 0148）。IAM の外部 ID は種類ごとに接頭辞が決まっているので、
+// IAM を読まずに決まる。サービスアカウント（sva_）でなければ人として判定する（今までどおり）。
+func holderOf(subjectID string) entitlements.HolderType {
+	if strings.HasPrefix(subjectID, string(id.ServiceAccount)+"_") {
+		return entitlements.HolderServiceAccount
+	}
+	return entitlements.HolderUser
 }
 
 // entCheckIDMax は判定の API の org_id・user_id の長さの上限（API の定義の maxLength）。
