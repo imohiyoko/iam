@@ -26,6 +26,7 @@ import (
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/plugin"
 	"github.com/imohiyoko/iam/shared/port"
+	"github.com/imohiyoko/iam/shared/tracing"
 )
 
 func init() {
@@ -94,6 +95,7 @@ func (s *Sender) Send(ctx context.Context, m port.PushMessage) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	tracing.Propagate(req)
 	req.Header.Set("X-IAM-Signature", notifier.Sign(s.secret, body, s.clock.Now()))
 	resp, err := s.client.Do(req) // #nosec G704 -- 宛先は運用者が設定した URL
 	if err != nil {

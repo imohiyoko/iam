@@ -819,7 +819,11 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 
 ### 6.2 形式
 
-イベント ID、時刻、種類、結果、主体、realm、Org、公開セッション ID、ログインの系列の ID、IP、User-Agent、リクエスト ID、詳細。バージョン付きの契約（11.10）。
+イベント ID、時刻、種類、結果、主体、realm、Org、公開セッション ID、ログインの系列の ID、IP、User-Agent、リクエスト ID、trace-id、詳細。バージョン付きの契約（11.10）。
+
+要求の trace-id（`trace_id`。W3C Trace Context。ADR 0140）は、サービスをまたいで 1 つの要求をたどるためのもの。管理 API は呼び出し元の `traceparent` を引き継ぎ、
+公開 API は `server.accept_traceparent` のときだけ引き継ぐ（既定は新しく作る）。iam から外へのフック・Webhook・Back-Channel Logout にも付ける。
+呼び出し元が自由に決められる値なので、判断には使わない。
 
 ログインの系列の ID（`sid`）は、セッションの ID を入れ替えても変わらない（5.2）。`session.*` とトークンの発行ではそのセッションの系列、それ以外では操作した本人の系列で、認証・行動・ログアウトを 1 つの値でたどれる。別の系列についての操作では、操作した人の系列を `details.actor_sid` に置く。連携先と API は、イントロスペクションの `sid` を自分の記録に残すとつながる（ADR 0136）。
 
@@ -832,7 +836,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 
 ### 6.4 アプリケーションログ
 
-監査ログとは別に出す。個人情報と秘密は出さず、相関にはリクエスト ID と公開セッション ID を使う。
+監査ログとは別に出す。個人情報と秘密は出さず、相関にはリクエスト ID・trace-id と公開セッション ID を使う。
 
 ### 6.5 保持期間
 
@@ -845,7 +849,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 
 実装（ADR 0100）：
 
-- 管理 API の `GET /v1/admin/audit-events`（期間・種類・種類の接頭辞・結果・主体・Org・対象・ログインの系列・カーソル）、`GET /v1/admin/audit-events/{id}`、
+- 管理 API の `GET /v1/admin/audit-events`（期間・種類・種類の接頭辞・結果・主体・Org・対象・ログインの系列・trace-id・カーソル）、`GET /v1/admin/audit-events/{id}`、
   `POST /v1/admin/audit-events:verify`（seq の範囲。1 回で 10 万件まで。既定の realm だけ）。権限は `audit:read`、全文の復号は `audit:read_client_data`
 - 照会はペイロードから導いた索引の列（ハッシュの対象外）で絞り、結果をペイロードで確かめ直す。対象は details の `*_id` の値で引く
 - 公開 API の `GET /v1/me/orgs/{id}/audit-events`（フィーチャー `org_audit_log`。`org:audit.read`）。イベントの `org_id` がその Org のものだけを、

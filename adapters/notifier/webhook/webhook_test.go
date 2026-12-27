@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,8 +18,10 @@ func TestNotifySigned(t *testing.T) {
 	secret := []byte("0123456789abcdef0123456789abcdef")
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	var got port.Notification
+	var parent string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		parent = r.Header.Get("Traceparent")
 		if r.Header.Get("X-IAM-Signature") != Sign(secret, body, clk.Now()) {
 			w.WriteHeader(401)
 			return
@@ -28,9 +31,12 @@ func TestNotifySigned(t *testing.T) {
 	}))
 	defer srv.Close()
 	n := New(srv.URL, secret, time.Second, clk)
-	x := port.Notification{ID: "ntf_1", Type: "magic_link", RealmID: "rlm_1", HasSecret: true}
+	x := port.Notification{ID: "ntf_1", Type: "magic_link", RealmID: "rlm_1", HasSecret: true, TraceID: "4bf92f3577b34da6a3ce929d0e0e4736"}
 	if err := n.Notify(context.Background(), x); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.HasPrefix(parent, "00-"+x.TraceID+"-") {
+		t.Fatalf("traceparent = %q", parent)
 	}
 	if got.ID != "ntf_1" || !got.HasSecret {
 		t.Fatalf("received %+v", got)

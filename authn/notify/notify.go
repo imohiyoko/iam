@@ -12,6 +12,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/imohiyoko/imohiyoko-go/trace"
+
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/id"
@@ -69,6 +71,9 @@ func (s *Service) Enqueue(ctx context.Context, tx port.Tx, n port.Notification, 
 		n.ID = id.NewExternal(id.Notification)
 	}
 	n.HasSecret = secret != nil
+	if n.TraceID == "" {
+		n.TraceID = trace.ID(ctx)
+	}
 	if secret != nil {
 		secret.RealmID = n.RealmID
 		ttl := secret.ExpiresAt.Sub(s.Clock.Now())

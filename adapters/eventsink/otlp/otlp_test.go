@@ -36,7 +36,7 @@ func TestOTLPLogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := audit.Event{ID: "evt_1", Time: time.Unix(1700000000, 5).UTC(), Type: "login.failed", Result: audit.ResultFailure}
+	e := audit.Event{ID: "evt_1", Time: time.Unix(1700000000, 5).UTC(), Type: "login.failed", Result: audit.ResultFailure, TraceID: "4bf92f3577b34da6a3ce929d0e0e4736"}
 	if err := sink.Emit(context.Background(), []audit.Event{e}); err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +45,7 @@ func TestOTLPLogs(t *testing.T) {
 			ScopeLogs []struct {
 				LogRecords []struct {
 					TimeUnixNano   string `json:"timeUnixNano"`
+					TraceID        string `json:"traceId"`
 					SeverityNumber int    `json:"severityNumber"`
 					Body           struct {
 						StringValue string `json:"stringValue"`
@@ -57,7 +58,8 @@ func TestOTLPLogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := got.ResourceLogs[0].ScopeLogs[0].LogRecords[0]
-	if rec.TimeUnixNano != "1700000000000000005" || rec.SeverityNumber != severityWarn || !strings.Contains(rec.Body.StringValue, `"class_uid":3002`) {
+	if rec.TimeUnixNano != "1700000000000000005" || rec.SeverityNumber != severityWarn || !strings.Contains(rec.Body.StringValue, `"class_uid":3002`) ||
+		rec.TraceID != e.TraceID || !strings.Contains(rec.Body.StringValue, `"trace_id":"`+e.TraceID+`"`) {
 		t.Fatalf("record = %+v", rec)
 	}
 	if auth != "Bearer t0ken" {

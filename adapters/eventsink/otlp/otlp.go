@@ -106,6 +106,7 @@ type logRecord struct {
 	SeverityText         string     `json:"severityText"`
 	Body                 anyValue   `json:"body"`
 	Attributes           []keyValue `json:"attributes"`
+	TraceID              string     `json:"traceId,omitempty"` // 16進（OTLP/JSON の決まり）
 }
 
 // Emit はまとめて1回の要求で送る。2xx 以外はエラー（送出は次回やり直す。受け取る側はイベント ID で重複を除く）。
@@ -127,7 +128,7 @@ func (s *Sink) Emit(ctx context.Context, events []audit.Event) error {
 		}
 		recs = append(recs, logRecord{TimeUnixNano: strconv.FormatInt(e.Time.UnixNano(), 10), ObservedTimeUnixNano: now, SeverityNumber: sev,
 			SeverityText: text, Body: anyValue{StringValue: &b},
-			Attributes: []keyValue{kv("event.name", e.Type), kv("event.id", e.ID), kv("iam.result", string(e.Result)), kv("iam.format", s.enc.Format)}})
+			Attributes: []keyValue{kv("event.name", e.Type), kv("event.id", e.ID), kv("iam.result", string(e.Result)), kv("iam.format", s.enc.Format)}, TraceID: e.TraceID})
 	}
 	payload := map[string]any{"resourceLogs": []any{map[string]any{
 		"resource":  map[string]any{"attributes": []keyValue{kv("service.name", s.ServiceName)}},

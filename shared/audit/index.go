@@ -25,7 +25,8 @@ type Index struct {
 	ActorType string
 	ActorID   string
 	OrgID     string
-	// Refs は対象の ID。details の、名前が _id で終わる文字列の値と、ログインの系列の ID（sid。ADR 0136）（重複なし、昇順）。
+	// Refs は対象の ID。details の、名前が _id で終わる文字列の値と、ログインの系列の ID（sid。ADR 0136）、
+	// trace-id（trace_id。ADR 0140）（重複なし、昇順）。
 	Refs []string
 }
 
@@ -39,6 +40,7 @@ func IndexOf(payload []byte) (Index, error) {
 		Actor  Actor                      `json:"actor"`
 		OrgID  string                     `json:"org_id"`
 		SID    string                     `json:"sid"`
+		Trace  string                     `json:"trace_id"`
 		Detail map[string]json.RawMessage `json:"details"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(payload))
@@ -57,8 +59,10 @@ func IndexOf(payload []byte) (Index, error) {
 		}
 		ix.Refs = append(ix.Refs, s)
 	}
-	if p.SID != "" && len(p.SID) <= MaxRefLength {
-		ix.Refs = append(ix.Refs, p.SID)
+	for _, s := range []string{p.SID, p.Trace} {
+		if s != "" && len(s) <= MaxRefLength {
+			ix.Refs = append(ix.Refs, s)
+		}
 	}
 	slices.Sort(ix.Refs)
 	ix.Refs = slices.Compact(ix.Refs)
@@ -78,10 +82,16 @@ type Filter struct {
 	Ref string
 	// SID はログインの系列の ID（ADR 0136）。
 	SID string
+	// TraceID は要求の trace-id（ADR 0140）。
+	TraceID string
 }
 
-// IndexRef は索引の Refs で絞り込む値。索引で絞れるのは1つなので、SID があればそれ（件数が少ない）を使い、Ref は Matches で確かめる。
+// IndexRef は索引の Refs で絞り込む値。索引で絞れるのは1つなので、件数の少ないもの（TraceID、SID、Ref の順）を使い、
+// 残りは Matches で確かめる。
 func (f Filter) IndexRef() string {
+	if f.TraceID != "" {
+		return f.TraceID
+	}
 	if f.SID != "" {
 		return f.SID
 	}
@@ -101,6 +111,7 @@ func (f Filter) Matches(e Event) bool {
 	case f.OrgID != "" && e.OrgID != f.OrgID:
 	case f.Ref != "" && !hasRef(e.Details, f.Ref):
 	case f.SID != "" && e.SID != f.SID:
+	case f.TraceID != "" && e.TraceID != f.TraceID:
 	default:
 		return true
 	}

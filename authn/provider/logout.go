@@ -13,10 +13,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/imohiyoko/imohiyoko-go/trace"
+
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/id"
 	"github.com/imohiyoko/iam/shared/port"
+	"github.com/imohiyoko/iam/shared/tracing"
 )
 
 // Back-Channel Logout（OpenID Connect Back-Channel Logout 1.0、design.md 5.2、ADR 0066）。
@@ -48,6 +51,8 @@ type logoutMessage struct {
 	SID      string `json:"sid"`
 	// FirstAt は最初に積んだ時刻（積み直したときだけ入る。あきらめるまでの時間はここから数える）。
 	FirstAt *time.Time `json:"first_at,omitempty"`
+	// TraceID は系列を終えた要求の trace-id（ADR 0140）。
+	TraceID string `json:"trace_id,omitempty"`
 }
 
 // LineageEnded はログインの系列が終わったとき、その系列の認可を失効させ、Back-Channel Logout を積む（session.LineageHook）。
@@ -83,7 +88,7 @@ func (t *Tokens) LineageEnded(ctx context.Context, tx port.Tx, realmID, sid, rea
 			continue
 		}
 		sent[cl.ID] = true
-		b, err := json.Marshal(logoutMessage{RealmID: realmID, ClientID: cl.ID, UserID: g.UserID, SID: sid})
+		b, err := json.Marshal(logoutMessage{RealmID: realmID, ClientID: cl.ID, UserID: g.UserID, SID: sid, TraceID: trace.ID(ctx)})
 		if err != nil {
 			return err
 		}
@@ -144,7 +149,7 @@ func (d *LogoutDeliverer) Deliver(ctx context.Context, msgs []port.OutboxMessage
 		}
 		// 保存先や署名の一時的な失敗も、送れなかったときと同じく、あきらめるまで次の送出でまた試す。
 		if err == nil {
-			err = d.post(ctx, uri, token)
+			err = d.post(trace.WithID(ctx, x.TraceID), uri, token)
 		}
 		if err == nil {
 			done = append(done, m.ID)
@@ -238,6 +243,7 @@ func (d *LogoutDeliverer) post(ctx context.Context, uri, token string) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	tracing.Propagate(req)
 	resp, err := d.client().Do(req) // #nosec G704 -- 送り先は運営者が登録した backchannel_logout_uri
 	if err != nil {
 		return err

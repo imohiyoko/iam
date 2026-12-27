@@ -254,7 +254,7 @@ func OCSF(e audit.Event) map[string]any {
 		out["src_endpoint"] = src
 	}
 	unmapped := map[string]any{"v": ocsfUnmappedVersion}
-	for k, v := range map[string]string{"realm_id": e.RealmID, "org_id": e.OrgID, "sid": e.SID} {
+	for k, v := range map[string]string{"realm_id": e.RealmID, "org_id": e.OrgID, "sid": e.SID, "trace_id": e.TraceID} {
 		if v != "" {
 			unmapped[k] = v
 		}

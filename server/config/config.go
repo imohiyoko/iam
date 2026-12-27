@@ -318,6 +318,9 @@ type Server struct {
 	// TrustedProxies は X-Forwarded-For を信じる接続元（リバースプロキシ・ロードバランサー）の IP か CIDR（ADR 0088）。
 	// 空なら X-Forwarded-For を読まず、接続元は RemoteAddr。
 	TrustedProxies []string `yaml:"trusted_proxies"`
+	// AcceptTraceparent は、公開 API で受けた traceparent の trace-id を引き継ぐか（ADR 0140）。false なら新しく作る。
+	// 管理 API（サービスが呼ぶ口）ではいつも引き継ぐ。
+	AcceptTraceparent bool `yaml:"accept_traceparent"`
 	// ClientCertificates はクライアント証明書の受け取り方（X.509 の認証方式など。ADR 0103）。
 	ClientCertificates ClientCertificates `yaml:"client_certificates"`
 }

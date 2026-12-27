@@ -133,7 +133,7 @@ func parseCertHeader(v, format string) ([][]byte, error) {
 func mtlsHandler(public http.Handler, oauth bool) http.Handler {
 	notFound := withCommon(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
-	}), nil)
+	}), nil, false)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil || !(mtlsPath.MatchString(r.URL.Path) || oauth && mtlsOAuthPath.MatchString(r.URL.Path)) {
 			notFound.ServeHTTP(w, r)

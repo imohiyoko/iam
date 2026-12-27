@@ -54,9 +54,12 @@ type Event struct {
 	IP        string `json:"ip,omitempty"`
 	UserAgent string `json:"user_agent,omitempty"`
 	// Client は IP と User-Agent の全文の暗号文（shared/eventlog が書く）。外部出力には含めない。
-	Client    string         `json:"client,omitempty"`
-	RequestID string         `json:"request_id,omitempty"`
-	Details   map[string]any `json:"details,omitempty"`
+	Client    string `json:"client,omitempty"`
+	RequestID string `json:"request_id,omitempty"`
+	// TraceID は要求の trace-id（W3C Trace Context。ADR 0140）。サービスをまたいで1つの要求をたどるのに使う。呼び出し元が決めた値で
+	// ありうるので、目印にだけ使う。
+	TraceID string         `json:"trace_id,omitempty"`
+	Details map[string]any `json:"details,omitempty"`
 	// Chain は外部出力にだけ付ける、チェーン上の位置（ハッシュの対象外）。
 	// 受け取る側（SIEM）は seq の欠けと hash の一致で、末尾の削除や書き換えを検出できる。
 	Chain *ChainRef `json:"chain,omitempty"`

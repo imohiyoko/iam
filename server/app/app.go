@@ -73,6 +73,7 @@ import (
 	"github.com/imohiyoko/iam/shared/pii"
 	"github.com/imohiyoko/iam/shared/port"
 	"github.com/imohiyoko/iam/shared/ratelimit"
+	"github.com/imohiyoko/iam/shared/tracing"
 )
 
 // Deps はアダプタ（ポートの実装）。
@@ -260,6 +261,12 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 	if d.Logger == nil {
 		d.Logger = slog.Default()
 	}
+	d.Logger = slog.New(tracing.LogHandler(d.Logger.Handler(), func(ctx context.Context) []slog.Attr {
+		if id := requestID(ctx); id != "" {
+			return []slog.Attr{slog.String("request_id", id)}
+		}
+		return nil
+	}))
 	if cfg.Server.MultiInstance && !d.Ephemeral.Shared() {
 		return nil, errors.New("app: server.multi_instance requires an ephemeral store shared across instances (e.g. redis)")
 	}
@@ -722,8 +729,8 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	if err != nil {
 		return err
 	}
-	a.ownPublic = withCommon(newPublicHandler(a, login), trusted)
-	a.ownAdmin = withCommon(newAdminHandler(a), trusted)
+	a.ownPublic = withCommon(newPublicHandler(a, login), trusted, cfg.Server.AcceptTraceparent)
+	a.ownAdmin = withCommon(newAdminHandler(a), trusted, true)
 	return nil
 }
 

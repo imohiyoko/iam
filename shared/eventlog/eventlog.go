@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/imohiyoko/imohiyoko-go/trace"
+
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/id"
@@ -32,6 +34,9 @@ func Record(ctx context.Context, tx port.Tx, clk clock.Clock, e audit.Event) (au
 		e.Version = audit.SchemaVersion
 	}
 	withLogin(ctx, &e)
+	if e.TraceID == "" {
+		e.TraceID = trace.ID(ctx)
+	}
 	if err := protectClient(ctx, tx, &e); err != nil {
 		return e, err
 	}

@@ -26,6 +26,7 @@ import (
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/plugin"
 	"github.com/imohiyoko/iam/shared/port"
+	"github.com/imohiyoko/iam/shared/tracing"
 )
 
 // SignatureHeader は署名のヘッダー。
@@ -99,13 +100,14 @@ func (s *Sink) Emit(ctx context.Context, events []audit.Event) error {
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	ctx, cancel := context.WithTimeout(tracing.ForEvents(ctx, events), timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.URL, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	tracing.Propagate(req)
 	if len(s.Secret) > 0 {
 		now := time.Now
 		if s.Now != nil {

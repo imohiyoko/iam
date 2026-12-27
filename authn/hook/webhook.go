@@ -15,6 +15,7 @@ import (
 
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/port"
+	"github.com/imohiyoko/iam/shared/tracing"
 )
 
 // maxResponse はフックの応答の上限（バイト）。
@@ -56,6 +57,7 @@ func (w *Webhook) Call(ctx context.Context, in port.HookInput) (port.HookResult,
 		return port.HookResult{}, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	tracing.Propagate(req)
 	req.Header.Set("X-IAM-Signature", sign(w.Secret, body, clk.Now()))
 	req.Header.Set("X-IAM-Hook", in.Hook)
 	c := w.Client

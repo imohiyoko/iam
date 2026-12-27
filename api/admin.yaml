@@ -3047,6 +3047,7 @@ paths:
         - { name: org_id, in: query, schema: { type: string, maxLength: 200 } }
         - { name: target_id, in: query, schema: { type: string, maxLength: 200 } }
         - { name: sid, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: trace_id, in: query, schema: { type: string, maxLength: 200 } }
         - { name: include_client_data, in: query, schema: { type: boolean, default: false } }
       responses:
         "200":
@@ -5844,6 +5845,7 @@ components:
         ip: { type: string, description: IPv4 /24・IPv6 /48 に切り詰めた値 }
         user_agent: { type: string, description: ブラウザと OS の大分類 }
         request_id: { type: string }
+        trace_id: { type: string, description: 要求の trace-id（W3C Trace Context。ADR 0140） }
         details:
           type: object
           additionalProperties: {}
