@@ -43,6 +43,8 @@ OpenID CAEP 1.0（2025 年 9 月に Final）には、この形の知らせとし
 - 受信側は、`iss` が iam 自身の issuer の `iss_sub` も対象に結び付ける（`sub` はユーザーの公開 ID。送信側の API の対象と同じ）。
   iam でログインした人を iam の発行した `sub` で指す送信側（MDM の管理者の振る舞いの検知）が、メールアドレスを持たずに送れるようにするため。
   ほかの `iss` の `iss_sub` は、今までどおり `subject_connection` が無ければ結び付けない
+- 対象の解決は動作によらず共通なので、`set_risk` だけでなく、その送信側に許した `revoke_sessions`・`suspend_user` なども
+  この形の対象で動く。送信側に許す動作は `allowed_actions` で絞る（MDM には `set_risk` だけを許す）
 
 ## 検討した代替案
 
