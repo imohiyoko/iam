@@ -3525,6 +3525,71 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /v1/admin/app-access/{kind}/{id}:
+    get:
+      operationId: getAppAccess
+      summary: 連携先を使える会社・Group・人の絞り込みを返す（ADR 0149）
+      description: |
+        権限 `clients:manage`。`kind` は `client`（OIDC の連携先。`id` は client_id）・`saml_sp`（SAML の SP）・`wsfed_rp`
+        （WS-Federation の RP）。`restricted` が false なら絞っておらず、realm の全員が使える。連携先が無ければ `404 not_found`、
+        `saml_sp`・`wsfed_rp` のフィーチャーが動いていなければ `404 saml_idp_disabled`・`404 wsfed_disabled`。
+      parameters:
+        - { name: kind, in: path, required: true, schema: { $ref: "#/components/schemas/AppKind" } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 絞り込み
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppAccess" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      operationId: putAppAccess
+      summary: 連携先を使える会社・Group・人を置き換える（ADR 0149）
+      description: |
+        権限 `clients:manage`。以後は、`orgs`・`groups`・`users` のどれかに当たる人だけが連携先を使える。**すべて空ならだれも使えない**
+        （全員に戻すには `:delete`）。`orgs` と Org の `groups` は、その Org に向けたログイン（active な Org か、認可要求の `org`）
+        だけに当たる。`users` はどの Org でも当たる。合わせて 200 個まで。無い相手や上限を超えたものは `400 invalid_app_access`、
+        組み込みの連携先（運営者の画面）は `403 reserved`。発行済みの OIDC のトークンにもすぐ効く（JWT のアクセストークンを
+        自分で検証する API では期限まで残る）。連携先が自分で持つセッションは終わらせない。
+        `app_access.updated` を監査ログに残す。
+      parameters:
+        - { name: kind, in: path, required: true, schema: { $ref: "#/components/schemas/AppKind" } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AppAccessInput" }
+      responses:
+        "200":
+          description: 置き換えた
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppAccess" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
+  /v1/admin/app-access/{kind}/{id}:delete:
+    post:
+      operationId: deleteAppAccess
+      summary: 連携先の絞り込みを外す（ADR 0149）
+      description: |
+        権限 `clients:manage`。以後は realm の全員が使える。絞っていなければ `404 not_found`。`app_access.removed` を監査ログに残す。
+      parameters:
+        - { name: kind, in: path, required: true, schema: { $ref: "#/components/schemas/AppKind" } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: 外した
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /v1/admin/permission-catalogs:
     get:
       operationId: listPermissionCatalogs
@@ -6141,6 +6206,38 @@ components:
         service_providers:
           type: array
           items: { $ref: "#/components/schemas/SAMLServiceProvider" }
+    AppKind:
+      type: string
+      enum: [client, saml_sp, wsfed_rp]
+      description: 連携先の種類。client は OIDC の連携先、saml_sp は SAML の SP、wsfed_rp は WS-Federation の RP
+    AppAccessInput:
+      type: object
+      required: [orgs, groups, users]
+      properties:
+        orgs:
+          type: array
+          maxItems: 200
+          items: { type: string }
+          description: 使える Org の ID
+        groups:
+          type: array
+          maxItems: 200
+          items: { type: string }
+          description: 使える Group の ID（Org のものも realm のものも）
+        users:
+          type: array
+          maxItems: 200
+          items: { type: string }
+          description: 使える人の ID
+    AppAccess:
+      type: object
+      required: [restricted, orgs, groups, users]
+      properties:
+        restricted: { type: boolean, description: 絞っているか。false なら realm の全員が使える }
+        orgs: { type: array, items: { type: string } }
+        groups: { type: array, items: { type: string } }
+        users: { type: array, items: { type: string } }
+        updated_at: { type: string, format: date-time, description: 絞り込みを置き換えた時刻 }
     PermissionDef:
       type: object
       required: [name]

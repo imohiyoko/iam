@@ -18,6 +18,7 @@ import (
 	"github.com/lestrrat-go/jwx/v4/jws"
 	"github.com/lestrrat-go/jwx/v4/jwt"
 
+	"github.com/imohiyoko/iam/authn/appaccess"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -523,6 +524,9 @@ func (c *Clients) RotateSecret(ctx context.Context, tx port.Tx, cl port.Client, 
 // Delete は連携先を消す。
 func (c *Clients) Delete(ctx context.Context, tx port.Tx, cl port.Client, actor audit.Actor, requestID string) error {
 	if err := tx.Clients().Delete(ctx, cl.RealmID, cl.ID); err != nil {
+		return err
+	}
+	if err := appaccess.Forget(ctx, tx, cl.RealmID, port.AppRef{Kind: port.AppClient, ID: cl.ID}); err != nil {
 		return err
 	}
 	return c.record(ctx, tx, cl.RealmID, actor, requestID, "client.deleted", cl)

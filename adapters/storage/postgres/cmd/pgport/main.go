@@ -19,7 +19,7 @@ const (
 )
 
 // glue は Repository の実装（SQLite に依らないファイル）。
-var glue = []string{"attributes.go", "audit.go", "authn.go", "authz.go", "oidc.go", "org.go", "recovery.go", "suspension.go", "credential.go", "directory.go", "device.go", "pat.go", "wsfed.go", "samlidp.go", "oauthresource.go", "workloadidentity.go", "vci.go", "ssf.go", "accesshistory.go", "impersonation.go", "scim.go", "accessreview.go"}
+var glue = []string{"attributes.go", "audit.go", "authn.go", "authz.go", "oidc.go", "org.go", "recovery.go", "suspension.go", "credential.go", "directory.go", "device.go", "pat.go", "wsfed.go", "samlidp.go", "oauthresource.go", "workloadidentity.go", "vci.go", "ssf.go", "accesshistory.go", "impersonation.go", "scim.go", "accessreview.go", "appaccess.go"}
 
 var (
 	blockRE   = regexp.MustCompile(`(?m)^-- name:`)

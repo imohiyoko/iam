@@ -29,6 +29,22 @@ type AuthnAccessHistoryPosition struct {
 	Failures int64
 }
 
+type AuthnAppAccess struct {
+	RealmID   string
+	Kind      string
+	AppID     string
+	CreatedAt string
+	UpdatedAt string
+}
+
+type AuthnAppAccessSubject struct {
+	RealmID     string
+	Kind        string
+	AppID       string
+	SubjectType string
+	SubjectID   string
+}
+
 type AuthnAttributeDef struct {
 	RealmID      string
 	Key          string

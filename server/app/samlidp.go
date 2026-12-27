@@ -202,6 +202,17 @@ func (a *App) samlIdPDecide(w http.ResponseWriter, r *http.Request, rid string, 
 				Msg: "the current organization cannot be used"})
 			return
 		}
+		// この SP を使える相手（会社・Group・人）に当たらなければ入れない（ADR 0149）。
+		denied, err := a.appDenied(ctx, samlApp(sp), au, au.ActiveOrgID)
+		if err != nil {
+			a.unavailable(w, r, err)
+			return
+		}
+		if denied {
+			a.samlIdPError(w, r, rid, p, &samlidp.StatusError{Code: samlidp.StatusResponder, Sub: samlidp.StatusRequestDenied,
+				Msg: "the user is not allowed to use the application"})
+			return
+		}
 		if ref, ok := a.samlIdP.SelectClassRef(p.ClassRefs, au.AuthMethods); ok {
 			a.samlIdPIssue(w, r, rid, sp, cfg, p, au, ref)
 			return

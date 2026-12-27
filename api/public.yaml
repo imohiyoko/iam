@@ -4093,7 +4093,8 @@ paths:
       description: |
         今のセッションのログインの系列（`sid`・`auth_time`・`amr`・active な Org）でトークンを発行させる（Device Authorization Grant と
         同じ。ADR 0095）。判断は要求ごとに 1 回だけ。active な Org が使えない（`org_unavailable`）か、要求の `acr_values` を今の
-        セッションが満たさない（`unmet_authentication_requirements`）ときは拒否として記録して 403。知らない・期限切れ・判断済みは 404。
+        セッションが満たさない（`unmet_authentication_requirements`）か、連携先を使える人に当たらない（`app_not_allowed`。ADR 0149）
+        ときは拒否として記録して 403。知らない・期限切れ・判断済みは 404。
       security:
         - cookieAuth: []
         - bearerAuth: []

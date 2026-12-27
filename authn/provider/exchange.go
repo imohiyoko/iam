@@ -10,6 +10,7 @@ import (
 
 	accountstate "github.com/imohiyoko/iam/account/state"
 
+	"github.com/imohiyoko/iam/authn/appaccess"
 	"github.com/imohiyoko/iam/authn/notify"
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/shared/audit"
@@ -542,8 +543,13 @@ func (t *Tokens) delegate(ctx context.Context, tx port.Tx, cl port.Client, pol E
 	return out, err
 }
 
-// issueExchanged は交換の認可を作り、その期限までのアクセストークンを発行する。
+// issueExchanged は交換の認可を作り、その期限までのアクセストークンを発行する。連携先が本人に開いていなければ（ADR 0149）ErrInvalidGrant。
 func (t *Tokens) issueExchanged(ctx context.Context, tx port.Tx, g port.Grant, b Binding, now time.Time) (Issued, error) {
+	if _, err := t.appOpen(ctx, tx, g, now); errors.Is(err, ErrInvalidToken) {
+		return Issued{}, ErrInvalidGrant
+	} else if err != nil {
+		return Issued{}, err
+	}
 	if err := tx.Grants().Create(ctx, g); err != nil {
 		return Issued{}, err
 	}
@@ -723,12 +729,13 @@ func (t *Tokens) grantAliveUntil(ctx context.Context, tx port.Tx, g port.Grant, 
 	if err != nil {
 		return next, err
 	}
-	return clientUnlockedUntil(ctx, tx, g, now, next)
+	return t.clientAllowedUntil(ctx, tx, g, now, next)
 }
 
-// clientUnlockedUntil は、本人に認可の連携先を範囲にした停止（ADR 0130）が認可の後に効いていれば ErrInvalidToken を返す。
-// 予約の開始が next より前なら、その時刻を返す（キャッシュの期限）。本人のいない認可（サービスアカウント）は見ない。
-func clientUnlockedUntil(ctx context.Context, tx port.Tx, g port.Grant, now, next time.Time) (time.Time, error) {
+// clientAllowedUntil は、本人に認可の連携先を範囲にした停止（ADR 0130）が認可の後に効いているか、連携先が本人（と認可した Org）に
+// 開いていなければ（ADR 0149）ErrInvalidToken を返す。予約の開始や Group の所属の期限が next より前なら、その時刻を返す
+// （キャッシュの期限）。本人のいない認可（サービスアカウント）は見ない。
+func (t *Tokens) clientAllowedUntil(ctx context.Context, tx port.Tx, g port.Grant, now, next time.Time) (time.Time, error) {
 	if g.UserID == "" {
 		return next, nil
 	}
@@ -742,10 +749,26 @@ func clientUnlockedUntil(ctx context.Context, tx port.Tx, g port.Grant, now, nex
 	if at != nil {
 		next = earliestOf(next, *at)
 	}
+	at, err = t.appOpen(ctx, tx, g, now)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if at != nil {
+		next = earliestOf(next, *at)
+	}
 	return next, nil
 }
 
-// grantStateUntil は grantAliveUntil のうち、連携先の範囲の停止を除いた確かめ。
+// appOpen は、認可の連携先が本人（と認可した Org）に開いているか（ADR 0149）を確かめる。開いていなければ ErrInvalidToken。
+func (t *Tokens) appOpen(ctx context.Context, tx port.Tx, g port.Grant, now time.Time) (*time.Time, error) {
+	at, err := t.Apps.Check(ctx, tx, g.RealmID, port.AppRef{Kind: port.AppClient, ID: g.ClientID}, g.UserID, g.OrgID, now)
+	if errors.Is(err, appaccess.ErrDenied) {
+		return nil, ErrInvalidToken
+	}
+	return at, err
+}
+
+// grantStateUntil は grantAliveUntil のうち、連携先の範囲の停止と絞り込みを除いた確かめ。
 func (t *Tokens) grantStateUntil(ctx context.Context, tx port.Tx, g port.Grant, now time.Time) (time.Time, error) {
 	if revoked(g, now) {
 		return time.Time{}, ErrInvalidToken

@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/imohiyoko/iam/authn/appaccess"
 	"github.com/imohiyoko/iam/authn/provider"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
@@ -343,6 +344,9 @@ func (s *Service) Update(ctx context.Context, tx port.Tx, rp port.WSFedRelyingPa
 // Delete は RP を消す（監査ログ wsfed.relying_party.deleted）。
 func (s *Service) Delete(ctx context.Context, tx port.Tx, rp port.WSFedRelyingParty, actor audit.Actor, requestID string) error {
 	if err := tx.WSFed().DeleteRelyingParty(ctx, rp.RealmID, rp.ID); err != nil {
+		return err
+	}
+	if err := appaccess.Forget(ctx, tx, rp.RealmID, port.AppRef{Kind: port.AppWSFedRP, ID: rp.ID}); err != nil {
 		return err
 	}
 	return s.record(ctx, tx, "wsfed.relying_party.deleted", rp.RealmID, actor, requestID, rp)

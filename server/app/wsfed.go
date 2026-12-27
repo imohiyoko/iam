@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/imohiyoko/iam/authn/appaccess"
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/authn/wsfed"
 	"github.com/imohiyoko/iam/authz/role"
@@ -153,6 +154,16 @@ func (a *App) wsfedComplete(w http.ResponseWriter, r *http.Request, rp port.WSFe
 	// active な Org が使えない（停止・有効期間の外など）セッションでは連携先に入れない（4.7。OIDC と同じ）。
 	if len(au.OrgUnavailable) > 0 {
 		a.wsfedFail(w, r, http.StatusForbidden, "You cannot sign in to the application with the current organization.", errors.New("org unavailable"))
+		return false
+	}
+	// この RP を使える相手（会社・Group・人）に当たらなければ入れない（ADR 0149）。
+	denied, err := a.appDenied(ctx, wsfedApp(rp), au, au.ActiveOrgID)
+	if err != nil {
+		a.unavailable(w, r, err)
+		return false
+	}
+	if denied {
+		a.wsfedFail(w, r, http.StatusForbidden, "You are not allowed to use the application with the current organization.", appaccess.ErrDenied)
 		return false
 	}
 	out, err := a.wsfed.Issue(ctx, a.realm.ID, rp, p.Reply, p.Context, wsfed.Subject{UserID: au.PrincipalID, OrgID: au.ActiveOrgID, SID: au.SID,

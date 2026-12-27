@@ -125,6 +125,8 @@ type state struct {
 	// samlSPs と samlCerts は SAML の SP の登録と IdP の署名の証明書（ADR 0115）。キーは realm_id + ID / key_id。
 	samlSPs   map[string]port.SAMLServiceProvider
 	samlCerts map[string]port.SAMLIdPCertificate
+	// appAccess は連携先ごとの絞り込み（ADR 0149）。
+	appAccess map[appAccessKey]port.AppAccess
 	// wiProviders と wiBindings は Workload Identity Federation の発行者と結び付け（ADR 0116）。キーは realm_id + ID。
 	wiProviders map[string]port.WorkloadIdentityProvider
 	wiBindings  map[string]port.WorkloadIdentityBinding
@@ -172,6 +174,7 @@ func New(clk clock.Clock) *Storage {
 		wsfedRPs: map[string]port.WSFedRelyingParty{}, wsfedCerts: map[string]port.WSFedCertificate{},
 		pats: map[string]port.PersonalAccessToken{}, patPolicies: map[string]port.PersonalAccessTokenPolicy{},
 		samlSPs: map[string]port.SAMLServiceProvider{}, samlCerts: map[string]port.SAMLIdPCertificate{},
+		appAccess:  map[appAccessKey]port.AppAccess{},
 		vciConfigs: map[string]port.VCICredentialConfiguration{}, vciCreds: map[string]port.VCIIssuedCredential{},
 		ssfStreams: map[string]port.SSFStream{}, ssfSubjects: map[string]ssfSubject{}, ssfPoll: map[string]port.SSFPollEvent{},
 		ssfTransmitters: map[string]port.SSFTransmitter{}, devicePostures: map[string]port.DevicePosture{},
@@ -277,6 +280,9 @@ func (t *tx) PersonalAccessTokens() port.PersonalAccessTokenRepo { return pats{t
 
 // SAMLIdP は SAML の SP の登録と IdP の署名の証明書（ADR 0115）。
 func (t *tx) SAMLIdP() port.SAMLIdPRepo { return samlIdP{t} }
+
+// AppAccess は連携先ごとに使える会社・Group・人の絞り込み（ADR 0149）。
+func (t *tx) AppAccess() port.AppAccessRepo { return appAccess{t} }
 
 // VCI は OpenID4VCI の資格情報の定義と発行の記録（ADR 0119）。
 func (t *tx) VCI() port.VCIRepo { return vci{t} }
