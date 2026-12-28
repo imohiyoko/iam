@@ -422,7 +422,7 @@ check(principal, action, resource, context) -> allow / deny
 
 ユーザー・Org・サービスアカウント・Membership を、無期限または期間指定で止める。
 
-- `starts_at`（省略で即時、未来なら予約）、`ends_at`（省略で無期限）。複数を重ねられ、1つでも有効なら停止中
+- `starts_at`（省略で即時、未来なら予約。`scheduled: true` なら過ぎた時刻を即時にせず `400 start_in_past`）、`ends_at`（省略で無期限）。複数を重ねられ、1つでも有効なら停止中
 - 停止中かは**判定時に時刻から計算**する（スケジューラ不要）。セッション検証でも判定する（5.3）
 
 | 種別 | 解除できる人 | 本人への表示 |
@@ -432,7 +432,7 @@ check(principal, action, resource, context) -> allow / deny
 | `security_risk` | セキュリティ担当（自動停止は期限付き） | 一時停止と復旧手順。**根拠は見せない** |
 | `billing` | 課金システム（`external_ref` で冪等）と運営者 | 契約・支払いの確認。契約の解除や不正で Org そのものを止めるときに使う。未払いは entitlements の利用権の一時停止で表し、ここでは止めない（ADR 0131） |
 
-- 種別は realm で追加できる。別種別が重なれば全部解除されるまで止まる。本人にはコードだけを返し `reason` は見せない。監査ログ・SIEM には種別と `reason` の両方を出す
+- 種別は realm で追加できる（設定 `security.suspension_categories`。一覧は `GET /v1/admin/suspension-categories`）。別種別が重なれば全部解除されるまで止まる。本人にはコードだけを返し `reason` は見せない。監査ログ・SIEM には種別と `reason` の両方を出す
 - 影響
   - ユーザー：ログイン不可。既存のセッション・リフレッシュトークンも無効。Back-Channel Logout で通知
   - Org：メンバーが入れない。その Org を active にしているセッションは、個人 Org に切り替えるまで Org の操作ができない。その Org のサービスアカウントも無効。管理ユーザーも止めるかは停止時に選ぶ（既定は止める）
@@ -557,6 +557,7 @@ POST   /v1/admin/service-accounts/{id}/credentials/{cred_id}:revoke
 POST   /v1/admin/{users|orgs|service-accounts|memberships}/{id}/suspensions   {category, reason, starts_at, ends_at}
 GET    /v1/admin/{users|orgs|service-accounts|memberships}/{id}/suspensions
 POST   /v1/admin/suspensions/{id}:lift
+GET    /v1/admin/suspension-categories                                        使える種別と、呼び出した人が使えるか
 PATCH  /v1/admin/{users|orgs|service-accounts|memberships}/{id}               {valid_from, valid_until}
 GET    /v1/admin/orgs/{id}/quotas
 POST   /v1/admin/orgs/{id}/quota-grants | PUT …/quota-grants/external/{ref} | DELETE …/quota-grants/{grant_id}
@@ -899,13 +900,23 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
   購読ごとのデータ鍵で暗号化して置く。署名は EventSink の Webhook と同じ `X-IAM-Signature`
 - テスト送信（1 分に 5 回まで）は監査ログに載らないイベントを 1 件送る
 
+### 6.8 メトリクス
+
+実装（ADR 0157）：
+
+- `server.metrics_addr` を書いたときだけ、専用の待ち受けの `GET /metrics` に Prometheus の形式で出す（既定は集めない）。認証は無く、内部のネットワークだけに出す
+- 要求（経路の型・結果・時間）、Storage のトランザクション（結果・順番待ち・時間・処理中の数）、EphemeralStore の操作、送信待ちの経過時間、定期の処理の最後の成功、
+  確定した監査イベントの件数（種類と結果）、Go のランタイムと DB の接続のプール
+- ラベルはコードで決まる値だけ。realm・Org・ユーザー・連携先の ID、IP、パスの中の値は載せない
+- 集めるときに DB や Redis へ問い合わせない（障害の間も取れる）
+
 ## 7. ロードマップ
 
 [roadmap.md](roadmap.md) を参照。
 
 ## 8. 未決事項
 
-- 後回し：ログ・メトリクス基盤
+- 後回し：ログ基盤
 
 ## 9. 暗号
 

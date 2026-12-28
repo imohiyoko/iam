@@ -144,3 +144,31 @@ ADR 0151。サーバー側に専用のフィーチャーは無い。使うログ
    この制限はログインと Org の切り替えのときだけ効き、受け取ったトークンは期限まで外からも使える。API の利用も社内に限るなら、API の側でも接続元を制限する
 
 端末を失くしたときは、本人の画面のセッションの一覧か、運営者の無効化で失効させる。CLI の `logout` もサーバーの側を失効させる。
+
+## 9. 監視（メトリクス）
+
+ADR 0157。`server.metrics_addr` を書くと、その待ち受けの `GET /metrics` に Prometheus の形式で出す（書かなければ集めない）。
+
+```yaml
+server:
+  metrics_addr: "10.0.0.5:9090" # 内部のアドレス。公開 API・管理 API とは別のポート
+```
+
+**認証は無い**。ログインの成否の件数や負荷が分かるので、Prometheus からだけ届くようにする（公開のロードバランサーに載せない）。
+複数インスタンスでは、ロードバランサー越しではなくインスタンスごとに集める。アラートの例は [prometheus-alerts.yaml](prometheus-alerts.yaml)。
+
+| 見つけたい障害 | 見るもの | 対応 |
+|---|---|---|
+| DB に届かない・書けない | `iam_storage_transactions_total{outcome="error"}` が増える。応答が無いときは `iam_storage_transactions_in_flight` が溜まる | 7 章の「Storage に届かない」 |
+| DB が詰まっている | `iam_storage_transaction_wait_seconds`（順番待ち）と `iam_storage_transaction_duration_seconds`（実行）。トランザクションは 1 つずつ進むので、1 つが遅いと全体の順番待ちが伸びる。接続のプールは `go_sql_*{db_name="storage"}` | DB の負荷とロックを調べる |
+| Redis に届かない | `iam_ephemeral_operations_total{outcome="error"}` が増える | 7 章の「Redis に届かない」 |
+| 5xx や遅い応答 | `iam_http_requests_total` と `iam_http_request_duration_seconds`（`listener`・`route` ごと） | 同じ時刻のアプリケーションログを見る |
+| 監査ログ・通知が外に出ない | `iam_outbox_oldest_pending_age_seconds{topic="audit"}`・`{topic="notification"}` が伸びる | 7 章の「SIEM にイベントが届かない」「通知が届かない」 |
+| 連携先へのログアウトの知らせが届かない | `iam_outbox_messages_total{topic="backchannel_logout",outcome="undelivered"}` が増える（失敗すると積み直すので、経過時間は伸びない） | 連携先の Back-Channel Logout の URL を確かめる |
+| 定期の処理が止まった | `iam_job_last_success_timestamp_seconds` が `iam_job_interval_seconds` の何倍も古い | `iam_job_runs_total{outcome="failure"}` とログで理由を見る |
+| ログインできない・総当たり | `iam_events_total` の `login.failed` と `login.succeeded` の割合、`rate_limit.triggered` | 外部の IdP の障害か、攻撃かを監査ログで見分ける |
+
+- `outcome="rolled_back"` は、処理が断った（権限が無い、見つからないなど）トランザクションで、障害ではない。`canceled` は呼び出し元が切ったもの
+- ログインと復旧の要求の時間には、応答時間の下限（`security.login.min_response_time`、既定 300 ミリ秒）が含まれる
+- 定期の処理の最後の成功は、最初に成功するまでプロセスの開始時刻になる
+- Webhook の購読・SSF・LDAP の相手側の失敗は、相手ごとの状態（管理 API）と監査ログに残る。定期の処理の失敗には数えない

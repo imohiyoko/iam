@@ -151,7 +151,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 管理 API の一覧・取得・検索（ユーザー、Org、セッション、connections、署名鍵） | P | ✅ | ADR 0097。メールアドレスの検索は完全一致だけ |
 | 運営者のなりすまし（記録付き） | P | ✅ | Token Exchange で（ADR 0099）。依頼と本人の許諾、制限時間つき（ADR 0135） |
 | 委任管理 | P C | △ | Org の owner・admin |
-| 管理画面 | P | △ | フィーチャー `admin_console`（ADR 0144、0145）。管理のリスナーの `/console/` で、標準の OIDC（BFF）でログインし管理 API を中継する。画面はユーザー（検索・詳細・停止と解除）と監査ログ。Org・連携先・ロールなどは後続 |
+| 管理画面 | P | △ | フィーチャー `admin_console`（ADR 0144、0145）。管理のリスナーの `/console/` で、標準の OIDC（BFF）でログインし管理 API を中継する。画面はユーザー（検索・詳細・停止と解除・停止の予約）と監査ログ（日時での絞り込みを含む）。Org・連携先・ロールなどは後続 |
 | Terraform プロバイダ・宣言的な設定 | P | ❌ | |
 | クライアント SDK | P | ❌ | |
 
@@ -174,7 +174,8 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 依存先のライセンス文の同梱 | C | ✅ | イメージとリリースの `THIRD_PARTY_LICENSES.txt`（design.md 13.8） |
 | HSM・クラウド KMS の KeyStore（AWS、GCP、Vault、PKCS#11） | C P | ❌ | |
 | MySQL の Storage | P | ❌ | |
-| メトリクス・トレース | P C | ❌ | 要求の trace-id は監査ログ・アプリケーションログと、運営者・Org・連携先が登録した宛先への呼び出しに載る（ADR 0140）。メトリクスとトレース（span）の出力は無い |
+| メトリクス | P C | ✅ | Prometheus の形式（`server.metrics_addr`、既定オフ。ADR 0157）。アラートの例は [prometheus-alerts.yaml](prometheus-alerts.yaml) |
+| トレース | P C | △ | 要求の trace-id は監査ログ・アプリケーションログと、運営者・Org・連携先が登録した宛先への呼び出しに載る（ADR 0140）。トレース（span）の出力は無い |
 | Helm チャート、Kubernetes Operator | P | ❌ | |
 | 役割ごとのプロセス（ADR 0091） | P | ❌ | |
 

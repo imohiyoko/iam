@@ -166,6 +166,17 @@ type Relay struct {
 	Interval time.Duration
 	Batch    int
 	Log      *slog.Logger
+	// Observe は Run の 1 回ごとの結果、Observer は送信待ちの様子を受け取る（メトリクス。ADR 0157）。nil でもよい。
+	Observe  func(error)
+	Observer RelayObserver
+}
+
+// RelayObserver は outbox の送信待ちの様子を受け取る。
+type RelayObserver interface {
+	// OutboxRead は未配送のメッセージを読んだときに、一番古いものを積んだ時刻（無ければゼロ値）で呼ぶ。
+	OutboxRead(topic string, oldest time.Time)
+	// OutboxSent は読んだメッセージを送った後に、配送済みにした数と残った数で呼ぶ。
+	OutboxSent(topic string, delivered, undelivered int)
 }
 
 func (r *Relay) topic() string {
@@ -180,8 +191,12 @@ func (r *Relay) Run(ctx context.Context) {
 	t := time.NewTicker(r.Interval)
 	defer t.Stop()
 	for {
-		if _, err := r.Flush(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		_, err := r.Flush(ctx)
+		if err != nil && !errors.Is(err, context.Canceled) {
 			r.logger().Warn("outbox relay failed", "error", err)
+		}
+		if r.Observe != nil {
+			r.Observe(err)
 		}
 		select {
 		case <-ctx.Done():
@@ -192,15 +207,26 @@ func (r *Relay) Run(ctx context.Context) {
 }
 
 // Flush は未配送の分を1回送る。送った件数を返す。
-func (r *Relay) Flush(ctx context.Context) (int, error) {
+func (r *Relay) Flush(ctx context.Context) (n int, err error) {
 	var pending []port.OutboxMessage
-	err := r.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = r.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		pending, err = tx.Outbox().Pending(ctx, r.topic(), r.batch())
 		return err
 	})
-	if err != nil || len(pending) == 0 {
+	if err != nil {
 		return 0, err
+	}
+	if r.Observer != nil {
+		var oldest time.Time
+		if len(pending) > 0 {
+			oldest = pending[0].CreatedAt
+			defer func() { r.Observer.OutboxSent(r.topic(), n, len(pending)-n) }()
+		}
+		r.Observer.OutboxRead(r.topic(), oldest)
+	}
+	if len(pending) == 0 {
+		return 0, nil
 	}
 	if r.Deliver != nil {
 		ids, derr := r.Deliver(ctx, pending)
@@ -230,10 +256,12 @@ func (r *Relay) Flush(ctx context.Context) (int, error) {
 	if err := r.Sink.Emit(ctx, events); err != nil {
 		return 0, err
 	}
-	err = r.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := r.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		return tx.Outbox().MarkDelivered(ctx, ids, r.Clock.Now())
-	})
-	return len(ids), err
+	}); err != nil {
+		return 0, err
+	}
+	return len(ids), nil
 }
 
 func (r *Relay) logger() *slog.Logger {

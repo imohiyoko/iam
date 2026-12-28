@@ -620,7 +620,7 @@ func (s *Service) rebuildMember(ctx context.Context, tx port.Tx, realmID string,
 }
 
 // otherOwners は userID 以外で、realm 全体の realm:owner を期限なしで直接持ち、使えるユーザーの数を返す（Group 経由は数えない）。
-// 削除済み・削除の予約中、now に有効期間の外か停止中のユーザーは realm を管理できないので数えない。
+// 削除済み・削除の予約中、now に有効期間の外、停止中か停止の予約があるユーザーは realm を管理できない（なくなる）ので数えない。
 func otherOwners(ctx context.Context, tx port.Tx, realmID, userID string, now time.Time) (int, error) {
 	bs, err := tx.RoleBindings().ListByRole(ctx, realmID, role.RealmOwner)
 	if err != nil {
@@ -655,7 +655,8 @@ func otherOwners(ctx context.Context, tx port.Tx, realmID, userID string, now ti
 	return n, nil
 }
 
-// usableAt はユーザーが now に有効期間の内で、停止中でないかを返す（account/state の Check と同じ規則。authz は authn・account を import しない。ADR 0129）。
+// usableAt はユーザーが now に有効期間の内で、停止中でも停止の予約もないかを返す（時刻の規則は account/state の Check と同じ。authz は
+// authn・account を import しない。ADR 0129）。予約も見るのは、owner を順に予約で止めると、始まったときに誰も残らないため。
 func usableAt(ctx context.Context, tx port.Tx, u port.User, now time.Time) (bool, error) {
 	if (u.ValidFrom != nil && now.Before(*u.ValidFrom)) || (u.ValidUntil != nil && !now.Before(*u.ValidUntil)) {
 		return false, nil
@@ -669,7 +670,7 @@ func usableAt(ctx context.Context, tx port.Tx, u port.User, now time.Time) (bool
 		if sp.LiftedAt != nil && (end == nil || sp.LiftedAt.Before(*end)) {
 			end = sp.LiftedAt
 		}
-		if !sp.StartsAt.After(now) && (end == nil || end.After(now)) {
+		if end == nil || end.After(now) {
 			return false, nil
 		}
 	}

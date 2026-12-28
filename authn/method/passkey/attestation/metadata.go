@@ -145,7 +145,7 @@ func (m *Metadata) Refresh(ctx context.Context, src port.FIDOMetadataSource) err
 }
 
 // Run は interval ごとに Refresh する（ctx が終わるまで）。失敗は警告に残し、読んだ写しを使い続ける。
-func (m *Metadata) Run(ctx context.Context, src port.FIDOMetadataSource, interval time.Duration) {
+func (m *Metadata) Run(ctx context.Context, src port.FIDOMetadataSource, interval time.Duration, observe func(error)) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
@@ -153,8 +153,12 @@ func (m *Metadata) Run(ctx context.Context, src port.FIDOMetadataSource, interva
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if err := m.Refresh(ctx, src); err != nil && ctx.Err() == nil {
+			err := m.Refresh(ctx, src)
+			if err != nil && ctx.Err() == nil {
 				m.log.WarnContext(ctx, "could not refresh passkey attestation metadata", "error", err)
+			}
+			if observe != nil {
+				observe(err)
 			}
 		}
 	}

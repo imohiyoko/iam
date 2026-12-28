@@ -224,6 +224,9 @@ func (s adminServer) suspend(ctx context.Context, body *adminapi.SuspendRequest,
 		return adminapi.Suspension{}, o, nil
 	}
 	in := account.Suspend{Category: body.Category, Reason: body.Reason, StartsAt: body.StartsAt, EndsAt: body.EndsAt}
+	if body.Scheduled != nil {
+		in.Scheduled = *body.Scheduled
+	}
 	if body.ExternalRef != nil {
 		in.ExternalRef = *body.ExternalRef
 	}
@@ -284,6 +287,28 @@ func (s adminServer) suspend(ctx context.Context, body *adminapi.SuspendRequest,
 		s.a.sessions.Forget(ctx, s.a.realm.ID, sub.userID)
 	}
 	return out, outcome{status: http.StatusCreated}, nil
+}
+
+// ListSuspensionCategories は使える停止の種別と、呼び出した人がその種別で停止・解除できるか。
+func (s adminServer) ListSuspensionCategories(ctx context.Context, _ adminapi.ListSuspensionCategoriesRequestObject) (adminapi.ListSuspensionCategoriesResponseObject, error) {
+	_, d, err := s.a.authorize(ctx, role.PermSuspensionsRead)
+	switch {
+	case err != nil:
+		return nil, err
+	case d != nil && d.Status == http.StatusUnauthorized:
+		return adminapi.ListSuspensionCategories401JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(d.Body)}, nil
+	case d != nil:
+		return adminapi.ListSuspensionCategories403JSONResponse(d.Body), nil
+	}
+	out := adminapi.SuspensionCategories{Categories: []adminapi.SuspensionCategory{}}
+	for _, c := range s.a.accounts.Categories() {
+		_, d, err := s.a.authorize(ctx, suspensionPerm(c))
+		if err != nil {
+			return nil, err
+		}
+		out.Categories = append(out.Categories, adminapi.SuspensionCategory{Name: c, Builtin: slices.Contains(accountstate.BuiltinCategories, c), Allowed: d == nil})
+	}
+	return adminapi.ListSuspensionCategories200JSONResponse(out), nil
 }
 
 // listSuspensions は対象の停止の一覧（解除・終了したものも含む）。

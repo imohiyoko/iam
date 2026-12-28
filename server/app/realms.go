@@ -256,7 +256,7 @@ func (a *App) newRealmApp(ctx context.Context, r port.Realm) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	ra := &App{cfg: a.cfg, deps: a.deps, plan: a.plan, binary: a.binary, clientSealer: a.clientSealer, pii: a.pii, hookSecrets: a.hookSecrets,
+	ra := &App{cfg: a.cfg, deps: a.deps, plan: a.plan, binary: a.binary, clientSealer: a.clientSealer, pii: a.pii, hookSecrets: a.hookSecrets, metrics: a.metrics,
 		relay: a.relay, notifier: a.notifier, logout: a.logout, scheduler: a.scheduler, retention: a.retention, entitlements: a.entitlements, root: a}
 	if err := ra.assemble(ctx, r, rs, endpointFor(a.cfg, r, false)); err != nil {
 		return nil, err
@@ -390,9 +390,13 @@ func (a *App) indexOnlyRealms() []string {
 // （ホスト名を持たない）その realm、どちらでもなければ既定の realm。知らない slug は 404。
 func (a *App) dispatch(own http.Handler, admin bool) http.Handler {
 	trusted, _ := a.cfg.Server.TrustedProxyPrefixes() // New で確かめ済み
+	listener := "public"
+	if admin {
+		listener = "admin"
+	}
 	notFound := withCommon(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "realm_not_found")
-	}), trusted, admin || a.cfg.Server.AcceptTraceparent)
+	}), trusted, admin || a.cfg.Server.AcceptTraceparent, a.metrics, listener)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.refreshRealms(r.Context())
 		ra, rest, ok := a.resolve(r)

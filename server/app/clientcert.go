@@ -13,6 +13,7 @@ import (
 
 	"github.com/imohiyoko/iam/authn/credential"
 	"github.com/imohiyoko/iam/server/config"
+	"github.com/imohiyoko/iam/server/metrics"
 )
 
 // クライアント証明書の受け取り（ADR 0103）。証明書は2つの経路でだけ受け取り、方式に MethodEnv.ClientCertificates で渡す。
@@ -130,10 +131,10 @@ func parseCertHeader(v, format string) ([][]byte, error) {
 
 // mtlsHandler は mTLS の専用の待ち受けのハンドラ。認証方式のパス（oauth なら OAuth のエンドポイントも）だけを通し、
 // TLS で受け取った証明書を ctx に載せる。
-func mtlsHandler(public http.Handler, oauth bool) http.Handler {
+func mtlsHandler(public http.Handler, oauth bool, m *metrics.Metrics) http.Handler {
 	notFound := withCommon(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
-	}), nil, false)
+	}), nil, false, m, "mtls")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.TLS == nil || !(mtlsPath.MatchString(r.URL.Path) || oauth && mtlsOAuthPath.MatchString(r.URL.Path)) {
 			notFound.ServeHTTP(w, r)
