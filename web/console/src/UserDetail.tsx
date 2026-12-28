@@ -1,7 +1,8 @@
-import { Button, DataTable, ErrorNotice, FormDialog, Panel, Status, Tag, at, formatDayTime, hashHref, useToast } from "@imohiyoko/ui";
+import { ApiError, Button, DataTable, ErrorNotice, FormDialog, Panel, Status, Tag, at, formatDayTime, hashHref, useToast } from "@imohiyoko/ui";
 import type { DataColumn, FormField, FormValues } from "@imohiyoko/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type AdminSession, type Suspension, type UserDetail as Detail } from "./api";
+import { api, listSuspensionCategories, type AdminSession, type Suspension, type SuspensionCategory, type UserDetail as Detail } from "./api";
+import { TIMES, endOfDay, fromLocalInput } from "./time";
 import { UserState } from "./Users";
 
 const VERIFIED_VIA: Record<string, string> = {
@@ -34,6 +35,9 @@ const sessionColumns: DataColumn<AdminSession>[] = [
   { id: "expires_at", name: "期限", render: (s) => formatDayTime(s.expires_at) },
 ];
 
+/** まだ始まっていない停止（予約）か。 */
+const isReserved = (s: Suspension) => !s.lifted_at && new Date(s.starts_at) > new Date();
+
 const suspensionColumns: DataColumn<Suspension>[] = [
   { id: "starts_at", name: "始まり", isRowHeader: true, render: (s) => formatDayTime(s.starts_at) },
   {
@@ -43,7 +47,9 @@ const suspensionColumns: DataColumn<Suspension>[] = [
       s.active ? (
         <Status kind="warn">{s.effect === "flag" ? "印だけ" : "停止中"}</Status>
       ) : s.lifted_at ? (
-        <Tag>{"解除 " + formatDayTime(s.lifted_at)}</Tag>
+        <Tag>{(new Date(s.lifted_at) < new Date(s.starts_at) ? "予約の取り消し " : "解除 ") + formatDayTime(s.lifted_at)}</Tag>
+      ) : isReserved(s) ? (
+        <Tag>予約</Tag>
       ) : (
         <Tag>終わった</Tag>
       ),
@@ -53,15 +59,15 @@ const suspensionColumns: DataColumn<Suspension>[] = [
   { id: "ends_at", name: "終わり", render: (s) => (s.ends_at ? formatDayTime(s.ends_at) : "無期限") },
 ];
 
-/** 既定の分類（realm で足した分類は、いまは選べない）。 */
-const SUSPEND_FIELDS: FormField[] = [
+/** 停止の入力欄。分類は、自分が停止に使えるものだけを出す（realm で足した分類は名前のまま）。 */
+const suspendFields = (categories: SuspensionCategory[]): FormField[] => [
   {
     key: "category",
     label: "分類",
     type: "select",
     required: true,
-    value: "tos_violation",
-    options: Object.entries(CATEGORIES).map(([value, label]) => ({ value, label })),
+    value: categories[0]?.name,
+    options: categories.map((c) => ({ value: c.name, label: CATEGORIES[c.name] ?? c.name })),
   },
   {
     key: "effect",
@@ -75,17 +81,13 @@ const SUSPEND_FIELDS: FormField[] = [
     ],
   },
   { key: "reason", label: "理由（内部向け。監査ログに残る）", type: "textarea", required: true, maxLength: 1000 },
+  { key: "starts_on", label: "始まる日（空なら今すぐ）", type: "date", description: "先の日時なら予約になる" },
+  { key: "starts_time", label: "始まる時刻", type: "select", value: "00:00", options: TIMES, description: "始まる日を入れたときだけ使う" },
   { key: "ends_at", label: "終わる日（空なら無期限）", type: "date", description: "その日の終わりに解ける" },
   { key: "external_ref", label: "外部の参照（課金の番号など。同じなら二重に作らない）", maxLength: 200 },
 ];
 
 const LIFT_FIELDS: FormField[] = [{ key: "reason", label: "解除の理由（監査ログに残る）", type: "textarea", required: true, maxLength: 1000 }];
-
-/** 日付（YYYY-MM-DD）を、その日の終わり（手元の時刻）の RFC 3339 にする。 */
-function endOfDay(date: string): string {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(y, m - 1, d + 1).toISOString();
-}
 
 /**
  * ユーザーの詳細（管理 API の GET /v1/admin/users/{id}。ADR 0097）。メールアドレスは押したときだけ復号して出す
@@ -99,6 +101,8 @@ export function UserDetail({ id }: { id: string }) {
   const [piiError, setPiiError] = useState<unknown>(null);
   const [showingPii, setShowingPii] = useState(false);
 
+  const [categories, setCategories] = useState<SuspensionCategory[]>([]);
+  const [categoriesError, setCategoriesError] = useState<unknown>(null);
   const [lifting, setLifting] = useState<Suspension | null>(null);
   const toast = useToast();
   const piiShown = useRef(false);
@@ -118,13 +122,31 @@ export function UserDetail({ id }: { id: string }) {
     load();
   }, [load]);
 
+  useEffect(() => {
+    listSuspensionCategories().then(setCategories, (e: unknown) => {
+      // 停止を見る権限が無い人には、停止のボタンを出さないだけにする
+      if (!(e instanceof ApiError && e.status === 403)) setCategoriesError(e);
+    });
+  }, []);
+  const usable = categories.filter((c) => c.allowed);
+  // 設定から外した分類の停止も残るので、一覧に無い分類は止めずに API の判定に任せる
+  const barred = (name: string) => categories.some((c) => c.name === name && !c.allowed);
+
   async function suspend(v: FormValues) {
     const body: Record<string, unknown> = { category: v.category, reason: v.reason };
+    if (v.starts_on) {
+      const start = fromLocalInput(`${v.starts_on}T${v.starts_time || "00:00"}`);
+      // API は過ぎた始まりを「今すぐ」とみなす。予約のつもりですぐに止めてしまわないように、ここで断る
+      if (!(new Date(start) > new Date())) {
+        throw new ApiError(400, { reasons: ["start_in_past"] }, { reasons: { start_in_past: "始まりの日時が過ぎています。今すぐ止めるなら、始まる日を空にしてください。" } });
+      }
+      body.starts_at = start;
+    }
     if (v.ends_at) body.ends_at = endOfDay(String(v.ends_at));
     if (v.external_ref) body.external_ref = v.external_ref;
     if (v.effect === "flag") body.effect = "flag";
-    await api("POST", at("/users", id) + "/suspensions", body);
-    toast(v.effect === "flag" ? "印を付けました" : "停止しました");
+    const made = await api<Suspension>("POST", at("/users", id) + "/suspensions", body);
+    toast(isReserved(made) ? "予約しました" : v.effect === "flag" ? "印を付けました" : "停止しました");
     load();
   }
 
@@ -132,7 +154,7 @@ export function UserDetail({ id }: { id: string }) {
     if (!lifting) return;
     await api("POST", at("/suspensions", lifting.id) + ":lift", { reason: v.reason });
     setLifting(null);
-    toast("解除しました");
+    toast(isReserved(lifting) ? "予約を取り消しました" : "解除しました");
     load();
   }
 
@@ -142,9 +164,9 @@ export function UserDetail({ id }: { id: string }) {
       id: "actions",
       name: "操作",
       render: (s) =>
-        s.active || new Date(s.starts_at) > new Date() ? (
+        (s.active || isReserved(s)) && !barred(s.category) ? (
           <Button variant="quiet" onPress={() => setLifting(s)}>
-            解除する
+            {isReserved(s) ? "取り消す" : "解除する"}
           </Button>
         ) : (
           ""
@@ -247,12 +269,13 @@ export function UserDetail({ id }: { id: string }) {
       </Panel>
 
       <Panel title="停止">
-        {user.status !== "deleted" && user.status !== "merged" && (
+        {categoriesError ? <ErrorNotice error={categoriesError} /> : null}
+        {user.status !== "deleted" && user.status !== "merged" && usable.length > 0 && (
           <p>
             <FormDialog
               title="ユーザーを停止する"
-              intro="止めると、このユーザーはログインできなくなり、今のセッションも使えなくなります（遅くとも数分のうちに）。本人には分類だけが伝わり、理由は見えません。"
-              fields={SUSPEND_FIELDS}
+              intro="止めると、このユーザーはログインできなくなり、今のセッションも使えなくなります（遅くとも数分のうちに）。本人には分類だけが伝わり、理由は見えません。始まる日を入れると、その時刻に始まる予約になります。"
+              fields={suspendFields(usable)}
               saveLabel="停止する"
               tone="danger"
               onSave={suspend}
@@ -262,10 +285,14 @@ export function UserDetail({ id }: { id: string }) {
         )}
         <DataTable label="停止の履歴" columns={columns} rows={user.suspensions} emptyText="ありません。" />
         <FormDialog
-          title="停止を解除する"
-          intro="解除しても、停止の前からのセッションは戻りません（本人はログインし直します）。"
+          title={lifting && isReserved(lifting) ? "停止の予約を取り消す" : "停止を解除する"}
+          intro={
+            lifting && isReserved(lifting)
+              ? "取り消すと、この停止は始まりません。"
+              : "解除しても、停止の前からのセッションは戻りません（本人はログインし直します）。"
+          }
           fields={LIFT_FIELDS}
-          saveLabel="解除する"
+          saveLabel={lifting && isReserved(lifting) ? "取り消す" : "解除する"}
           onSave={lift}
           isOpen={lifting !== null}
           onOpenChange={(open) => {

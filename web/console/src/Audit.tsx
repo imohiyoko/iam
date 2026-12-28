@@ -2,9 +2,13 @@ import { Button, DataTable, ErrorNotice, Panel, Select, Status, Tag, TextField, 
 import type { DataColumn } from "@imohiyoko/ui";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, listAuditEvents, type AuditEvent } from "./api";
+import { fromLocalInput, toLocalInput } from "./time";
 
-/** 絞り込みの項目。URL の ?… にそのまま載せる（詳細の画面から「このユーザーの監査ログ」で開けるように）。 */
-const FILTER_KEYS = ["type_prefix", "target_id", "actor_id", "sid", "result"] as const;
+/**
+ * 絞り込みの項目。URL の ?… にそのまま載せる（詳細の画面から「このユーザーの監査ログ」で開けるように）。
+ * since 以上 until 未満。URL には UTC で載せるので、時差の違う人が開いても同じ範囲になる。
+ */
+const FILTER_KEYS = ["type_prefix", "target_id", "actor_id", "sid", "result", "since", "until"] as const;
 type Filter = Partial<Record<(typeof FILTER_KEYS)[number], string>>;
 
 const RESULTS = [
@@ -75,8 +79,14 @@ export function Audit({ params }: { params: URLSearchParams }) {
     if (v) filter[k] = v;
   }
   const key = JSON.stringify(filter);
-  const [form, setForm] = useState<Filter>(filter);
-  useEffect(() => setForm(JSON.parse(key) as Filter), [key]);
+  // 日時は、入力欄では手元の時刻で持つ
+  const toForm = (f: Filter): Filter => ({ ...f, since: toLocalInput(f.since), until: toLocalInput(f.until) });
+  const [form, setForm] = useState<Filter>(() => toForm(filter));
+  const [rangeError, setRangeError] = useState("");
+  useEffect(() => {
+    setForm(toForm(JSON.parse(key) as Filter));
+    setRangeError("");
+  }, [key]);
 
   const list = useCursorList((after) => listAuditEvents(query({ ...filter, limit: 50, after })), [key]);
 
@@ -85,11 +95,23 @@ export function Audit({ params }: { params: URLSearchParams }) {
     const next: Record<string, string> = {};
     for (const k of FILTER_KEYS) {
       const v = form[k]?.trim();
-      if (v) next[k] = v;
+      if (!v) continue;
+      // 触っていない日時は、URL の値（秒まであることがある）のまま残す
+      if (k === "since" || k === "until") next[k] = v === toLocalInput(filter[k]) ? (filter[k] ?? "") : fromLocalInput(v);
+      else next[k] = v;
     }
+    if (next.since && next.until && new Date(next.since) >= new Date(next.until)) {
+      setRangeError("始まりより後の日時にしてください。");
+      return;
+    }
+    setRangeError("");
     location.hash = hashHref("audit", undefined, next);
   }
-  const set = (k: keyof Filter) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (k: keyof Filter) => (v: string) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    // 誤りの付いた入力欄があるとブラウザが送信を止めるので、直し始めたら消す
+    setRangeError("");
+  };
 
   return (
     <Panel title="監査ログ">
@@ -98,6 +120,8 @@ export function Audit({ params }: { params: URLSearchParams }) {
         <TextField label="対象の ID（ユーザー・Org など）" value={form.target_id ?? ""} onChange={set("target_id")} />
         <TextField label="誰が（ID）" value={form.actor_id ?? ""} onChange={set("actor_id")} />
         <TextField label="ログインの系列（sid）" value={form.sid ?? ""} onChange={set("sid")} />
+        <TextField label="いつから" type="datetime-local" value={form.since ?? ""} onChange={set("since")} />
+        <TextField label="いつまで（この時刻の前まで）" type="datetime-local" value={form.until ?? ""} onChange={set("until")} errorMessage={rangeError} />
         <Select label="結果" options={RESULTS} value={form.result ?? ""} onChange={set("result")} />
         <Button type="submit" variant="primary">
           検索

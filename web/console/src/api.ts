@@ -64,6 +64,9 @@ export const api = createClient(consoleBase + "/api/v1/admin", {
     not_found: "見つかりませんでした。",
     reserved: "運営者の画面のための設定は、ここからは変えられません。",
     invalid_request: "入力を確かめてください。",
+    invalid_period: "終わりは、始まりと今より後にしてください。",
+    unknown_category: "この分類は使えません。画面を読み込み直してください。",
+    last_owner: "最後の realm:owner は停止できません。",
     passkey_required: "管理の操作には、この iam に登録した passkey でのログインが要ります。",
   },
   onUnauthorized: toLogin,
@@ -140,6 +143,17 @@ export interface Suspension {
   lifted_by?: string;
   lift_reason?: string;
   effect?: "flag";
+}
+
+/** 停止の分類（api/admin.yaml の SuspensionCategory）。realm で足したものを含む。allowed は自分が停止・解除に使えるか。 */
+export interface SuspensionCategory {
+  name: string;
+  builtin: boolean;
+  allowed: boolean;
+}
+
+export async function listSuspensionCategories(): Promise<SuspensionCategory[]> {
+  return (await api<{ categories: SuspensionCategory[] }>("GET", "/suspension-categories")).categories;
 }
 
 /** 有効なセッション（api/admin.yaml の AdminSession）。 */

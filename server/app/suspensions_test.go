@@ -184,3 +184,48 @@ func TestAdminValidity(t *testing.T) {
 		t.Fatalf("missing: %d", status)
 	}
 }
+
+// 種別の一覧は realm で足したものを含み、停止・解除できる種別は権限ごとに違う（4.7、4.11）。
+func TestAdminSuspensionCategories(t *testing.T) {
+	l := newLoginEnvWith(t, func(c *config.Config) { c.Security.SuspensionCategories = []string{"fraud_review"} }, nil)
+	_, owner := l.operator(t, "owner@example.com", role.RealmOwner)
+	_, admin := l.operator(t, "admin@example.com", role.RealmAdmin)
+	_, support := l.operator(t, "support@example.com", role.RealmSupport)
+	_, nobody := l.login(t, "pat@example.com")
+	const path = "/v1/admin/suspension-categories"
+	for _, c := range []struct {
+		name, bearer, want string
+	}{
+		{"owner", owner, "tos_violation,customer_request,security_risk,billing,fraud_review"},
+		{"admin", admin, "tos_violation,customer_request"},
+		{"support", support, ""},
+	} {
+		var out struct {
+			Categories []struct {
+				Name             string
+				Builtin, Allowed bool
+			}
+		}
+		if status := l.adminGet(t, path, c.bearer, &out); status != 200 || len(out.Categories) != 5 {
+			t.Fatalf("%s: %d %v", c.name, status, out)
+		}
+		var allowed []string
+		for _, x := range out.Categories {
+			if x.Builtin == (x.Name == "fraud_review") {
+				t.Fatalf("%s: builtin of %v", c.name, x)
+			}
+			if x.Allowed {
+				allowed = append(allowed, x.Name)
+			}
+		}
+		if got := strings.Join(allowed, ","); got != c.want {
+			t.Fatalf("%s: allowed = %s, want %s", c.name, got, c.want)
+		}
+	}
+	if status, _ := l.adminGetJSON(t, nobody, path); status != 403 {
+		t.Fatalf("without permission: %d", status)
+	}
+	if status, _ := l.adminGetJSON(t, "", path); status != 401 {
+		t.Fatalf("anonymous: %d", status)
+	}
+}
