@@ -110,6 +110,8 @@ const (
 	PermPermissionCatalogsManage = "permission_catalogs:manage"
 	// PermEntitlementsManage は課金のプラン・利用権・シートの割り当ての参照と変更（フィーチャー entitlements。ADR 0131）。
 	PermEntitlementsManage = "entitlements:manage"
+	// PermTermsManage は規約の版の登録・一覧・取り下げ（フィーチャー terms。ADR 0154）。ユーザーの同意の参照は PermUsersRead。
+	PermTermsManage = "terms:manage"
 )
 
 // 本人の重要な操作の名前（ADR 0084）。付与は要らず、直近の認証（max_auth_age）に加えて、名前空間 `me` と active な Org の
@@ -150,7 +152,7 @@ func suspend(categories ...string) []string {
 var builtin = map[string][]string{
 	RealmOwner: append([]string{PermAuditRead, PermAuditReadClientData, PermEventSubscriptionsManage, PermRealmsManage, PermRiskTypesManage, PermRiskWrite, PermRequirementsManage, PermAttributesManage, PermAttributesRead, PermAttributesWrite, PermServiceAccountsManage, PermClientsManage, PermSigningKeysRotate, PermRolesManage, PermGroupsManage, PermAuthzCheck, PermOrgsCreate, PermOrgsRead, PermOrgsUpdate, PermOrgsDelete, PermUsersDelete, PermUsersLegalHold, PermSessionsRevoke, PermUsersCreate, PermUsersUpdate, PermUsersRecover, PermUsersLoginLink, PermConnectionsManage, PermPIIRead,
 		PermCredentialsRevoke, PermSuspensionsAny, PermUsersRead, PermSessionsRead, PermRolesRead, PermGroupsRead, PermConnectionsRead, PermSigningKeysRead, PermUsersEmails,
-		PermUsersImpersonate, PermUsersApproveImpersonation, PermPersonalAccessTokensManage, PermSSFManage, PermPermissionCatalogsManage, PermEntitlementsManage},
+		PermUsersImpersonate, PermUsersApproveImpersonation, PermPersonalAccessTokensManage, PermSSFManage, PermPermissionCatalogsManage, PermEntitlementsManage, PermTermsManage},
 		suspend("tos_violation", "customer_request", "security_risk", "billing")...),
 	RealmAdmin: append([]string{PermAuditRead, PermAttributesRead, PermAttributesWrite, PermServiceAccountsManage, PermGroupsManage, PermAuthzCheck, PermOrgsCreate, PermOrgsRead, PermOrgsUpdate, PermOrgsDelete, PermUsersDelete, PermSessionsRevoke, PermUsersCreate, PermUsersUpdate, PermUsersRecover, PermUsersLoginLink, PermCredentialsRevoke,
 		PermUsersRead, PermSessionsRead, PermRolesRead, PermGroupsRead, PermConnectionsRead, PermUsersEmails},

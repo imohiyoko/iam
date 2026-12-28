@@ -861,6 +861,28 @@ type SharedOutbox struct {
 	Ord         int64
 }
 
+type TermsAcceptance struct {
+	RealmID    string
+	UserID     string
+	VersionID  string
+	AcceptedAt string
+}
+
+type TermsVersion struct {
+	ID          string
+	PublicID    string
+	RealmID     string
+	Document    string
+	Version     string
+	Title       string
+	Url         string
+	Sha256      string
+	EffectiveAt string
+	CreatedBy   string
+	CreatedAt   string
+	RetiredAt   sql.NullString
+}
+
 type VciCredentialConfiguration struct {
 	ID              string
 	RealmID         string

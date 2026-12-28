@@ -1,20 +1,54 @@
 import { AppShell, ErrorNotice, Notice, hashHref, useHashRoute } from "@imohiyoko/ui";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AccessHistory } from "./AccessHistory";
-import { api, base, type Me } from "./api";
-
-const nav = [{ href: hashHref("activity"), label: "アクセス履歴" }];
+import { Terms, TermsError } from "./Terms";
+import { api, base, isOff, type Me, type TermsStatus } from "./api";
 
 export function App() {
   const route = useHashRoute();
   const [me, setMe] = useState<Me | null>(null);
   const [error, setError] = useState<unknown>(null);
+  // 動いているフィーチャーの画面だけをメニューに出す（null なら確かめている途中）
+  const [historyOn, setHistoryOn] = useState<boolean | null>(null);
+  const [termsOn, setTermsOn] = useState<boolean | null>(null);
+  const [terms, setTerms] = useState<TermsStatus | null>(null);
+  const [termsError, setTermsError] = useState<unknown>(null);
+
+  const loadTerms = useCallback(
+    () =>
+      api<TermsStatus>("GET", "/me/terms").then(
+        (s) => {
+          setTerms(s);
+          setTermsError(null);
+          setTermsOn(true);
+        },
+        (e: unknown) => {
+          setTermsError(isOff(e) ? null : e);
+          setTermsOn(!isOff(e));
+        },
+      ),
+    [],
+  );
 
   useEffect(() => {
-    api<Me>("GET", "/me").then(setMe, setError);
-  }, []);
+    api<Me>("GET", "/me").then((m) => {
+      setMe(m);
+      void loadTerms();
+      // 読めないほかの理由は、履歴の画面が出す
+      api("GET", "/me/access-history?limit=1").then(
+        () => setHistoryOn(true),
+        (e: unknown) => setHistoryOn(!isOff(e)),
+      );
+    }, setError);
+  }, [loadTerms]);
 
-  const page = route.page || "activity";
+  const pending = terms?.documents.filter((d) => !d.accepted_at).length ?? 0;
+  const nav = [
+    ...(historyOn ? [{ href: hashHref("activity"), label: "アクセス履歴" }] : []),
+    ...(termsOn ? [{ href: hashHref("terms"), label: pending ? `規約（未同意 ${pending} 件）` : "規約" }] : []),
+  ];
+  const ready = me && historyOn !== null && termsOn !== null;
+  const page = route.page || (historyOn ? "activity" : "terms");
   // 失敗したら移らずに理由を出す（セッションが残ったまま、ログアウトしたと思わせない）
   async function logout() {
     try {
@@ -35,13 +69,17 @@ export function App() {
     >
       {error ? (
         <ErrorNotice error={error} />
-      ) : !me ? (
+      ) : !ready ? (
         <p>読み込んでいます…</p>
-      ) : page === "activity" ? (
+      ) : page === "activity" && historyOn ? (
         <AccessHistory />
+      ) : page === "terms" && termsError ? (
+        <TermsError error={termsError} onRetry={loadTerms} />
+      ) : page === "terms" && terms ? (
+        <Terms status={terms} onChange={loadTerms} />
       ) : (
         <Notice title="見つかりませんでした">
-          <a href={hashHref("activity")}>アクセス履歴へ戻る</a>
+          {nav[0] && <a href={nav[0].href}>{nav[0].label}へ戻る</a>}
         </Notice>
       )}
     </AppShell>

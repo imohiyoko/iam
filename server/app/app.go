@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/imohiyoko/iam/account/terms"
 	"github.com/imohiyoko/iam/authn/accesshistory"
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/appaccess"
@@ -190,6 +191,8 @@ type App struct {
 	binding *sessionbinding.Guard
 	// accessHistory は本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132）。nil なら動いていない。
 	accessHistory *accesshistory.Service
+	// terms は規約の版と本人の同意の記録（フィーチャー terms。ADR 0154）。nil なら動いていない。
+	terms *terms.Service
 	// takeover は「自分ではない」の報告と端末の締め出し（フィーチャー takeover_response。ADR 0133）。nil なら動いていない。
 	takeover *takeover.Service
 	bot      *botcheck.Guard
@@ -706,6 +709,9 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	a.loginProtection(cfg, d, plan)
 	a.sessionBinding(cfg, d, plan)
 	a.accessHistory = newAccessHistory(cfg, d, plan, a)
+	if plan.IsActive(feature.Terms) {
+		a.terms = &terms.Service{Clock: d.Clock}
+	}
 	a.credentials.Lockout = a.lockout
 	if a.ciba != nil {
 		// 本人の端末（プッシュの承認）が CIBA の要求に答えたら、要求に判断を記録する（ADR 0114）。

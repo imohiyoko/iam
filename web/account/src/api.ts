@@ -1,5 +1,5 @@
 // IAM の公開 API の呼び出し。画面は API を呼ぶだけで、判定（ログイン・本人か）は IAM がする（ADR 0144）。
-import { createClient, type Page } from "@imohiyoko/ui";
+import { ApiError, createClient, type Page } from "@imohiyoko/ui";
 
 /**
  * realm を /realms/{slug} で指すときの接頭辞（ADR 0083）。画面は {base}/account/ で配るので、そこから求める。
@@ -41,6 +41,7 @@ export const api = createClient(base + "/v1", {
       "この操作には、そのログインより前から持っていた認証手段（passkey など）でログインし直す必要があります。",
     own_session: "今使っているブラウザのログインは「自分ではない」にできません。",
     already_answered: "この知らせにはもう答えています。",
+    terms_not_current: "新しい版が出ています。今の版を読み直してください。",
     superseded: "同じサービスからもっと新しい知らせが届いています。新しい方に答えてください。",
   },
   onUnauthorized: toLogin,
@@ -93,6 +94,38 @@ export interface MySession {
   id: string;
   current: boolean;
   sid?: string;
+}
+
+/** 規約の今の版（api/public.yaml の TermsDocument）。accepted_at が無ければ、まだ同意していない。 */
+export interface TermsDocument {
+  id: string;
+  document: string;
+  version: string;
+  title: string;
+  url: string;
+  effective_at: string;
+  accepted_at?: string;
+}
+
+/** 同意した版（api/public.yaml の TermsAcceptance）。 */
+export interface TermsAcceptance {
+  id: string;
+  document: string;
+  version: string;
+  title: string;
+  url: string;
+  accepted_at: string;
+}
+
+/** GET /v1/me/terms。 */
+export interface TermsStatus {
+  documents: TermsDocument[];
+  acceptances: TermsAcceptance[];
+}
+
+/** フィーチャーが動いていない（404）かを返す。 */
+export function isOff(e: unknown): boolean {
+  return e instanceof ApiError && e.status === 404;
 }
 
 /** 締め出した端末（api/public.yaml の DeviceBlock）。 */

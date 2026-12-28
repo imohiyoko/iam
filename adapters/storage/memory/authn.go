@@ -810,6 +810,7 @@ func (r users) Erase(_ context.Context, realmID, id string, at time.Time) error 
 	eraseWhere(r.t, s.impersonationRequests, func(x port.ImpersonationRequest) bool {
 		return x.RealmID == realmID && (x.UserID == id || x.RequesterID == id)
 	})
+	terms(r).deleteByUser(realmID, id)
 	eraseWhere(r.t, s.attrValues, func(x port.UserAttribute) bool { return x.RealmID == realmID && x.UserID == id })
 	eraseWhere(r.t, s.groupMembers, func(x port.GroupMember) bool {
 		g, ok := s.groups[x.GroupID]

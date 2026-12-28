@@ -1134,6 +1134,48 @@ paths:
         "403": { $ref: "#/components/responses/Denied" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/me/terms:
+    get:
+      operationId: getMyTerms
+      summary: 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0154）
+      description: |
+        `documents` は文書ごとの今の版（取り下げておらず、`effective_at` を過ぎたもののうち最も新しいもの）で、`accepted_at` が
+        無ければまだ同意していない。`acceptances` はこれまでの同意の全部。IAM は同意していない人のログインを止めない。
+        動いていなければ 404。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 今の版と同意の記録
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TermsStatus" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/me/terms/{id}:accept:
+    post:
+      operationId: acceptMyTerms
+      summary: 規約の版に同意したことを記録する（フィーチャー terms。ADR 0154）
+      description: |
+        `id` は `GET /v1/me/terms` の `documents` の版の ID。今の版でなければ `409 terms_not_current`（読み直して今の版を見せる）。
+        既に同意していれば、前の記録をそのまま返す。監査ログ `terms.accepted` に残す。取り消しはできない。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, maxLength: 64 } }
+      responses:
+        "200":
+          description: 同意の記録
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TermsAcceptance" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
   /v1/me/device-blocks:
     get:
       operationId: listMyDeviceBlocks
@@ -4474,6 +4516,42 @@ components:
         consented_at: { type: string, format: date-time }
         denied_at: { type: string, format: date-time }
         revoked_at: { type: string, format: date-time }
+    TermsStatus:
+      type: object
+      required: [documents, acceptances]
+      properties:
+        documents:
+          type: array
+          description: 文書ごとの今の版（文書の名前の順）
+          items: { $ref: "#/components/schemas/TermsDocument" }
+        acceptances:
+          type: array
+          description: これまでの同意（古い版と、取り下げた版を含む。同意した順）
+          items: { $ref: "#/components/schemas/TermsAcceptance" }
+    TermsDocument:
+      type: object
+      description: 文書の今の版。`accepted_at` が無ければ、まだ同意していない
+      required: [id, document, version, title, url, effective_at]
+      properties:
+        id: { type: string, description: 版の ID }
+        document: { type: string, description: 文書の種類（`terms_of_service` など） }
+        version: { type: string }
+        title: { type: string }
+        url: { type: string, description: 文面の置き場所（https） }
+        sha256: { type: string, description: 文面の SHA-256（16 進）。登録されているときだけ }
+        effective_at: { type: string, format: date-time }
+        accepted_at: { type: string, format: date-time }
+    TermsAcceptance:
+      type: object
+      required: [id, document, version, title, url, accepted_at]
+      properties:
+        id: { type: string, description: 版の ID }
+        document: { type: string }
+        version: { type: string }
+        title: { type: string }
+        url: { type: string }
+        sha256: { type: string }
+        accepted_at: { type: string, format: date-time }
     AccessHistoryEntry:
       type: object
       required: [id, kind, occurred_at, proxy, unusual]

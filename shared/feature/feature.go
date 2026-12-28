@@ -110,6 +110,8 @@ const (
 	TakeoverResponse = "takeover_response"
 	// AdminConsole は運営者の画面。管理のリスナーで OIDC クライアント（BFF）としてログインし、管理 API を中継する（ADR 0144、0145）。
 	AdminConsole = "admin_console"
+	// Terms は規約・プライバシーポリシーなどの版と、本人の同意の記録（ADR 0154）。
+	Terms = "terms"
 )
 
 // Feature はバイナリに含まれるフィーチャーの宣言。

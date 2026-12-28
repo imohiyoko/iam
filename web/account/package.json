@@ -1,7 +1,7 @@
 {
   "name": "iam-account",
   "private": true,
-  "description": "本人の画面（アクセス履歴）。ビルドしたものを server/app/accountweb に置き、IAM が go:embed で配る（ADR 0144）",
+  "description": "本人の画面（アクセス履歴・規約への同意）。ビルドしたものを server/app/accountweb に置き、IAM が go:embed で配る（ADR 0144）",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {

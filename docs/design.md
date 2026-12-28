@@ -248,6 +248,10 @@ ssf_poll_events      stream_id, realm_id, jti, seq, set_jwt, PK (stream_id, jti)
 ssf_transmitters     id, realm_id, name, issuer, config（JWKS・aud・許す動作）, push_token_hash, enabled, UNIQUE (realm_id, issuer)
 device_postures      realm_id, user_id, device_id, status, source, event_at, PK (realm_id, user_id, device_id)。端末の準拠状態
 
+terms_versions       id, realm_id, document, version, title, url, sha256, effective_at, created_by, created_at, retired_at
+                     UNIQUE (realm_id, document, version)。規約の版（9.6.1、ADR 0154）
+terms_acceptances    realm_id, user_id, version_id, accepted_at, PK (realm_id, user_id, version_id)
+
 user_attributes      user_id, key, value, PK (user_id, key)（11.7 の汎用形。アダプタが別の持ち方を選んでもよい）
 
 scheduled_events     id, fire_at, event_type, payload, fired_at（4.8）
@@ -517,7 +521,7 @@ check(principal, action, resource, context) -> allow / deny
 
 | realm の運営者ロール | できること |
 |---|---|
-| `realm:owner` | すべて。運営者ロールの付与 |
+| `realm:owner` | すべて。運営者ロールの付与、規約の版の登録（`terms:manage`。ADR 0154） |
 | `realm:admin` | ユーザー・Org の管理、`tos_violation` の停止・解除、監査ログの照会（`audit:read`） |
 | `realm:security` | `security_risk` の停止・解除、無効化、監査ログの照会と IP・User-Agent の全文の復号（`audit:read_client_data`） |
 | `realm:support` | 状態の閲覧、復旧手続き（個人情報の復号は不可） |
@@ -570,6 +574,7 @@ GET    /v1/admin/service-accounts/{id}/role-bindings | …/groups
 GET    /v1/admin/orgs?name_prefix=&parent_id=&kind=&status=&after=&limit=
 GET    /v1/admin/connections | GET・PUT /v1/admin/connections/{id} | POST /v1/admin/connections/{id}:delete
 GET    /v1/admin/signing-keys
+GET・POST /v1/admin/terms-versions | POST …/{id}:retire | GET /v1/admin/users/{id}/terms
 ```
 
 管理操作は理由の入力を必須にし、すべて監査ログに出す。
@@ -985,6 +990,15 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 | 配送済みの outbox・予約イベント | 7日 | 削除 |
 | 無効化した認証情報 | 監査ログと同じ | 削除（passkey の拒否リストは残す。未実装） |
 
+#### 9.6.1 規約の版と同意（ADR 0154）
+
+フィーチャー `terms`（既定オフ）。規約・プライバシーポリシーなどの版を運営者が登録し、本人がどの版にいつ同意したかを記録する。
+
+- 文面は持たず、文書と版の名前・題名・URL（https だけ）・効き始める時刻・任意の SHA-256 を持つ。版は変えられず、取り下げだけができる
+- 今の版は文書ごとに、取り下げておらず効き始めているもののうち、いちばん新しいもの。本人は今の版にだけ同意でき、最初の記録が残る
+- 同意していない人のログインは止めない。同意を条件にする連携先は `GET /v1/admin/users/{id}/terms`（`users:read`）を読む
+- 監査ログは `terms.version_created`・`terms.version_retired`・`terms.accepted`。同意の記録はアカウントの消去で消え、統合では早いほうを残す
+
 ## 10. 認証の警告
 
 全認証経路で共通の仕組みで警告を出す（ADR 0007）。
@@ -1072,6 +1086,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 | SCIM のサーバー（11.3、ADR 0137） | オフ | Org、Org 管理ユーザー、サービスアカウント | `/scim/v2` は 404。無効化で対応（`externalId` を含む）を消して完了。ユーザー・Group・SCIM による停止は残る |
 | アクセスの棚卸し（4.11、ADR 0139） | オフ | Org | `/v1/me/orgs/{id}/access-reviews` は 404。期限が来ても付与に触れない。無効化で棚卸しの記録を消して完了。付与・所属・監査ログは残る |
 | Org の管理者によるサービスアカウントの管理（11.2、ADR 0141） | オフ | Org、サービスアカウント | `/v1/me/orgs/{id}/service-accounts` と `service-account-resources` は 404。持つデータは無い。作ったサービスアカウントは残り、運営者が管理 API で扱う |
+| 規約の版と同意の記録（9.6.1、ADR 0154） | オフ | ― | `/v1/me/terms` は 404、管理 API は `404 terms_disabled`。無効化で版と同意の記録を消して完了（監査ログは残る） |
 | 課金のプラン・利用権・シート（11.20、ADR 0131） | オフ | Org | プラン・利用権・シートの管理と判定なし。entitlements の Storage を開かない。オンなら `entitlements.storage`（省略すると `storage` と同じ DB の `entitlements_` の表）を開き、開けなければ起動しない。無効化でデータは消さない（表は IAM の Storage の外で、再び有効にすれば戻る） |
 
 ### 11.1 複数 realm
