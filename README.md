@@ -7,7 +7,10 @@
 - 設計判断の記録（ADR）: [docs/adr/](docs/adr/README.md)
 - 運用: [docs/operations.md](docs/operations.md)
 - セキュリティ: [SECURITY.md](SECURITY.md)
+- 開発への参加: [CONTRIBUTING.md](CONTRIBUTING.md)
 - ライセンス: [Apache-2.0](LICENSE)
+
+足りないものや不具合があれば、気軽に Issue や Pull Request をください（[CONTRIBUTING.md](CONTRIBUTING.md)）。脆弱性は公開の場所に書かず、[SECURITY.md](SECURITY.md) の方法で報告してください。
 
 ## 動かす（開発用）
 

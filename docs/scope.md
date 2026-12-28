@@ -1,7 +1,7 @@
 # 全部入りの範囲
 
 iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-scope.md)）。フェーズの割り当ては [roadmap.md](roadmap.md) の M8〜M12。
-状態は 2026-11-02 の main（`3a20f7d`）で、API の定義と ADR から確かめた。「要確認」はコードの中まで確かめていない。
+状態は 2026-11-02 の main（`3a20f7d`）で API の定義と ADR から確かめ、2026-12-28 の main（`68d440d`）で ❌・⛔・△ の行を見直した。
 
 ## 範囲の決め方
 
@@ -44,7 +44,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 
 | 項目 | 出どころ | 状態 | メモ |
 | --- | --- | --- | --- |
-| 2 要素目の強制と登録の要求 | P C | ✅ | passkey と TOTP に固定 |
+| 2 要素目の強制と登録の要求 | P C | ✅ | passkey と TOTP のほか、有効にした `hotp`・`sms_otp`・`push_auth` なども使える（ADR 0092、0104） |
 | step-up（RFC 9470） | S P | ✅ | フィーチャー acr（ADR 0093）。判定の API の `step_up`、公開 API の `WWW-Authenticate` |
 | `acr`・`acr_values`・AAL | S（OIDC、SP 800-63B） | ✅ | フィーチャー acr（ADR 0093）。AAL3・`phrh` は、ハードウェアの CA を設定した X.509（ADR 0103）で届く |
 | リスクに応じた追加認証 | P | ✅ | フィーチャー `login_risk`（ADR 0105）。端末・国・ASN・impossible travel を点数にし、`risk_at_most` と `aal_at_least` で step-up |
@@ -54,7 +54,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 乗っ取りへの本人の対応 | P | △ | フィーチャー `takeover_response`（ADR 0133）。本人のセッションの一覧に端末・系列、先に始まった系列を守る失効、「自分ではない」の報告と端末の締め出し、足されたものの見直し。警戒モードなどは後続 |
 | ブルートフォース対策・ロックアウト | P C | ✅ | レートリミットと、フィーチャー `account_lockout`（ADR 0105）の接続元を問わない待ち時間とロック、運営者の解除 |
 | ボット対策（CAPTCHA など） | P | △ | フィーチャー `bot_protection`（ADR 0105）。siteverify の検証のポート。ホスト型の画面のウィジェットは後続 |
-| Shared Signals（CAEP、RISC） | S | ✅ | フィーチャー `ssf_transmitter`・`ssf_receiver`（ADR 0118）。SSF 1.0 の送信側（push・poll）と受信側（許した動作だけ）。端末の準拠状態は入力として置くだけ |
+| Shared Signals（CAEP、RISC） | S | ✅ | フィーチャー `ssf_transmitter`・`ssf_receiver`（ADR 0118）。SSF 1.0 の送信側（push・poll）と受信側（許した動作だけ）。端末の準拠状態は入力として置くだけ。ほかのサービスが見つけた使い方の変化（`risk-level-change`）はリスクの点数にし、本人に尋ねた答えを返す（ADR 0147、0150） |
 
 ## 3. アカウントとセルフサービス
 
@@ -69,7 +69,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 段階的なプロフィール収集 | P | ❌ | |
 | 本人の Personal Access Token | P | ✅ | フィーチャー `personal_access_tokens`（ADR 0109） |
 | 利用者の CLI（端末からのログイン） | P | ✅ | `iam-cli`（ADR 0151）。メール + パスワード + ワンタイムコードと、ブラウザでのログイン。ROPC は使わない |
-| 本人が許可した連携先の一覧と取り消し | P | ⛔ | ADR 0026 |
+| 本人が許可した連携先の一覧と取り消し | P | △ | `offline_access` を許した連携先だけ（ADR 0126）。同意画面が無いので、ほかの連携先の分は無い（ADR 0026） |
 
 ## 4. IdP として
 
@@ -80,7 +80,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | Back-Channel Logout | S | ✅ | |
 | RP-Initiated Logout、Front-Channel Logout | S | ✅ | ADR 0094（`oidc_logout`） |
 | Session Management | S | ❌ | |
-| `profile`・`address`・`phone` スコープ、`claims` パラメーター | S | △ | スコープはフィーチャー `standard_claims`（カスタム属性に対応付ける。ADR 0127）。`claims` パラメーターは未 |
+| `profile`・`address`・`phone` スコープ、`claims` パラメーター | S | △ | スコープはフィーチャー `standard_claims`（カスタム属性に対応付ける。ADR 0127）。`claims` パラメーターは `id_token` の `acr` だけを読む（ADR 0093） |
 | `form_post`・`fragment`、JAR（RFC 9101） | S | △ | `form_post` はフィーチャー `form_post`（ADR 0124）。`fragment`（`code` 以外の `response_type`）と JAR は無い |
 | PAR（RFC 9126） | S | ✅ | フィーチャー `par`（ADR 0112）。連携先か realm の単位で必須にできる |
 | RS256 | S | ✅ | フィーチャー `rs256`（ADR 0122、0125）。OIDC の ID トークン・Logout Token・JWT のアクセストークン、SAML の IdP・WS-Federation の RSA-SHA256 |
@@ -102,7 +102,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 
 | 項目 | 出どころ | 状態 | メモ |
 | --- | --- | --- | --- |
-| サービスアカウント（API キー、client_secret、private_key_jwt） | S P | ✅ | 管理 API 専用 |
+| サービスアカウント（API キー、client_secret、private_key_jwt） | S P | ✅ | 管理 API のほか、自前の API 向けのトークンも取れる（次の行）。API キーは、フィーチャー `api_key_introspection` で自前の API でも確かめられる（ADR 0120） |
 | 自前の API 向けの client credentials（`aud`・スコープ、RFC 8707） | S P | ✅ | フィーチャー `resource_indicators`（ADR 0112）。入口は `/v1/admin/token` と、フィーチャー `public_client_credentials` の公開の `/oauth2/token`（ADR 0146）。認可コードフローの `resource` も |
 | Token Exchange（RFC 8693）・委任・なりすまし | S P | ✅ | ADR 0099 |
 | DPoP（RFC 9449）、mTLS（RFC 8705） | S | ✅ | フィーチャー `dpop`・`mtls_client_auth`（ADR 0113）。`cnf` の結び付け、公開クライアントのリフレッシュトークン、nonce、UserInfo と管理 API での確かめ |
@@ -115,7 +115,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | --- | --- | --- | --- |
 | RBAC（ロール、Group、ネスト、Org 階層） | P | ✅ | |
 | 認証の文脈・リスクを条件にした判定 | P | ✅ | |
-| 一括判定・権限の一覧 | P | ❌ | |
+| 一括判定・権限の一覧 | P | △ | 同じ主体の一括判定（`/v1/admin/authz:batch-check`）はある。主体が持つ権限の一覧は無い |
 | OpenID AuthZEN の評価 API | S | ❌ | |
 | ReBAC（Zanzibar 型） | P | ⛔ | design.md 1 章 |
 | ポリシー言語（CEL、Cedar、Rego） | P | ❌ | |
@@ -148,10 +148,10 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 項目 | 出どころ | 状態 | メモ |
 | --- | --- | --- | --- |
 | 管理 API の作成・変更・停止・削除 | P | ✅ | |
-| 管理 API の一覧・取得・検索（ユーザー、Org、セッション、connections、署名鍵） | P | ❌ | |
+| 管理 API の一覧・取得・検索（ユーザー、Org、セッション、connections、署名鍵） | P | ✅ | ADR 0097。メールアドレスの検索は完全一致だけ |
 | 運営者のなりすまし（記録付き） | P | ✅ | Token Exchange で（ADR 0099）。依頼と本人の許諾、制限時間つき（ADR 0135） |
 | 委任管理 | P C | △ | Org の owner・admin |
-| 管理画面 | P | △ | フィーチャー `admin_console`（ADR 0144、0145）。管理のリスナーの `/console/` で、標準の OIDC（BFF）でログインし管理 API を中継する。画面は後続 |
+| 管理画面 | P | △ | フィーチャー `admin_console`（ADR 0144、0145）。管理のリスナーの `/console/` で、標準の OIDC（BFF）でログインし管理 API を中継する。画面はユーザー（検索・詳細・停止と解除）と監査ログ。Org・連携先・ロールなどは後続 |
 | Terraform プロバイダ・宣言的な設定 | P | ❌ | |
 | クライアント SDK | P | ❌ | |
 
@@ -173,7 +173,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 署名付きイメージ、SBOM | C | ✅ | |
 | HSM・クラウド KMS の KeyStore（AWS、GCP、Vault、PKCS#11） | C P | ❌ | |
 | MySQL の Storage | P | ❌ | |
-| メトリクス・トレース | P C | ❌ | |
+| メトリクス・トレース | P C | ❌ | 要求の trace-id は監査ログ・アプリケーションログ・外への呼び出しに載る（ADR 0140）。メトリクスとトレース（span）の出力は無い |
 | Helm チャート、Kubernetes Operator | P | ❌ | |
 | 役割ごとのプロセス（ADR 0091） | P | ❌ | |
 
