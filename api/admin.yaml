@@ -5322,6 +5322,12 @@ components:
         category: { type: string, description: "tos_violation / customer_request / security_risk / billing / realm で足したもの" }
         reason: { type: string, minLength: 1, maxLength: 1000, description: 内部向けの理由（監査ログに出し、本人には見せない） }
         starts_at: { type: string, format: date-time }
+        scheduled:
+          type: boolean
+          default: false
+          description: >-
+            真なら予約としてだけ受ける。処理の時点で `starts_at` が無いか過ぎていれば、今から止めずに `400 start_in_past`
+            （省略なら、過ぎた `starts_at` は今から）。
         ends_at: { type: string, format: date-time }
         external_ref: { type: string, maxLength: 200, description: 外部のシステム（課金など）の参照。冪等にする }
         scope: { $ref: '#/components/schemas/SuspensionScope' }

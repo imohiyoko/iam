@@ -65,6 +65,7 @@ export const api = createClient(consoleBase + "/api/v1/admin", {
     reserved: "運営者の画面のための設定は、ここからは変えられません。",
     invalid_request: "入力を確かめてください。",
     invalid_period: "終わりは、始まりと今より後にしてください。",
+    start_in_past: "始まりの日時が過ぎています。今すぐ止めるなら、始まる日を空にしてください。",
     unknown_category: "この分類は使えません。画面を読み込み直してください。",
     last_owner: "最後の realm:owner は停止できません。",
     passkey_required: "管理の操作には、この iam に登録した passkey でのログインが要ります。",

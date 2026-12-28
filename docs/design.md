@@ -422,7 +422,7 @@ check(principal, action, resource, context) -> allow / deny
 
 ユーザー・Org・サービスアカウント・Membership を、無期限または期間指定で止める。
 
-- `starts_at`（省略で即時、未来なら予約）、`ends_at`（省略で無期限）。複数を重ねられ、1つでも有効なら停止中
+- `starts_at`（省略で即時、未来なら予約。`scheduled: true` なら過ぎた時刻を即時にせず `400 start_in_past`）、`ends_at`（省略で無期限）。複数を重ねられ、1つでも有効なら停止中
 - 停止中かは**判定時に時刻から計算**する（スケジューラ不要）。セッション検証でも判定する（5.3）
 
 | 種別 | 解除できる人 | 本人への表示 |

@@ -2,10 +2,13 @@
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** 手元の時刻の YYYY-MM-DDTHH:mm を RFC 3339（UTC）にする。読めなければ空。 */
-export function fromLocalInput(v: string): string {
+/**
+ * 手元の時刻の YYYY-MM-DDTHH:mm を RFC 3339（UTC）にする。読めないか、夏時間の始まりで飛ばされて存在しない時刻なら null
+ * （Date は黙って別の時刻に直すので、戻して確かめる）。
+ */
+export function fromLocalInput(v: string): string | null {
   const d = new Date(v);
-  return v && !Number.isNaN(d.getTime()) ? d.toISOString() : "";
+  return !Number.isNaN(d.getTime()) && toLocalInput(d.toISOString()) === v ? d.toISOString() : null;
 }
 
 /** RFC 3339 を、入力欄に入れる手元の時刻の YYYY-MM-DDTHH:mm にする。読めなければ空。 */

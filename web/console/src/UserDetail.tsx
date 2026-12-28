@@ -38,16 +38,22 @@ const sessionColumns: DataColumn<AdminSession>[] = [
 /** まだ始まっていない停止（予約）か。 */
 const isReserved = (s: Suspension) => !s.lifted_at && new Date(s.starts_at) > new Date();
 
+/** 今効いている停止か。API の active は取った時点のものなので、開いたまま始まりや終わりを過ぎても合うように時刻から見る。 */
+const isActive = (s: Suspension) => !s.lifted_at && !isReserved(s) && (!s.ends_at || new Date(s.ends_at) > new Date());
+
+/** 始まる前に解除した（予約を取り消した）停止か。 */
+const isCancelled = (s: Suspension) => !!s.lifted_at && new Date(s.lifted_at) < new Date(s.starts_at);
+
 const suspensionColumns: DataColumn<Suspension>[] = [
   { id: "starts_at", name: "始まり", isRowHeader: true, render: (s) => formatDayTime(s.starts_at) },
   {
     id: "state",
     name: "状態",
     render: (s) =>
-      s.active ? (
+      isActive(s) ? (
         <Status kind="warn">{s.effect === "flag" ? "印だけ" : "停止中"}</Status>
       ) : s.lifted_at ? (
-        <Tag>{(new Date(s.lifted_at) < new Date(s.starts_at) ? "予約の取り消し " : "解除 ") + formatDayTime(s.lifted_at)}</Tag>
+        <Tag>{(isCancelled(s) ? "予約の取り消し " : "解除 ") + formatDayTime(s.lifted_at)}</Tag>
       ) : isReserved(s) ? (
         <Tag>予約</Tag>
       ) : (
@@ -122,12 +128,17 @@ export function UserDetail({ id }: { id: string }) {
     load();
   }, [load]);
 
-  useEffect(() => {
+  const loadCategories = useCallback(() => {
+    setCategoriesError(null);
     listSuspensionCategories().then(setCategories, (e: unknown) => {
       // 停止を見る権限が無い人には、停止のボタンを出さないだけにする
-      if (!(e instanceof ApiError && e.status === 403)) setCategoriesError(e);
+      if (e instanceof ApiError && e.status === 403) return;
+      // 一覧が取れなくても急ぎの停止はできるように、組み込みの分類を出す（権限は API が判定する）
+      setCategories(Object.keys(CATEGORIES).map((name) => ({ name, builtin: true, allowed: true })));
+      setCategoriesError(e);
     });
   }, []);
+  useEffect(loadCategories, [loadCategories]);
   const usable = categories.filter((c) => c.allowed);
   // 設定から外した分類の停止も残るので、一覧に無い分類は止めずに API の判定に任せる
   const barred = (name: string) => categories.some((c) => c.name === name && !c.allowed);
@@ -136,25 +147,26 @@ export function UserDetail({ id }: { id: string }) {
     const body: Record<string, unknown> = { category: v.category, reason: v.reason };
     if (v.starts_on) {
       const start = fromLocalInput(`${v.starts_on}T${v.starts_time || "00:00"}`);
-      // API は過ぎた始まりを「今すぐ」とみなす。予約のつもりですぐに止めてしまわないように、ここで断る
-      if (!(new Date(start) > new Date())) {
-        throw new ApiError(400, { reasons: ["start_in_past"] }, { reasons: { start_in_past: "始まりの日時が過ぎています。今すぐ止めるなら、始まる日を空にしてください。" } });
-      }
+      if (!start) throw new ApiError(400, { reasons: ["no_such_time"] }, { reasons: { no_such_time: "この始まりの日時はありません（夏時間の切り替え）。" } });
       body.starts_at = start;
+      // 過ぎていれば、予約のつもりですぐに止めてしまわないように、サーバーに断ってもらう（手元の時計は当てにしない）
+      body.scheduled = true;
     }
     if (v.ends_at) body.ends_at = endOfDay(String(v.ends_at));
     if (v.external_ref) body.external_ref = v.external_ref;
     if (v.effect === "flag") body.effect = "flag";
     const made = await api<Suspension>("POST", at("/users", id) + "/suspensions", body);
-    toast(isReserved(made) ? "予約しました" : v.effect === "flag" ? "印を付けました" : "停止しました");
+    // 外部の参照が同じ停止が既にあれば、API は作らずにそれを返す
+    if (user?.suspensions.some((s) => s.id === made.id)) toast("同じ外部の参照の停止が既にあるので、新しく作りませんでした");
+    else toast(v.starts_on ? "予約しました" : v.effect === "flag" ? "印を付けました" : "停止しました");
     load();
   }
 
   async function lift(v: FormValues) {
     if (!lifting) return;
-    await api("POST", at("/suspensions", lifting.id) + ":lift", { reason: v.reason });
+    const lifted = await api<Suspension>("POST", at("/suspensions", lifting.id) + ":lift", { reason: v.reason });
     setLifting(null);
-    toast(isReserved(lifting) ? "予約を取り消しました" : "解除しました");
+    toast(isCancelled(lifted) ? "予約を取り消しました" : "解除しました");
     load();
   }
 
@@ -164,7 +176,7 @@ export function UserDetail({ id }: { id: string }) {
       id: "actions",
       name: "操作",
       render: (s) =>
-        (s.active || isReserved(s)) && !barred(s.category) ? (
+        (isActive(s) || isReserved(s)) && !barred(s.category) ? (
           <Button variant="quiet" onPress={() => setLifting(s)}>
             {isReserved(s) ? "取り消す" : "解除する"}
           </Button>
@@ -269,7 +281,7 @@ export function UserDetail({ id }: { id: string }) {
       </Panel>
 
       <Panel title="停止">
-        {categoriesError ? <ErrorNotice error={categoriesError} /> : null}
+        {categoriesError ? <ErrorNotice error={categoriesError} onRetry={loadCategories} /> : null}
         {user.status !== "deleted" && user.status !== "merged" && usable.length > 0 && (
           <p>
             <FormDialog
@@ -288,7 +300,7 @@ export function UserDetail({ id }: { id: string }) {
           title={lifting && isReserved(lifting) ? "停止の予約を取り消す" : "停止を解除する"}
           intro={
             lifting && isReserved(lifting)
-              ? "取り消すと、この停止は始まりません。"
+              ? "始まる前に取り消せば、この停止は始まりません。"
               : "解除しても、停止の前からのセッションは戻りません（本人はログインし直します）。"
           }
           fields={LIFT_FIELDS}

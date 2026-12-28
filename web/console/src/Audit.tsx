@@ -82,10 +82,10 @@ export function Audit({ params }: { params: URLSearchParams }) {
   // 日時は、入力欄では手元の時刻で持つ
   const toForm = (f: Filter): Filter => ({ ...f, since: toLocalInput(f.since), until: toLocalInput(f.until) });
   const [form, setForm] = useState<Filter>(() => toForm(filter));
-  const [rangeError, setRangeError] = useState("");
+  const [dateErrors, setDateErrors] = useState<{ since?: string; until?: string }>({});
   useEffect(() => {
     setForm(toForm(JSON.parse(key) as Filter));
-    setRangeError("");
+    setDateErrors({});
   }, [key]);
 
   const list = useCursorList((after) => listAuditEvents(query({ ...filter, limit: 50, after })), [key]);
@@ -93,24 +93,28 @@ export function Audit({ params }: { params: URLSearchParams }) {
   function search(ev: FormEvent) {
     ev.preventDefault();
     const next: Record<string, string> = {};
+    const errors: typeof dateErrors = {};
     for (const k of FILTER_KEYS) {
       const v = form[k]?.trim();
       if (!v) continue;
       // 触っていない日時は、URL の値（秒まであることがある）のまま残す
-      if (k === "since" || k === "until") next[k] = v === toLocalInput(filter[k]) ? (filter[k] ?? "") : fromLocalInput(v);
-      else next[k] = v;
+      if ((k === "since" || k === "until") && v !== toLocalInput(filter[k])) {
+        const t = fromLocalInput(v);
+        if (t) next[k] = t;
+        else errors[k] = "この日時はありません。";
+      } else next[k] = k === "since" || k === "until" ? (filter[k] ?? "") : v;
     }
-    if (next.since && next.until && new Date(next.since) >= new Date(next.until)) {
-      setRangeError("始まりより後の日時にしてください。");
-      return;
-    }
-    setRangeError("");
+    // 触っていない範囲は確かめ直さない（URL の値はミリ秒より細かいことがある）
+    const touched = next.since !== filter.since || next.until !== filter.until;
+    if (touched && next.since && next.until && new Date(next.since) >= new Date(next.until)) errors.until = "始まりより後の日時にしてください。";
+    setDateErrors(errors);
+    if (errors.since || errors.until) return;
     location.hash = hashHref("audit", undefined, next);
   }
   const set = (k: keyof Filter) => (v: string) => {
     setForm((f) => ({ ...f, [k]: v }));
     // 誤りの付いた入力欄があるとブラウザが送信を止めるので、直し始めたら消す
-    setRangeError("");
+    setDateErrors({});
   };
 
   return (
@@ -120,8 +124,8 @@ export function Audit({ params }: { params: URLSearchParams }) {
         <TextField label="対象の ID（ユーザー・Org など）" value={form.target_id ?? ""} onChange={set("target_id")} />
         <TextField label="誰が（ID）" value={form.actor_id ?? ""} onChange={set("actor_id")} />
         <TextField label="ログインの系列（sid）" value={form.sid ?? ""} onChange={set("sid")} />
-        <TextField label="いつから" type="datetime-local" value={form.since ?? ""} onChange={set("since")} />
-        <TextField label="いつまで（この時刻の前まで）" type="datetime-local" value={form.until ?? ""} onChange={set("until")} errorMessage={rangeError} />
+        <TextField label="いつから" type="datetime-local" value={form.since ?? ""} onChange={set("since")} errorMessage={dateErrors.since} />
+        <TextField label="いつまで（この時刻の前まで）" type="datetime-local" value={form.until ?? ""} onChange={set("until")} errorMessage={dateErrors.until} />
         <Select label="結果" options={RESULTS} value={form.result ?? ""} onChange={set("result")} />
         <Button type="submit" variant="primary">
           検索

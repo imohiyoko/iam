@@ -3653,6 +3653,9 @@ type SuspendRequest struct {
 	// Reason 内部向けの理由（監査ログに出し、本人には見せない）
 	Reason string `json:"reason"`
 
+	// Scheduled 真なら予約としてだけ受ける。処理の時点で `starts_at` が無いか過ぎていれば、今から止めずに `400 start_in_past` （省略なら、過ぎた `starts_at` は今から）。
+	Scheduled *bool `json:"scheduled,omitempty"`
+
 	// Scope 停止の適用範囲（ADR 0130。ユーザーの停止だけ）。省略か両方が空なら全体（ログイン・セッションも止める）。 clients はその連携先への認可・トークンの発行と発行済みのトークンを、namespaces はその名前空間の操作の判定を止め、 ログインとセッションは止めない。
 	Scope *SuspensionScope `json:"scope,omitempty"`
 

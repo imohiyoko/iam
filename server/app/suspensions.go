@@ -224,6 +224,9 @@ func (s adminServer) suspend(ctx context.Context, body *adminapi.SuspendRequest,
 		return adminapi.Suspension{}, o, nil
 	}
 	in := account.Suspend{Category: body.Category, Reason: body.Reason, StartsAt: body.StartsAt, EndsAt: body.EndsAt}
+	if body.Scheduled != nil {
+		in.Scheduled = *body.Scheduled
+	}
 	if body.ExternalRef != nil {
 		in.ExternalRef = *body.ExternalRef
 	}

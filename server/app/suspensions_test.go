@@ -103,6 +103,13 @@ func TestAdminSuspensions(t *testing.T) {
 	}
 	_, cookie = l.login(t, "pat@example.com")
 
+	// 予約としてだけ受ける停止は、始まりが過ぎていれば今から止めずに断る。
+	for _, starts := range []any{nil, l.e.deps.Clock.Now(), l.e.deps.Clock.Now().Add(-time.Minute)} {
+		if status, out := l.admin(t, path, admin, map[string]any{"category": "tos_violation", "reason": "x", "starts_at": starts, "scheduled": true}); status != 400 || out["error"] != "start_in_past" {
+			t.Fatalf("scheduled at %v: %d %v", starts, status, out)
+		}
+	}
+
 	// 予約した停止は開始の時刻ちょうどに効き、終わりの時刻に解ける（キャッシュの期限も境界に合わせる）。
 	start := l.e.deps.Clock.Now().Add(time.Hour)
 	body := map[string]any{"category": "customer_request", "reason": "leave", "starts_at": start, "ends_at": start.Add(time.Hour), "external_ref": "hr-42"}

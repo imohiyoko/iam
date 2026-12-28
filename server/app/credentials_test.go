@@ -179,6 +179,26 @@ func TestAdminActionsRespectOutranks(t *testing.T) {
 	if status, out := l.adminDo(t, "PATCH", owner, users, map[string]any{"valid_until": l.a.deps.Clock.Now().Add(time.Hour)}); status != 409 || out["error"] != "last_owner" {
 		t.Fatalf("validity of the last owner: %d %v", status, out)
 	}
+	// 停止の予約がある owner は、ほかの使える owner に数えない（順に予約で止めると誰も残らない）。予約を取り消せば数える。
+	otherID, other := l.operator(t, "owner2@example.com", role.RealmOwner)
+	later := map[string]any{"category": "customer_request", "reason": "leave", "starts_at": l.a.deps.Clock.Now().Add(time.Hour), "scheduled": true}
+	status, rsv := l.admin(t, "/v1/admin/users/"+otherID+"/suspensions", owner, later)
+	if status != 201 {
+		t.Fatalf("schedule a suspension of the other owner: %d %v", status, rsv)
+	}
+	if status, out := l.admin(t, users+"/suspensions", owner, later); status != 409 || out["error"] != "last_owner" {
+		t.Fatalf("schedule suspensions of both owners: %d %v", status, out)
+	}
+	if status, out := l.admin(t, "/v1/admin/suspensions/"+rsv["id"].(string)+":lift", owner, map[string]any{"reason": "x"}); status != 200 {
+		t.Fatalf("cancel the reservation: %d %v", status, out)
+	}
+	status, rsv = l.admin(t, users+"/suspensions", owner, later)
+	if status != 201 {
+		t.Fatalf("schedule after the cancellation: %d %v", status, rsv)
+	}
+	if status, out := l.admin(t, "/v1/admin/suspensions/"+rsv["id"].(string)+":lift", other, map[string]any{"reason": "x"}); status != 200 {
+		t.Fatalf("cancel the reservation of the owner: %d %v", status, out)
+	}
 	if status, out := l.adminDo(t, "PATCH", owner, users, map[string]any{}); status != 200 {
 		t.Fatalf("clear the validity of the last owner: %d %v", status, out)
 	}
