@@ -19,7 +19,7 @@ iam に足りないもの、困ったこと、直したほうがよいところ�
 
 ## 手元での確かめ方
 
-Go 1.27 以上が必要です。アダプタは別の Go モジュールなので、`scripts/modules.sh` でモジュールごとに実行します。
+Go 1.27.3 以上が必要です。アダプタは別の Go モジュールなので、`scripts/modules.sh` でモジュールごとに実行します。
 
 ```sh
 scripts/modules.sh go vet ./...
@@ -27,11 +27,12 @@ scripts/modules.sh go test -race ./...
 gofmt -l .   # 何も出なければよい
 ```
 
-PostgreSQL と Redis のアダプタの契約テストは、接続先を渡したときだけ動きます（無ければ飛ばします）。
+PostgreSQL と Redis のアダプタの契約テストは、接続先を渡したときだけ動きます（無ければ飛ばします）。アダプタを変えたら、設定してからテストを動かしてください。
 
 ```sh
 export IAM_TEST_POSTGRES='postgres://iam:iam@127.0.0.1:5432/iam?sslmode=disable'
 export IAM_TEST_REDIS='redis://127.0.0.1:6379/0'
+scripts/modules.sh go test -race ./...
 ```
 
 画面（`web/account`・`web/console`）を変えたら、Node 22 以上で `npm ci && npm run build` が通ることも確かめてください。CI ではほかに、staticcheck・gosec・govulncheck、生成コードの一致、最小構成のビルド、ベンチマークを確かめます。
