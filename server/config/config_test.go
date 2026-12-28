@@ -309,3 +309,13 @@ func TestEntitlementsTiming(t *testing.T) {
 		t.Fatalf("crm: %+v", got)
 	}
 }
+
+func TestMetricsAddr(t *testing.T) {
+	for addr, ok := range map[string]bool{"": true, "127.0.0.1:9090": true, ":8080": false, "127.0.0.1:8081": false} {
+		c := Default()
+		c.Dev, c.Server.MetricsAddr = true, addr
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("metrics_addr %q: %v", addr, err)
+		}
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"github.com/imohiyoko/iam/authz/check"
 	"github.com/imohiyoko/iam/server/config"
 	"github.com/imohiyoko/iam/server/console"
+	"github.com/imohiyoko/iam/server/metrics"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/feature"
@@ -168,6 +169,7 @@ func (a *App) consoleToken(g port.Grant, cl port.Client) bool {
 func (a *App) withConsole(api http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if a.console != nil && (r.URL.Path == console.Prefix || strings.HasPrefix(r.URL.Path, console.Prefix+"/")) {
+			metrics.SetRoute(r.Context(), console.Prefix+"/") // 管理 API への中継は、中継先の経路になる
 			a.console.ServeHTTP(w, r)
 			return
 		}

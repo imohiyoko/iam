@@ -94,7 +94,7 @@ func newSCIMHandler(a *App) http.Handler {
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		mux.ServeHTTP(w, r)
+		routed{mux}.ServeHTTP(w, r)
 	})
 }
 

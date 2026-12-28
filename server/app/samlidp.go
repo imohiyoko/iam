@@ -58,7 +58,7 @@ func newSAMLIdPHandler(a *App) http.Handler {
 	mux.HandleFunc("POST "+samlidp.SLOPath, a.samlIdPLogoutPost)
 	mux.Handle("GET "+samlidp.SLOResumePath, a.withSession(http.HandlerFunc(a.samlIdPLogoutResume)))
 	mux.HandleFunc("GET "+samlidp.MetadataPath, a.samlIdPMetadata)
-	return mux
+	return routed{mux}
 }
 
 // samlIdPFail は要求の誤りを画面で返す（SP には戻さない）。理由はログにだけ出す。
