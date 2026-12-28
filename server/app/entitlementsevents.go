@@ -42,7 +42,7 @@ type entFollower struct {
 	lastSweep time.Time
 	// lastSeatSweep は外していないシートを最後に全部見直した時刻。
 	lastSeatSweep time.Time
-	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0154）。nil でもよい。
+	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0157）。nil でもよい。
 	Observe func(error)
 }
 

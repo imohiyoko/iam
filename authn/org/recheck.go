@@ -22,7 +22,7 @@ type DomainRechecker struct {
 	Interval time.Duration
 	Batch    int
 	Log      *slog.Logger
-	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0154）。nil でもよい。
+	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0157）。nil でもよい。
 	Observe func(error)
 }
 

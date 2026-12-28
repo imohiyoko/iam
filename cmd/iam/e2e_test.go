@@ -278,7 +278,7 @@ security: {operator: {require_passkey: false}} # 運営者の passkey は TestOp
 		}
 	}
 
-	// メトリクス（ADR 0154）は専用の待ち受けだけに、この構成の Storage・EphemeralStore の様子を出す。
+	// メトリクス（ADR 0157）は専用の待ち受けだけに、この構成の Storage・EphemeralStore の様子を出す。
 	resp, err := http.Get("http://" + metricsAddr + "/metrics")
 	if err != nil {
 		t.Fatal(err)

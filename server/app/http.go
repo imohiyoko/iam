@@ -316,7 +316,7 @@ const maxBodyBytes = 1 << 20
 
 // withCommon はすべての応答に共通のヘッダーを付ける。リクエスト ID はログの相関に使う（design.md 6.4）。
 // 本文の大きさもここで制限する（未認証で呼べる操作があるため）。接続元は trusted のプロキシを通して決める（ADR 0088）。
-// m が nil でなければ、要求を listener の名前で数える（ADR 0154。本文の大きさの制限が元の ResponseWriter を使えるよう、その内側で包む）。
+// m が nil でなければ、要求を listener の名前で数える（ADR 0157。本文の大きさの制限が元の ResponseWriter を使えるよう、その内側で包む）。
 // acceptTrace なら、呼び出し元の traceparent の trace-id を引き継ぐ（ADR 0140）。
 func withCommon(h http.Handler, trusted []netip.Prefix, acceptTrace bool, m *metrics.Metrics, listener string) http.Handler {
 	h = m.HTTP(listener, h)

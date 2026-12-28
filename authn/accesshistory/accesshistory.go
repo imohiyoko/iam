@@ -175,7 +175,7 @@ type Service struct {
 	// leased は今の時間枠の印を持っているか。持っていない間に進んだ分は、取り直したときに履歴の最後の位置から読み直す。
 	leased    bool
 	leaseSlot int64
-	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0154）。nil でもよい。
+	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0157）。nil でもよい。
 	Observe func(error)
 }
 

@@ -119,7 +119,7 @@ type App struct {
 	cfg  config.Config
 	deps Deps
 	plan feature.Plan
-	// metrics はメトリクス（server.metrics_addr。ADR 0154）。設定が無ければ nil。
+	// metrics はメトリクス（server.metrics_addr。ADR 0157）。設定が無ければ nil。
 	metrics *metrics.Metrics
 	// entitlements は課金のプラン・利用権・シート（フィーチャー entitlements。ADR 0131）。nil ならフィーチャーが動いていない。
 	entitlements *entitlements.Service
@@ -942,7 +942,7 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 	return a.serve(ctx, pubL, admL, l, nil)
 }
 
-// serve は Serve の本体。mtlsL（mTLS）と metL（メトリクス。ADR 0154）は nil なら待ち受けない。
+// serve は Serve の本体。mtlsL（mTLS）と metL（メトリクス。ADR 0157）は nil なら待ち受けない。
 func (a *App) serve(ctx context.Context, pubL, admL, mtlsL, metL net.Listener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -1061,7 +1061,7 @@ func (a *App) serve(ctx context.Context, pubL, admL, mtlsL, metL net.Listener) e
 	return runErr
 }
 
-// observeJobs は全 realm で共有する定期の処理の結果をメトリクスにつなぐ（ADR 0154）。
+// observeJobs は全 realm で共有する定期の処理の結果をメトリクスにつなぐ（ADR 0157）。
 func (a *App) observeJobs() {
 	m := a.metrics
 	if m == nil {

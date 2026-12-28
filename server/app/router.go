@@ -34,7 +34,7 @@ func (m colonMux) split(r *http.Request) *http.Request {
 	return r2
 }
 
-// named は、h（m を包んだハンドラ）を呼ぶ前に m の経路の型をメトリクスに知らせる（ADR 0154）。認証やレートリミットなど、
+// named は、h（m を包んだハンドラ）を呼ぶ前に m の経路の型をメトリクスに知らせる（ADR 0157）。認証やレートリミットなど、
 // m に届く前に断った要求も経路ごとに数えるため。
 func (m colonMux) named(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

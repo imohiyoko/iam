@@ -6,7 +6,7 @@ dev: true # 開発モード。本番では false（notifier の dev が使えな
 server:
   public_addr: ":8080"
   admin_addr: "127.0.0.1:8081" # 管理 API は公開 API とポートを分ける
-  # メトリクス（Prometheus の形式。GET /metrics）の待ち受け。書かなければ出さない。認証が無いので内部だけに出す（ADR 0154）
+  # メトリクス（Prometheus の形式。GET /metrics）の待ち受け。書かなければ出さない。認証が無いので内部だけに出す（ADR 0157）
   # metrics_addr: "127.0.0.1:9090"
   multi_instance: false
   clock_skew_warn: 1s

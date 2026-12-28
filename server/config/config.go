@@ -310,7 +310,7 @@ type Server struct {
 	PublicAddr string `yaml:"public_addr"`
 	AdminAddr  string `yaml:"admin_addr"`
 	// MetricsAddr はメトリクス（Prometheus の形式。GET /metrics）の待ち受け。空なら集めず、待ち受けない。認証が無いので、内部の
-	// ネットワークだけに出す（ADR 0154）。
+	// ネットワークだけに出す（ADR 0157）。
 	MetricsAddr string `yaml:"metrics_addr"`
 	// MultiInstance は複数インスタンスで動かすか。true なら共有できる EphemeralStore を必須にする。
 	MultiInstance bool `yaml:"multi_instance"`

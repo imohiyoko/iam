@@ -147,7 +147,7 @@ ADR 0151。サーバー側に専用のフィーチャーは無い。使うログ
 
 ## 9. 監視（メトリクス）
 
-ADR 0154。`server.metrics_addr` を書くと、その待ち受けの `GET /metrics` に Prometheus の形式で出す（書かなければ集めない）。
+ADR 0157。`server.metrics_addr` を書くと、その待ち受けの `GET /metrics` に Prometheus の形式で出す（書かなければ集めない）。
 
 ```yaml
 server:

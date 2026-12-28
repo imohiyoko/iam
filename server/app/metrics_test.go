@@ -19,7 +19,7 @@ func (downEphemeral) Incr(context.Context, string, time.Duration) (int64, error)
 	return 0, errors.New("connection refused")
 }
 
-// 要求は登録した経路の型で数える。認証やレートリミットで、経路のハンドラに届く前に断ったものも同じ（ADR 0154）。
+// 要求は登録した経路の型で数える。認証やレートリミットで、経路のハンドラに届く前に断ったものも同じ（ADR 0157）。
 func TestMetricsRoutes(t *testing.T) {
 	l := newLoginEnvDeps(t, func(c *config.Config) {
 		c.Server.MetricsAddr, c.Server.PublicURL = "127.0.0.1:0", "http://localhost:8080"

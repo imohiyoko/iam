@@ -73,7 +73,7 @@ type Deliverer struct {
 	Log   *slog.Logger
 	// HTTP は送信に使うクライアント（テスト用）。nil なら公開のアドレスにだけつなぐクライアント。
 	HTTP *http.Client
-	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0154）。nil でもよい。
+	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0157）。nil でもよい。
 	Observe func(error)
 }
 

@@ -166,7 +166,7 @@ type Relay struct {
 	Interval time.Duration
 	Batch    int
 	Log      *slog.Logger
-	// Observe は Run の 1 回ごとの結果、Observer は送信待ちの様子を受け取る（メトリクス。ADR 0154）。nil でもよい。
+	// Observe は Run の 1 回ごとの結果、Observer は送信待ちの様子を受け取る（メトリクス。ADR 0157）。nil でもよい。
 	Observe  func(error)
 	Observer RelayObserver
 }
