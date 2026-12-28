@@ -13,7 +13,7 @@ import (
 	"github.com/imohiyoko/iam/shared/port"
 )
 
-// 規約の版と同意の記録（ADR 0154）の契約。
+// 規約の版と同意の記録（ADR 0158）の契約。
 
 func newTermsVersion(realmID, document, version string, effective time.Time) port.TermsVersion {
 	return port.TermsVersion{ID: id.New(id.TermsVersion), PublicID: id.NewExternal(id.TermsVersion), RealmID: realmID, Document: document,

@@ -110,7 +110,7 @@ const (
 	PermPermissionCatalogsManage = "permission_catalogs:manage"
 	// PermEntitlementsManage は課金のプラン・利用権・シートの割り当ての参照と変更（フィーチャー entitlements。ADR 0131）。
 	PermEntitlementsManage = "entitlements:manage"
-	// PermTermsManage は規約の版の登録・一覧・取り下げ（フィーチャー terms。ADR 0154）。ユーザーの同意の参照は PermUsersRead。
+	// PermTermsManage は規約の版の登録・一覧・取り下げ（フィーチャー terms。ADR 0158）。ユーザーの同意の参照は PermUsersRead。
 	PermTermsManage = "terms:manage"
 )
 

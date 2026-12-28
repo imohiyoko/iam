@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// TermsVersion は terms_versions の1行（フィーチャー terms。ADR 0154）。規約・プライバシーポリシーなどの文書の、ある版。
+// TermsVersion は terms_versions の1行（フィーチャー terms。ADR 0158）。規約・プライバシーポリシーなどの文書の、ある版。
 // 文面は持たず、置き場所（URL）と、任意で文面のハッシュだけを持つ。登録した後は取り下げ（RetiredAt）しか変えない。
 type TermsVersion struct {
 	ID       string

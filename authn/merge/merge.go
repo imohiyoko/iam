@@ -487,7 +487,7 @@ func moveAppAccess(ctx context.Context, tx port.Tx, from, into port.User) (int, 
 		port.AppSubject{Type: port.AppSubjectUser, ID: into.ID})
 }
 
-// moveTerms は、統合元で本人がした規約への同意を統合先に移す（ADR 0154。同じ人の同意なので、もう一度求めない）。
+// moveTerms は、統合元で本人がした規約への同意を統合先に移す（ADR 0158。同じ人の同意なので、もう一度求めない）。
 func moveTerms(ctx context.Context, tx port.Tx, from, into port.User) (int, error) {
 	return tx.Terms().MoveAcceptances(ctx, from.RealmID, from.ID, into.ID)
 }

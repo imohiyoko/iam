@@ -3595,7 +3595,7 @@ paths:
   /v1/admin/terms-versions:
     get:
       operationId: listTermsVersions
-      summary: 規約の版の一覧（フィーチャー terms。ADR 0154）
+      summary: 規約の版の一覧（フィーチャー terms。ADR 0158）
       description: |
         権限 `terms:manage`。文書の名前の順、その中で `effective_at` の新しい順。取り下げたものと、まだ効いていないものも含む。
         動いていなければ `404 terms_disabled`。
@@ -3616,7 +3616,7 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
     post:
       operationId: createTermsVersion
-      summary: 規約の版を登録する（フィーチャー terms。ADR 0154）
+      summary: 規約の版を登録する（フィーチャー terms。ADR 0158）
       description: |
         権限 `terms:manage`。文面は受け取らず、置き場所（https の URL）だけを登録する。`document` は文書の種類で、realm が決める
         （`^[a-z][a-z0-9_-]{0,63}$`。`terms_of_service`・`privacy_policy` など）。`version` は文書の中で一意（重複は
@@ -3642,7 +3642,7 @@ paths:
   /v1/admin/terms-versions/{id}:retire:
     post:
       operationId: retireTermsVersion
-      summary: 規約の版を取り下げる（フィーチャー terms。ADR 0154）
+      summary: 規約の版を取り下げる（フィーチャー terms。ADR 0158）
       description: |
         権限 `terms:manage`。取り下げた版は今の版にならない（前の版があれば、それが今の版に戻る）。同意の記録は残る。取り消せない。
         既に取り下げていれば何もしない。`terms.version_retired` を監査ログに残す。
@@ -3661,7 +3661,7 @@ paths:
   /v1/admin/users/{id}/terms:
     get:
       operationId: getUserTerms
-      summary: 規約の今の版と、ユーザーの同意の記録（フィーチャー terms。ADR 0154）
+      summary: 規約の今の版と、ユーザーの同意の記録（フィーチャー terms。ADR 0158）
       description: |
         権限 `users:read`。連携先は、サービスアカウントで呼んで今の版に同意しているかを確かめられる（`documents` の
         `accepted_at`）。動いていなければ `404 terms_disabled`。

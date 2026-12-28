@@ -244,7 +244,7 @@ func (t *tx) SAMLIdP() port.SAMLIdPRepo { return samlIdP{t.q} }
 // AppAccess は連携先ごとに使える会社・Group・人の絞り込み（ADR 0149）。
 func (t *tx) AppAccess() port.AppAccessRepo { return appAccess{t.q} }
 
-// Terms は規約の版と本人の同意の記録（ADR 0154）。
+// Terms は規約の版と本人の同意の記録（ADR 0158）。
 func (t *tx) Terms() port.TermsRepo { return terms{t.q} }
 
 // VCI は OpenID4VCI の資格情報の定義と発行の記録（ADR 0119）。

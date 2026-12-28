@@ -11,7 +11,7 @@ import (
 	"github.com/imohiyoko/iam/shared/port"
 )
 
-// terms は規約の版と同意の記録（ADR 0154）。版のキーは ID。
+// terms は規約の版と同意の記録（ADR 0158）。版のキーは ID。
 type terms struct{ t *tx }
 
 type termsKey struct{ realmID, userID, versionID string }

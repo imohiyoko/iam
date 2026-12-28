@@ -3424,10 +3424,10 @@ type ServerInterface interface {
 	// RevokeMySession 本人のセッションを失効させる
 	// (POST /v1/me/sessions/{id}:revoke)
 	RevokeMySession(w http.ResponseWriter, r *http.Request, id string)
-	// GetMyTerms 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0154）
+	// GetMyTerms 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0158）
 	// (GET /v1/me/terms)
 	GetMyTerms(w http.ResponseWriter, r *http.Request)
-	// AcceptMyTerms 規約の版に同意したことを記録する（フィーチャー terms。ADR 0154）
+	// AcceptMyTerms 規約の版に同意したことを記録する（フィーチャー terms。ADR 0158）
 	// (POST /v1/me/terms/{id}:accept)
 	AcceptMyTerms(w http.ResponseWriter, r *http.Request, id string)
 	// RevokeMyTOTP TOTP を無効化する
@@ -19938,10 +19938,10 @@ type StrictServerInterface interface {
 	// RevokeMySession 本人のセッションを失効させる
 	// (POST /v1/me/sessions/{id}:revoke)
 	RevokeMySession(ctx context.Context, request RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)
-	// GetMyTerms 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0154）
+	// GetMyTerms 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0158）
 	// (GET /v1/me/terms)
 	GetMyTerms(ctx context.Context, request GetMyTermsRequestObject) (GetMyTermsResponseObject, error)
-	// AcceptMyTerms 規約の版に同意したことを記録する（フィーチャー terms。ADR 0154）
+	// AcceptMyTerms 規約の版に同意したことを記録する（フィーチャー terms。ADR 0158）
 	// (POST /v1/me/terms/{id}:accept)
 	AcceptMyTerms(ctx context.Context, request AcceptMyTermsRequestObject) (AcceptMyTermsResponseObject, error)
 	// RevokeMyTOTP TOTP を無効化する

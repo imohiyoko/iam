@@ -8,7 +8,7 @@ import (
 	"github.com/imohiyoko/iam/shared/port"
 )
 
-// terms は規約の版と同意の記録（terms_versions・terms_acceptances。ADR 0154）。
+// terms は規約の版と同意の記録（terms_versions・terms_acceptances。ADR 0158）。
 type terms struct{ q *db.Queries }
 
 func toTermsVersion(r db.TermsVersion) (port.TermsVersion, error) {

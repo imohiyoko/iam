@@ -149,7 +149,7 @@ var featureCatalog = map[string]struct {
 	feature.TakeoverResponse: {takeover.Feature, module + "/features/takeoverresponse"},
 	// ADR 0145。
 	feature.AdminConsole: {console.Feature, module + "/features/adminconsole"},
-	// ADR 0154。
+	// ADR 0158。
 	feature.Terms: {terms.Feature, module + "/features/terms"},
 }
 

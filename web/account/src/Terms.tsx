@@ -16,7 +16,7 @@ const history: DataColumn<TermsAcceptance>[] = [
   { id: "version", name: "版", render: (a) => a.version },
 ];
 
-/** 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0154）。同意は本人が版ごとにボタンで行う。 */
+/** 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0158）。同意は本人が版ごとにボタンで行う。 */
 export function Terms({ status, onChange }: { status: TermsStatus; onChange: () => Promise<void> }) {
   const toast = useToast();
   const columns: DataColumn<TermsDocument>[] = [

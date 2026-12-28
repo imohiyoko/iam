@@ -1,4 +1,4 @@
-// Package terms はフィーチャー terms（規約の版と本人の同意の記録。ADR 0154）をバイナリに含める。
+// Package terms はフィーチャー terms（規約の版と本人の同意の記録。ADR 0158）をバイナリに含める。
 // import すると登録される。
 package terms
 

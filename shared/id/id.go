@@ -142,7 +142,7 @@ const (
 	SeatAssignment Prefix = "sea"
 	BenefitRule    Prefix = "bnr"
 	Notice         Prefix = "ntc"
-	// TermsVersion は規約の版（terms_versions。ADR 0154）。
+	// TermsVersion は規約の版（terms_versions。ADR 0158）。
 	TermsVersion Prefix = "trm"
 )
 

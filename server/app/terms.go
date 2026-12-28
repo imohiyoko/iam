@@ -12,7 +12,7 @@ import (
 	"github.com/imohiyoko/iam/shared/port"
 )
 
-// 規約の版と本人の同意の記録（フィーチャー terms。ADR 0154）。
+// 規約の版と本人の同意の記録（フィーチャー terms。ADR 0158）。
 
 func (s publicServer) GetMyTerms(ctx context.Context, _ publicapi.GetMyTermsRequestObject) (publicapi.GetMyTermsResponseObject, error) {
 	au, ok := authFrom(ctx)

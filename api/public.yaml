@@ -1137,7 +1137,7 @@ paths:
   /v1/me/terms:
     get:
       operationId: getMyTerms
-      summary: 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0154）
+      summary: 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0158）
       description: |
         `documents` は文書ごとの今の版（取り下げておらず、`effective_at` を過ぎたもののうち最も新しいもの）で、`accepted_at` が
         無ければまだ同意していない。`acceptances` はこれまでの同意の全部。IAM は同意していない人のログインを止めない。
@@ -1157,7 +1157,7 @@ paths:
   /v1/me/terms/{id}:accept:
     post:
       operationId: acceptMyTerms
-      summary: 規約の版に同意したことを記録する（フィーチャー terms。ADR 0154）
+      summary: 規約の版に同意したことを記録する（フィーチャー terms。ADR 0158）
       description: |
         `id` は `GET /v1/me/terms` の `documents` の版の ID。今の版でなければ `409 terms_not_current`（読み直して今の版を見せる）。
         既に同意していれば、前の記録をそのまま返す。監査ログ `terms.accepted` に残す。取り消しはできない。

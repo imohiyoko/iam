@@ -10,7 +10,7 @@ import (
 	"github.com/imohiyoko/iam/shared/feature"
 )
 
-// 規約の版と本人の同意の記録（ADR 0154）。
+// 規約の版と本人の同意の記録（ADR 0158）。
 
 func termsInput(version string, edit func(map[string]any)) map[string]any {
 	in := map[string]any{"document": "terms_of_service", "version": version, "title": "利用規約", "url": "https://example.com/terms/" + version}

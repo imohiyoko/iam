@@ -191,7 +191,7 @@ type App struct {
 	binding *sessionbinding.Guard
 	// accessHistory は本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132）。nil なら動いていない。
 	accessHistory *accesshistory.Service
-	// terms は規約の版と本人の同意の記録（フィーチャー terms。ADR 0154）。nil なら動いていない。
+	// terms は規約の版と本人の同意の記録（フィーチャー terms。ADR 0158）。nil なら動いていない。
 	terms *terms.Service
 	// takeover は「自分ではない」の報告と端末の締め出し（フィーチャー takeover_response。ADR 0133）。nil なら動いていない。
 	takeover *takeover.Service

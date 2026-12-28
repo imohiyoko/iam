@@ -5090,13 +5090,13 @@ type ServerInterface interface {
 	// LiftSuspension 停止を解除する
 	// (POST /v1/admin/suspensions/{id}:lift)
 	LiftSuspension(w http.ResponseWriter, r *http.Request, id string)
-	// ListTermsVersions 規約の版の一覧（フィーチャー terms。ADR 0154）
+	// ListTermsVersions 規約の版の一覧（フィーチャー terms。ADR 0158）
 	// (GET /v1/admin/terms-versions)
 	ListTermsVersions(w http.ResponseWriter, r *http.Request)
-	// CreateTermsVersion 規約の版を登録する（フィーチャー terms。ADR 0154）
+	// CreateTermsVersion 規約の版を登録する（フィーチャー terms。ADR 0158）
 	// (POST /v1/admin/terms-versions)
 	CreateTermsVersion(w http.ResponseWriter, r *http.Request)
-	// RetireTermsVersion 規約の版を取り下げる（フィーチャー terms。ADR 0154）
+	// RetireTermsVersion 規約の版を取り下げる（フィーチャー terms。ADR 0158）
 	// (POST /v1/admin/terms-versions/{id}:retire)
 	RetireTermsVersion(w http.ResponseWriter, r *http.Request, id string)
 	// IssueServiceAccountToken client credentials でアクセストークンを発行する（RFC 6749 4.4、ADR 0074）
@@ -5183,7 +5183,7 @@ type ServerInterface interface {
 	// SuspendUser ユーザーを停止する（4.7）
 	// (POST /v1/admin/users/{id}/suspensions)
 	SuspendUser(w http.ResponseWriter, r *http.Request, id string)
-	// GetUserTerms 規約の今の版と、ユーザーの同意の記録（フィーチャー terms。ADR 0154）
+	// GetUserTerms 規約の今の版と、ユーザーの同意の記録（フィーチャー terms。ADR 0158）
 	// (GET /v1/admin/users/{id}/terms)
 	GetUserTerms(w http.ResponseWriter, r *http.Request, id string)
 	// CancelUserDeletion ユーザーの削除の予定を取り消す
@@ -26656,13 +26656,13 @@ type StrictServerInterface interface {
 	// LiftSuspension 停止を解除する
 	// (POST /v1/admin/suspensions/{id}:lift)
 	LiftSuspension(ctx context.Context, request LiftSuspensionRequestObject) (LiftSuspensionResponseObject, error)
-	// ListTermsVersions 規約の版の一覧（フィーチャー terms。ADR 0154）
+	// ListTermsVersions 規約の版の一覧（フィーチャー terms。ADR 0158）
 	// (GET /v1/admin/terms-versions)
 	ListTermsVersions(ctx context.Context, request ListTermsVersionsRequestObject) (ListTermsVersionsResponseObject, error)
-	// CreateTermsVersion 規約の版を登録する（フィーチャー terms。ADR 0154）
+	// CreateTermsVersion 規約の版を登録する（フィーチャー terms。ADR 0158）
 	// (POST /v1/admin/terms-versions)
 	CreateTermsVersion(ctx context.Context, request CreateTermsVersionRequestObject) (CreateTermsVersionResponseObject, error)
-	// RetireTermsVersion 規約の版を取り下げる（フィーチャー terms。ADR 0154）
+	// RetireTermsVersion 規約の版を取り下げる（フィーチャー terms。ADR 0158）
 	// (POST /v1/admin/terms-versions/{id}:retire)
 	RetireTermsVersion(ctx context.Context, request RetireTermsVersionRequestObject) (RetireTermsVersionResponseObject, error)
 	// IssueServiceAccountToken client credentials でアクセストークンを発行する（RFC 6749 4.4、ADR 0074）
@@ -26749,7 +26749,7 @@ type StrictServerInterface interface {
 	// SuspendUser ユーザーを停止する（4.7）
 	// (POST /v1/admin/users/{id}/suspensions)
 	SuspendUser(ctx context.Context, request SuspendUserRequestObject) (SuspendUserResponseObject, error)
-	// GetUserTerms 規約の今の版と、ユーザーの同意の記録（フィーチャー terms。ADR 0154）
+	// GetUserTerms 規約の今の版と、ユーザーの同意の記録（フィーチャー terms。ADR 0158）
 	// (GET /v1/admin/users/{id}/terms)
 	GetUserTerms(ctx context.Context, request GetUserTermsRequestObject) (GetUserTermsResponseObject, error)
 	// CancelUserDeletion ユーザーの削除の予定を取り消す

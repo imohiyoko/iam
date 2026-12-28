@@ -94,7 +94,7 @@ type Tx interface {
 	SAMLIdP() SAMLIdPRepo
 	// AppAccess は連携先ごとに使える会社・Group・人の絞り込み（ADR 0149）。
 	AppAccess() AppAccessRepo
-	// Terms は規約の版と本人の同意の記録（フィーチャー terms。ADR 0154）。
+	// Terms は規約の版と本人の同意の記録（フィーチャー terms。ADR 0158）。
 	Terms() TermsRepo
 	// OAuthResources は自前の API（リソースサーバー）の登録（フィーチャー resource_indicators。ADR 0112）。
 	OAuthResources() OAuthResourceRepo
