@@ -40,6 +40,8 @@ type texts struct {
 	Title, Email, SendCode, Or, ContinueWith, CodeSent, Code, Verify, UseAnother, Working, TOTP string
 	// passkey でのログインと、運営者が渡したリンクのあとの登録（ADR 0152）。
 	PasskeySignIn, PasskeyPrompt, PasskeyRegister, PasskeySkip string
+	// PasskeyConfirm は2要素目の passkey の確認のボタン。UseTOTP は passkey を使えないときに認証アプリのコードへ切り替えるボタン。
+	PasskeyConfirm, UseTOTP string
 	// Messages は API のエラーのコードなどに対応する文言（JS が使う）。
 	Messages map[string]string
 }
@@ -51,7 +53,8 @@ var catalog = map[string]texts{
 		Verify: "Sign in", UseAnother: "Use another address", Working: "Signing in…", TOTP: "Code from your authenticator app",
 		PasskeySignIn:   "Sign in with a passkey",
 		PasskeyPrompt:   "Register a passkey on this device. Administrator features require signing in with a passkey registered here.",
-		PasskeyRegister: "Register a passkey", PasskeySkip: "Not now",
+		PasskeyRegister: "Register a passkey", PasskeySkip: "Not now", PasskeyConfirm: "Confirm with your passkey",
+		UseTOTP: "Use a code from your authenticator app instead",
 		Messages: map[string]string{ // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 			"done": "You are signed in.", "linked": "The account is linked.", "warnings": "You are signed in. Please review your account security.",
 			"authentication_failed": "Sign-in failed. Please try again.", "invalid_email": "Enter a valid email address.",
@@ -75,7 +78,8 @@ var catalog = map[string]texts{
 		Verify: "ログイン", UseAnother: "別のアドレスを使う", Working: "ログインしています…", TOTP: "認証アプリのコード",
 		PasskeySignIn:   "passkey でログイン",
 		PasskeyPrompt:   "この端末に passkey を登録してください。管理の操作には、ここに登録した passkey でのログインが要ります。",
-		PasskeyRegister: "passkey を登録する", PasskeySkip: "あとで",
+		PasskeyRegister: "passkey を登録する", PasskeySkip: "あとで", PasskeyConfirm: "passkey で確認する",
+		UseTOTP: "代わりに認証アプリのコードを使う",
 		Messages: map[string]string{ // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 			"done": "ログインしました。", "linked": "アカウントを連携しました。", "warnings": "ログインしました。アカウントの安全性を確認してください。",
 			"authentication_failed": "ログインできませんでした。もう一度お試しください。", "invalid_email": "正しいメールアドレスを入力してください。",

@@ -302,3 +302,37 @@ func TestAdminConsoleFiles(t *testing.T) {
 		t.Fatalf("not built: %d", w.Code)
 	}
 }
+
+// TestAdminConsolePasskeyRequired は、passkey 以外のログインの画面のトークンでは管理 API が 401 passkey_required になり、
+// 画面が passkey=1 を付けてログインし直すと、今のログインを使い回さない（prompt=login）ことを確かめる（ADR 0152）。
+// 画面は passkey_required ではログインへ自動で送らない（送ると同じログインが使い回されて回り続ける）。
+func TestAdminConsolePasskeyRequired(t *testing.T) {
+	e := newConsoleEnv(t)
+	e.l.a.cfg.Security.Operator.RequirePasskey = true
+	_, link := e.l.operator(t, "root@example.com", role.RealmOwner)
+	b := &browser{t: t, c: e.http, cookies: map[string]string{}}
+	e.consoleLogin(t, b, link)
+	if code, out, _ := b.json("GET", e.admin+"/console/api/v1/admin/clients", nil); code != 401 || out["error"] != "passkey_required" {
+		t.Fatalf("console with a link session: %d %v", code, out)
+	}
+	e.l.advance(time.Second) // prompt=login は、要求より前のログインを使わない
+	resp := b.do("GET", e.admin+"/console/auth/login?passkey=1&return_to=/console/", nil)
+	resp.Body.Close()
+	authURL, err := resp.Location()
+	if err != nil || authURL.Query().Get("prompt") != "login" {
+		t.Fatalf("passkey re-login: %d %v", resp.StatusCode, authURL)
+	}
+	// prompt=login なので、ログイン済みのブラウザでもログイン画面に回す。
+	b.cookies[sessionCookie] = link
+	resp = b.do("GET", authURL.String(), nil)
+	resp.Body.Close()
+	if loc, _ := resp.Location(); loc == nil || loc.Path != "/login" {
+		t.Fatalf("not sent to login: %d %v", resp.StatusCode, loc)
+	}
+	// ふつうのログインでは付けない。
+	resp = b.do("GET", e.admin+"/console/auth/login?return_to=/console/", nil)
+	resp.Body.Close()
+	if u, _ := resp.Location(); u == nil || u.Query().Get("prompt") != "" {
+		t.Fatalf("plain login: %v", u)
+	}
+}

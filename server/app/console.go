@@ -93,7 +93,15 @@ func newAdminConsole(ctx context.Context, cfg config.Config, d Deps, plan featur
 	maxAge := int64(cfg.Security.Session.MaxAuthAge.Default.D() / time.Second)
 	m, err := bff.New(bff.Config{Client: client, Store: store, Key: key, Name: "iam_console", SameSite: http.SameSiteStrictMode,
 		// 管理 API は直近の認証（max_auth_age）を求めるので、ログインのたびに max_age で求める（OIDC Core 3.1.2.1）。
-		AuthOptions: func(*http.Request) bff.AuthOptions { return bff.AuthOptions{MaxAge: max(maxAge, 1)} }})
+		// 管理の操作に passkey が要るのに passkey 以外でログインしていた（401 passkey_required。ADR 0152）ときは、画面が
+		// passkey=1 を付けて送ってくる。今のログインを使い回さず（prompt=login）、ログイン画面で passkey を選べるようにする。
+		AuthOptions: func(r *http.Request) bff.AuthOptions {
+			o := bff.AuthOptions{MaxAge: max(maxAge, 1)}
+			if r.URL.Query().Get("passkey") == "1" {
+				o.Prompt = "login"
+			}
+			return o
+		}})
 	if err != nil {
 		return nil, err
 	}

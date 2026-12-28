@@ -16,10 +16,37 @@ function toLogin(): Promise<never> {
   return new Promise<never>(() => {});
 }
 
+/**
+ * 管理の操作には、この iam に登録した passkey でのログインが要る（401 passkey_required。ADR 0152）。ログインし直しても
+ * 同じログインが使い回されるだけなので、ログインへは送らず（送ると回り続ける）、画面に知らせて選んでもらう。
+ */
+let passkeyListener: (() => void) | null = null;
+
+export function onPasskeyRequired(f: () => void): void {
+  passkeyListener = f;
+}
+
+/** passkey でログインし直す道。BFF は passkey=1 なら今のログインを使い回さない（prompt=login）。 */
+export function passkeyLoginHref(): string {
+  return consoleBase + "/auth/login?passkey=1&return_to=" + encodeURIComponent(location.pathname + location.search + location.hash);
+}
+
 /** iam の失敗は { error } だけのことがあるので、部品（createClient）が読む reasons に写す（API は変えない）。 */
 async function iamFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const r = await fetch(input, init);
-  if (r.ok || r.status === 401) return r;
+  if (r.ok) return r;
+  if (r.status === 401) {
+    const body = (await r
+      .clone()
+      .json()
+      .catch(() => null)) as { error?: string } | null;
+    if (body?.error !== "passkey_required") return r;
+    passkeyListener?.();
+    return new Response(JSON.stringify({ reasons: ["passkey_required"] }), {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
   const body = (await r
     .clone()
     .json()
@@ -37,6 +64,7 @@ export const api = createClient(consoleBase + "/api/v1/admin", {
     not_found: "見つかりませんでした。",
     reserved: "運営者の画面のための設定は、ここからは変えられません。",
     invalid_request: "入力を確かめてください。",
+    passkey_required: "管理の操作には、この iam に登録した passkey でのログインが要ります。",
   },
   onUnauthorized: toLogin,
   fetch: iamFetch,
