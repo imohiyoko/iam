@@ -1,4 +1,4 @@
-// Package gcpkms は Google Cloud KMS で包んだ鍵の組を読む KeyStore のアダプタ（ADR 0154）。
+// Package gcpkms は Google Cloud KMS で包んだ鍵の組を読む KeyStore のアダプタ（ADR 0155）。
 //
 // 設定: key（projects/…/locations/…/keyRings/…/cryptoKeys/…。対称鍵）と、wrapped の path か variable。
 // 資格情報は Application Default Credentials（環境変数、Workload Identity、メタデータサーバーなど）で探し、iam の設定には書かない。

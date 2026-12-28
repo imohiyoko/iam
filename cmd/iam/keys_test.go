@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// keys の generate・wrap・unwrap と、包んだ鍵での起動（ADR 0154）。KMS は Vault の Transit の形だけをまねる。
+// keys の generate・wrap・unwrap と、包んだ鍵での起動（ADR 0155）。KMS は Vault の Transit の形だけをまねる。
 func TestKeysWrappedByKMS(t *testing.T) {
 	vault := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in map[string]string

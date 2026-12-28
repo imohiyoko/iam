@@ -61,7 +61,7 @@ KMS で包んでいるときは、4 と 5 の編集を `iam keys unwrap` で平�
 ### 鍵を KMS で包む
 
 `file` と `env` では、平文の鍵が設定の置き場所（ディスク、秘密の管理）に残る。`awskms`・`gcpkms`・`vault` なら、置くのは KMS の鍵で
-包んだファイルだけで、KMS で復号できる主体だけが起動できる（ADR 0154）。設定の例は iam.example.yaml にある。
+包んだファイルだけで、KMS で復号できる主体だけが起動できる（ADR 0155）。設定の例は iam.example.yaml にある。
 
 | driver | KMS の鍵 | サーバーの権限 | 包む人に足す権限 |
 |---|---|---|---|
@@ -69,8 +69,11 @@ KMS で包んでいるときは、4 と 5 の編集を `iam keys unwrap` で平�
 | `gcpkms` | `ENCRYPT_DECRYPT` の鍵 | `roles/cloudkms.cryptoKeyDecrypter` | `roles/cloudkms.cryptoKeyEncrypter` |
 | `vault` | Transit の `aes256-gcm96` など | `transit/decrypt/<key>` の `update` | `transit/encrypt/<key>` の `update` |
 
-包む人には両方の権限が要る（包んだ後に、ほどけることまで確かめるため）。サーバーに暗号化の権限を渡さなければ、サーバーを乗っ取った人が
-自分の選んだ鍵を包んで置き換えることはできない。
+包む人には両方の権限が要る（包んだ後に、ほどけることまで確かめるため）。包んだファイルは、サーバーの主体から書き込めない場所に置く。
+復号の権限と書き込みの両方を持つ人は、暗号化の権限が無くても、今のファイルの 1 回限りの鍵を取り出して中身を差し替えられる。
+
+鍵を使った記録は、AWS では CloudTrail に残る。Google Cloud は Cloud KMS のデータアクセス監査ログを、Vault は audit device を有効にする
+（どちらも既定では残らない）。
 
 - 新しく始める：設定の `keystore` を書いてから `iam keys generate -config iam.yaml -out keys.wrapped.json`。平文はディスクに置かれない
 - `file` から移す：設定の `keystore` を KMS に替えてから `iam keys wrap -config iam.yaml -in keys.json -out keys.wrapped.json`。鍵は変わらないので
@@ -80,8 +83,10 @@ KMS で包んでいるときは、4 と 5 の編集を `iam keys unwrap` で平�
   `iam keys wrap` で別の名前に包み、差し替えて全台を再起動する。作業が終わったら平文を消す
 - **KMS の鍵を消す・使えなくすると、包んだファイルは二度とほどけない。** `iam keys unwrap` で作った平文の控えをオフラインの媒体に置くか、
   別の KMS の鍵でも包んだものを持つ。KMS の鍵の削除の保護と待ち期間（AWS は 7〜30 日）も使う
-- KMS の側の自動ローテーションでは包み直しは要らない（古い版が残る限りほどける）。Vault で `min_decryption_version` を上げる前と、
-  AWS のエイリアスを別の鍵に向ける前には包み直す
+- KMS の側の自動ローテーションでは包み直しは要らない（古い版が残る限りほどける）。Vault で `min_decryption_version` を上げるときは、
+  先に鍵をローテーションして包み直す
+- AWS の `key` にはエイリアスより ARN を勧める。エイリアスを別の鍵に向けると、前の鍵で包んだファイルはほどけず、次の再起動で止まる。
+  鍵を替えるときは、`key` を新しい鍵の ARN にした設定で包み直し、ファイルと設定を一緒に配る。前の鍵は全台が替わるまで消さない
 - KMS を呼ぶのは起動（と `iam` の CLI）のときの 1 回だけ。動いている間に KMS が止まっても影響は無いが、その間の再起動はできない。
   復号の権限を取り上げても、動いているインスタンスは再起動まで止まらない
 - 守れるのは、設定のファイル・ディスク・バックアップからの漏洩。動いているプロセスのメモリを読める人からは守れない

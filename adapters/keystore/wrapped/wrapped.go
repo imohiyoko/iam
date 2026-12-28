@@ -1,4 +1,4 @@
-// Package wrapped は KMS で包んだ鍵の組を読む KeyStore の共通部分（ADR 0154）。awskms・gcpkms・vault のアダプタが使う。
+// Package wrapped は KMS で包んだ鍵の組を読む KeyStore の共通部分（ADR 0155）。awskms・gcpkms・vault のアダプタが使う。
 // アダプタの登録はしないので、import しても KeyStore は増えない。
 //
 // 鍵の組（keyfile の JSON）を 1 回限りの鍵（AES-256-GCM）で暗号化し、その鍵を KMS の鍵で包む。包んだファイルの形式:

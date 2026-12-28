@@ -14,7 +14,7 @@ import (
 	"github.com/imohiyoko/iam/shared/plugin"
 )
 
-// keysCmd は KeyStore の鍵の組を作り、KMS で包む・戻す（ADR 0154）。
+// keysCmd は KeyStore の鍵の組を作り、KMS で包む・戻す（ADR 0155）。
 func keysCmd(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	const use = "usage: iam keys generate -out keys.json [-config iam.yaml]\n" +
 		"       iam keys wrap -config iam.yaml -in keys.json -out keys.wrapped.json\n" +

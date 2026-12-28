@@ -1,4 +1,4 @@
-// Package vault は HashiCorp Vault（と OpenBao）の Transit で包んだ鍵の組を読む KeyStore のアダプタ（ADR 0154）。
+// Package vault は HashiCorp Vault（と OpenBao）の Transit で包んだ鍵の組を読む KeyStore のアダプタ（ADR 0155）。
 //
 // 設定: address（https）、key（Transit の鍵の名前）、mount（既定 transit）、namespace、ca_file（独自の CA の PEM）、
 // token_env か token_file（どちらか 1 つ。Vault Agent が書いたファイルなど）と、wrapped の path か variable。

@@ -47,7 +47,7 @@ ephemeral:
 keystore:
   driver: file
   path: keys.json # `iam keys generate -out keys.json` で作る。失うとデータを復号できない
-  # KMS で包んだ鍵を使う（平文の鍵をディスクに置かない。ADR 0154、docs/operations.md 2章）は、上の keystore を次のどれかに置き換える。
+  # KMS で包んだ鍵を使う（平文の鍵をディスクに置かない。ADR 0155、docs/operations.md 2章）は、上の keystore を次のどれかに置き換える。
   # path の代わりに variable（環境変数の名前）でもよい。包むのは `iam keys generate -config` か `iam keys wrap -config`:
   # keystore: # 資格情報は AWS SDK の標準の順で探す。サーバーの権限は kms:Decrypt だけでよい
   #   driver: awskms

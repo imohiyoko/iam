@@ -1,4 +1,4 @@
-// Package awskms は AWS KMS で包んだ鍵の組を読む KeyStore のアダプタ（ADR 0154）。
+// Package awskms は AWS KMS で包んだ鍵の組を読む KeyStore のアダプタ（ADR 0155）。
 //
 // 設定: key（対称鍵の ARN・ID・エイリアス）、region（省けば AWS の標準の決め方）と、wrapped の path か variable。
 // 資格情報は AWS SDK の標準の順（環境変数、IRSA、ECS、EC2 のロールなど）で探し、iam の設定には書かない。
