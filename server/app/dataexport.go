@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/imohiyoko/iam/account/export"
+	"github.com/imohiyoko/iam/authn/accesshistory"
 	"github.com/imohiyoko/iam/authn/sessionbinding"
 	"github.com/imohiyoko/iam/authz/manage"
 	"github.com/imohiyoko/iam/authz/role"
@@ -115,29 +117,39 @@ var exportSections = []exportSection{
 	{"activity", "", publicServer.exportActivity},
 }
 
-// exportAccessHistory はアクセス履歴を新しい順に、上限まで続きも読んで返す。
-func (s publicServer) exportAccessHistory(ctx context.Context, _ auth) (any, error) {
-	out := struct {
-		Entries   []publicapi.AccessHistoryEntry `json:"entries"`
-		Truncated bool                           `json:"truncated"`
-	}{Entries: []publicapi.AccessHistoryEntry{}}
-	limit := maxAccessHistoryPage
-	for p := (publicapi.ListMyAccessHistoryParams{Limit: &limit}); ; {
-		r, err := s.ListMyAccessHistory(ctx, publicapi.ListMyAccessHistoryRequestObject{Params: p})
-		v, err := section[publicapi.ListMyAccessHistory200JSONResponse, publicapi.ListMyAccessHistory404JSONResponse](r, err)
-		if v == nil || err != nil {
-			return nil, err
+// exportAccessHistory はアクセス履歴を新しい順に、上限まで続きも読んで返す。復号できない行は、本人の API と同じく飛ばすが、数を残す
+// （1行のために書き出しの全部を断らず、欠けていることは分かるように）。
+func (s publicServer) exportAccessHistory(ctx context.Context, au auth) (any, error) {
+	if s.a.accessHistory == nil {
+		return nil, nil
+	}
+	return s.collectAccessHistory(ctx, au.PrincipalID, maxExportHistory)
+}
+
+type exportHistory struct {
+	Entries    []publicapi.AccessHistoryEntry `json:"entries"`
+	Truncated  bool                           `json:"truncated"`
+	Unreadable int                            `json:"unreadable,omitempty"`
+}
+
+func (s publicServer) collectAccessHistory(ctx context.Context, userID string, limit int) (exportHistory, error) {
+	out := exportHistory{Entries: []publicapi.AccessHistoryEntry{}}
+	q := accesshistory.Query{Unreadable: &out.Unreadable}
+	for {
+		q.Limit = min(maxAccessHistoryPage, limit-len(out.Entries))
+		page, err := s.accessHistoryPage(ctx, userID, q)
+		if err != nil {
+			return exportHistory{}, err
 		}
-		page := v.(publicapi.ListMyAccessHistory200JSONResponse)
 		out.Entries = append(out.Entries, page.Entries...)
 		if page.NextCursor == nil {
 			return out, nil
 		}
-		if len(out.Entries) >= maxExportHistory {
+		if len(out.Entries) >= limit {
 			out.Truncated = true
 			return out, nil
 		}
-		p.After = page.NextCursor
+		q.After = *page.NextCursor
 	}
 }
 
@@ -193,6 +205,7 @@ type exportGroup struct {
 	ID         string     `json:"id"`
 	Name       string     `json:"name"`
 	OrgID      string     `json:"org_id"`
+	Direct     bool       `json:"direct"`
 	ValidFrom  *time.Time `json:"valid_from,omitempty"`
 	ValidUntil *time.Time `json:"valid_until,omitempty"`
 }
@@ -213,7 +226,8 @@ func (s publicServer) orgPublicIDs(ctx context.Context, tx port.Tx) func(id stri
 	}
 }
 
-// exportGroups は本人が直接所属する Org の Group を返す（有効期間の外の所属も）。realm 全体の Group は運営者の管理のためのもので、
+// exportGroups は本人が所属する Org の Group を返す。直接の所属は有効期間の外のものも、フィーチャー nested_groups が動いていれば、
+// 今効いている所属を通して含まれる Group も（direct が偽）入れる。realm 全体の Group は運営者の管理のためのもので、
 // 本人にはどの API でも見せていないので入れない。
 func (s publicServer) exportGroups(ctx context.Context, au auth) (any, error) {
 	if s.a.orgs == nil {
@@ -226,6 +240,7 @@ func (s publicServer) exportGroups(ctx context.Context, au auth) (any, error) {
 		if err != nil {
 			return err
 		}
+		seen, orgs := map[string]bool{}, map[string]bool{}
 		for _, g := range gs {
 			if g.OrgID == "" {
 				continue
@@ -234,7 +249,27 @@ func (s publicServer) exportGroups(ctx context.Context, au auth) (any, error) {
 			if err != nil {
 				return err
 			}
-			out = append(out, exportGroup{ID: g.PublicID, Name: g.Name, OrgID: o, ValidFrom: g.Valid.From, ValidUntil: g.Valid.Until})
+			out = append(out, exportGroup{ID: g.PublicID, Name: g.Name, OrgID: o, Direct: true, ValidFrom: g.Valid.From, ValidUntil: g.Valid.Until})
+			seen[g.PublicID], orgs[g.OrgID] = true, true
+		}
+		if !s.a.authz.NestedGroups {
+			return nil
+		}
+		for _, id := range slices.Sorted(maps.Keys(orgs)) {
+			ms, err := s.a.myGroups(ctx, tx, s.a.realm.ID, au.PrincipalID, id)
+			if err != nil {
+				return err
+			}
+			o, err := org(id)
+			if err != nil {
+				return err
+			}
+			for _, m := range ms {
+				if !seen[m.Id] {
+					seen[m.Id] = true
+					out = append(out, exportGroup{ID: m.Id, Name: m.Name, OrgID: o})
+				}
+			}
 		}
 		return nil
 	})
@@ -286,6 +321,9 @@ type exportPosture struct {
 
 // exportDevicePostures は SSF で受けた端末の準拠状態を返す（知らせた送信側は入れない）。
 func (s publicServer) exportDevicePostures(ctx context.Context, au auth) (any, error) {
+	if s.a.ssfRx == nil {
+		return nil, nil
+	}
 	out := []exportPosture{}
 	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		ps, err := tx.DevicePostures().ListByUser(ctx, s.a.realm.ID, au.PrincipalID)
@@ -294,9 +332,6 @@ func (s publicServer) exportDevicePostures(ctx context.Context, au auth) (any, e
 		}
 		return err
 	})
-	if len(out) == 0 {
-		return nil, err
-	}
 	return map[string]any{"device_postures": out}, err
 }
 

@@ -92,6 +92,23 @@ func TestNestedGroups(t *testing.T) {
 	if want := []string{all + "/nested", backend + "/direct", eng + "/nested"}; !slices.Equal(mine, want) {
 		t.Fatalf("my groups: %v, want %v", mine, want)
 	}
+	// 書き出し（ADR 0160）にも同じ Group が載る。
+	exported, err := publicServer{a: l.a}.exportGroups(t.Context(), l.authOf(t, samID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, g := range exported.(map[string]any)["groups"].([]exportGroup) {
+		if g.OrgID != acme {
+			t.Errorf("exported group: %+v", g)
+		}
+		out = append(out, g.ID+"/"+map[bool]string{true: "direct", false: "nested"}[g.Direct])
+	}
+	slices.Sort(out)
+	slices.Sort(mine)
+	if !slices.Equal(out, mine) {
+		t.Errorf("exported groups: %v, want %v", out, mine)
+	}
 	code, body = l.meDo(t, "GET", owner, base+"/groups/"+eng+"/members", nil)
 	if ms := body["members"].([]any); code != 200 || len(ms) != 1 || ms[0].(map[string]any)["principal_type"] != "group" || ms[0].(map[string]any)["principal_id"] != backend {
 		t.Fatalf("list members: %d %v", code, body)

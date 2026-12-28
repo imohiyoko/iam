@@ -1184,7 +1184,8 @@ paths:
         直近の本人確認が要る（`max_auth_age` と名前空間 `me` の要件 `me:data_export`。満たさなければ `401 reauthentication_required`）。
         `sections` の中身は同じ内容の `GET /v1/me/…` の応答と同じ形で、動いていないフィーチャーの項目は無い。アクセス履歴
         （`access_history`、10,000 件まで）と本人の操作の記録（`activity`、5,000 件まで）は新しい順で、上限で切ったら
-        `truncated` が真になる。秘密（パスワード・鍵・トークン）、ほかの人の情報、運営者の操作と停止の理由は入れない。
+        `truncated` が真になる。復号できずに飛ばした履歴があれば、その数が `unreadable` に入る。`impersonation_requests` は
+        `GET /v1/me/impersonation-requests` と同じく新しい 50 件まで。秘密（パスワード・鍵・トークン）、ほかの人の情報、運営者の操作と停止の理由は入れない。
         書き出しを `user.data_exported` として監査ログに残す。回数の上限はログインの `rate_limit.per_account` と同じ。
         動いていなければ 404。
       security:

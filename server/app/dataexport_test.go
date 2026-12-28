@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
@@ -11,9 +12,13 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/server/config"
+	"github.com/imohiyoko/iam/shared/audit"
+	"github.com/imohiyoko/iam/shared/eventlog"
 	"github.com/imohiyoko/iam/shared/feature"
+	"github.com/imohiyoko/iam/shared/port"
 )
 
 // 本人のデータの書き出し（ADR 0160）。
@@ -144,6 +149,10 @@ func TestDataExport(t *testing.T) {
 			t.Errorf("the export contains %q", s)
 		}
 	}
+	// 本人でない人（運営者）の操作は、記録に入らない。
+	if strings.Contains(string(out.Sections["activity"]), "terms.version_created") {
+		t.Errorf("activity has the operator's event: %s", out.Sections["activity"])
+	}
 	// 同じ中身の API と一致する（本人の API の応答をそのまま入れている）。
 	_, terms := l.meGet(t, cookie, "/v1/me/terms")
 	b, _ := json.Marshal(terms)
@@ -191,4 +200,74 @@ func TestDataExportOff(t *testing.T) {
 	if _, me := l.meGet(t, cookie, "/v1/me"); me["data_export"] != nil {
 		t.Errorf("me while off: %v", me)
 	}
+}
+
+// アクセス履歴は続きまで読み、上限を超えず、切ったことと読めない行の数を示す。
+func TestDataExportAccessHistory(t *testing.T) {
+	l := newProtectEnv(t, []string{feature.DataExport, feature.AccessHistory}, nil, nil)
+	l.login(t, "pat@example.com")
+	pub := l.userID(t, "pat@example.com")
+	ctx := context.Background()
+	var userID string
+	err := l.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		u, err := tx.Users().GetByPublicID(ctx, l.a.realm.ID, pub)
+		if err != nil {
+			return err
+		}
+		userID = u.ID
+		for range maxAccessHistoryPage + 4 { // ログインの1件と合わせて 205 件
+			if _, err := eventlog.Record(ctx, tx, l.a.deps.Clock, audit.Event{Type: "session.created", Result: audit.ResultSuccess, RealmID: l.a.realm.ID,
+				Actor: audit.Actor{Type: "user", ID: pub}, SessionID: "ses_x", IP: "192.0.2.1", Details: map[string]any{"sid": "ses_x"}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		n, err := l.a.accessHistory.Flush(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			break
+		}
+	}
+	const total = maxAccessHistoryPage + 5
+	s := publicServer{a: l.a}
+	for _, c := range []struct {
+		limit, want int
+		truncated   bool
+	}{{total + 1, total, false}, {total, total, false}, {total - 1, total - 1, true}, {3, 3, true}} {
+		got, err := s.collectAccessHistory(ctx, userID, c.limit)
+		if err != nil || len(got.Entries) != c.want || got.Truncated != c.truncated || got.Unreadable != 0 {
+			t.Errorf("limit %d: %d entries, truncated %v, unreadable %d, %v", c.limit, len(got.Entries), got.Truncated, got.Unreadable, err)
+		}
+	}
+	err = l.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		return tx.AccessHistory().Add(ctx, port.AccessHistoryEntry{ID: "ahe_broken", RealmID: l.a.realm.ID, UserID: userID, Seq: 1_000_000, Kind: "login",
+			Data: []byte("broken"), OccurredAt: l.a.deps.Clock.Now()})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.collectAccessHistory(ctx, userID, total); err != nil || len(got.Entries) != total || got.Truncated || got.Unreadable != 1 {
+		t.Errorf("with a broken row: %d entries, truncated %v, unreadable %d, %v", len(got.Entries), got.Truncated, got.Unreadable, err)
+	}
+}
+
+// authOf は公開 ID が pub のユーザーのセッションの代わり（主体だけを持つ）。
+func (l *loginEnv) authOf(t *testing.T, pub string) auth {
+	t.Helper()
+	var u port.User
+	err := l.a.deps.Storage.Tx(t.Context(), func(ctx context.Context, tx port.Tx) (err error) {
+		u, err = tx.Users().GetByPublicID(ctx, l.a.realm.ID, pub)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return auth{Validated: session.Validated{RealmID: u.RealmID, PrincipalType: port.PrincipalUser, PrincipalID: u.ID, PublicID: pub}}
 }

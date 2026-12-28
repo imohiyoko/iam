@@ -86,12 +86,24 @@ func (s publicServer) ListMyAccessHistory(ctx context.Context, req publicapi.Lis
 	if code != "" {
 		return publicapi.ListMyAccessHistory400JSONResponse{BadRequestJSONResponse: publicapi.BadRequestJSONResponse{Error: code}}, nil
 	}
+	out, err := s.accessHistoryPage(ctx, au.PrincipalID, q)
+	if errors.Is(err, accesshistory.ErrInvalidCursor) {
+		return publicapi.ListMyAccessHistory400JSONResponse{BadRequestJSONResponse: publicapi.BadRequestJSONResponse{Error: "invalid_cursor"}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// accessHistoryPage は本人の履歴の1ページ。書き出し（ADR 0160）も使う。
+func (s publicServer) accessHistoryPage(ctx context.Context, userID string, q accesshistory.Query) (publicapi.ListMyAccessHistory200JSONResponse, error) {
 	var entries []accesshistory.Entry
 	var next string
 	names := map[string]string{}
 	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
-		if entries, next, err = s.a.accessHistory.List(ctx, tx, s.a.realm.ID, au.PrincipalID, q); err != nil {
+		if entries, next, err = s.a.accessHistory.List(ctx, tx, s.a.realm.ID, userID, q); err != nil {
 			return err
 		}
 		for _, e := range entries {
@@ -113,11 +125,8 @@ func (s publicServer) ListMyAccessHistory(ctx context.Context, req publicapi.Lis
 		}
 		return nil
 	})
-	if errors.Is(err, accesshistory.ErrInvalidCursor) {
-		return publicapi.ListMyAccessHistory400JSONResponse{BadRequestJSONResponse: publicapi.BadRequestJSONResponse{Error: "invalid_cursor"}}, nil
-	}
 	if err != nil {
-		return nil, err
+		return publicapi.ListMyAccessHistory200JSONResponse{}, err
 	}
 	out := publicapi.ListMyAccessHistory200JSONResponse{Entries: make([]publicapi.AccessHistoryEntry, 0, len(entries))}
 	for _, e := range entries {

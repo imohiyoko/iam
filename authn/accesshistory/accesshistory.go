@@ -673,6 +673,8 @@ type Query struct {
 	ProxyOnly   bool
 	UnusualOnly bool
 	Limit       int
+	// Unreadable は nil でなければ、復号できずに飛ばした行の数を足す。
+	Unreadable *int
 }
 
 // ErrInvalidCursor はカーソルが読めないこと（ほかの人のカーソル、壊れた値）。
@@ -738,6 +740,9 @@ func (s *Service) List(ctx context.Context, tx port.Tx, realmID, userID string, 
 		d, err := s.open(ctx, tx, r)
 		if err != nil {
 			s.logger().WarnContext(ctx, "access history: unreadable entry", "id", r.ID, "error", err)
+			if q.Unreadable != nil {
+				*q.Unreadable++
+			}
 			continue
 		}
 		out = append(out, Entry{ID: r.ID, Seq: r.Seq, Kind: r.Kind, SID: r.SID, ClientID: r.ClientID, Proxy: r.Proxy, Unusual: r.Unusual,
