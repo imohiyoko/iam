@@ -309,6 +309,9 @@ type IDs struct {
 type Server struct {
 	PublicAddr string `yaml:"public_addr"`
 	AdminAddr  string `yaml:"admin_addr"`
+	// MetricsAddr はメトリクス（Prometheus の形式。GET /metrics）の待ち受け。空なら集めず、待ち受けない。認証が無いので、内部の
+	// ネットワークだけに出す（ADR 0157）。
+	MetricsAddr string `yaml:"metrics_addr"`
 	// MultiInstance は複数インスタンスで動かすか。true なら共有できる EphemeralStore を必須にする。
 	MultiInstance bool `yaml:"multi_instance"`
 	// ClockSkewWarn は DB との時刻のずれの警告のしきい値（design.md 2.7）。
@@ -1192,6 +1195,9 @@ func (c Config) Validate() error {
 		problems = append(problems, "server.public_addr and server.admin_addr are required")
 	} else if c.Server.PublicAddr == c.Server.AdminAddr {
 		problems = append(problems, "server.public_addr and server.admin_addr must differ")
+	}
+	if a := c.Server.MetricsAddr; a != "" && (a == c.Server.PublicAddr || a == c.Server.AdminAddr || a == c.Server.ClientCertificates.MTLSAddr) {
+		problems = append(problems, "server.metrics_addr must differ from public_addr, admin_addr and client_certificates.mtls_addr")
 	}
 	if u := c.Server.PublicURL; u != "" && !validOrigin(u, c.Dev) {
 		problems = append(problems, "server.public_url must be an https origin (http only with dev: true)")

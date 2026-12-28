@@ -22,6 +22,8 @@ type DomainRechecker struct {
 	Interval time.Duration
 	Batch    int
 	Log      *slog.Logger
+	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0157）。nil でもよい。
+	Observe func(error)
 }
 
 // Rechecked は1回の確かめ直しの件数。
@@ -34,10 +36,14 @@ func (r *DomainRechecker) Run(ctx context.Context) {
 	t := time.NewTicker(r.Interval)
 	defer t.Stop()
 	for {
-		if n, err := r.Sweep(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		n, err := r.Sweep(ctx)
+		if err != nil && !errors.Is(err, context.Canceled) {
 			r.logger().Warn("org domain recheck failed", "error", err)
 		} else if n.Unverified > 0 || n.Failed > 0 {
 			r.logger().Info("org domain recheck", "checked", n.Checked, "unverified", n.Unverified, "failed", n.Failed)
+		}
+		if r.Observe != nil {
+			r.Observe(err)
 		}
 		select {
 		case <-ctx.Done():

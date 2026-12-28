@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -128,16 +129,17 @@ func runE2E(t *testing.T, dir, adapters string) {
 	if err := run(ctx, []string{"keys", "generate", "-out", keys}, &out, &out); err != nil {
 		t.Fatal(err)
 	}
+	metricsAddr := freeAddr(t)
 	s := &e2eServer{pub: freeAddr(t), adm: freeAddr(t), logs: &syncBuffer{}, seen: map[string]string{}}
 	cfgPath := filepath.Join(dir, "iam.yaml")
 	cfg := fmt.Sprintf(`dev: true
-server: {public_addr: %q, admin_addr: %q, public_url: "http://localhost:%s"}
+server: {public_addr: %q, admin_addr: %q, metrics_addr: %q, public_url: "http://localhost:%s"}
 %skeystore: {driver: file, path: %q}
 event_sink: {driver: stdout}
 notifier: {driver: dev}
 outbox: {interval: 50ms}
 security: {operator: {require_passkey: false}} # 運営者の passkey は TestOperatorCreateThenAdminAPI で通す
-`, s.pub, s.adm, s.pub[strings.LastIndex(s.pub, ":")+1:], adapters, keys)
+`, s.pub, s.adm, metricsAddr, s.pub[strings.LastIndex(s.pub, ":")+1:], adapters, keys)
 	if err := os.WriteFile(cfgPath, []byte(cfg), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -273,6 +275,37 @@ security: {operator: {require_passkey: false}} # 運営者の passkey は TestOp
 	for _, c := range s.codes {
 		if strings.Contains(stdout.String(), `"`+c+`"`) {
 			t.Fatalf("email code %s reached the event sink", c)
+		}
+	}
+
+	// メトリクス（ADR 0157）は専用の待ち受けだけに、この構成の Storage・EphemeralStore の様子を出す。
+	resp, err := http.Get("http://" + metricsAddr + "/metrics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("metrics: %d %v", resp.StatusCode, err)
+	}
+	for _, want := range []string{
+		`iam_http_requests_total{code="200",listener="public",method="POST",route="/v1/login/email:start"} `,
+		`iam_events_total{result="success",type="login.succeeded"} `, `iam_outbox_messages_total{outcome="delivered",topic="audit"} `,
+		`iam_ephemeral_operations_total{operation="incr",outcome="ok"} `, `iam_storage_transactions_total{outcome="error"} 0`,
+		`go_sql_open_connections{db_name="storage"} `, `iam_job_runs_total{name="scheduler",outcome="success"} `,
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("metrics: missing %s", want)
+		}
+	}
+	for _, private := range []string{aliceID, "example.com", "127.0.0.1"} {
+		if strings.Contains(string(b), private) {
+			t.Errorf("metrics contain %q", private)
+		}
+	}
+	for _, base := range []string{pub, adm} {
+		if status, _ := getJSON(t, base+"/metrics", op); status != 404 {
+			t.Errorf("%s/metrics: %d", base, status)
 		}
 	}
 }
