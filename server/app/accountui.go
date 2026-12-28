@@ -62,6 +62,12 @@ func loadAccountUI(a *App, files fs.FS) *accountUI {
 	return u
 }
 
+// unhashedAsset は、名前に中身のハッシュが入らないファイルかを返す（長くキャッシュさせない）。
+// licenses.txt は画面に束ねた依存のライセンス文。
+func unhashedAsset(name string) bool {
+	return name == "display-init.js" || name == "licenses.txt"
+}
+
 // isAccountUI は本人の画面のパスかを返す。
 func isAccountUI(p string) bool {
 	return p == "/account" || strings.HasPrefix(p, accountPrefix) || p == authLoginPath
@@ -110,7 +116,7 @@ func (u *accountUI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if file == "display-init.js" {
+	if unhashedAsset(file) {
 		w.Header().Set("Cache-Control", "public, max-age=300")
 	} else {
 		// ビルドしたファイルの名前には中身のハッシュが入る

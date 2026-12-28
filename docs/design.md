@@ -1473,6 +1473,7 @@ govulncheck、OSV-Scanner、Dependabot / Renovate、staticcheck、gosec、CodeQL
 署名（Sigstore / cosign）、SBOM、SLSA provenance。再現可能ビルドを目指す。
 
 - 公式イメージは全部入りと最小構成（`build/minimal.yaml`）。タグで GHCR に出し、cosign のキーレス署名、SBOM、provenance を付ける（`.github/workflows/release.yml`、ADR 0073）
+- 依存先のライセンス文を `THIRD_PARTY_LICENSES.txt` にまとめ、イメージ（`/usr/share/iam/`）とリリースに入れる。`scripts/licenses` がバイナリのビルド情報から依存を読んで集め、ライセンス文の無い依存があればビルドを失敗させる。画面の JavaScript の分は、画面と一緒に `assets/licenses.txt` でも配る
 
 ### 13.9 成熟度
 

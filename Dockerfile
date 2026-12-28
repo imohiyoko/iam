@@ -31,11 +31,17 @@ RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/g
     else \
       go build -trimpath -ldflags "-X main.version=$VERSION" -o /out/iam .; \
     fi && \
-    /out/iam version -manifest > /out/manifest.json
+    /out/iam version -manifest > /out/manifest.json && \
+    cd /src && \
+    go run ./scripts/licenses -o /out/THIRD_PARTY_LICENSES.txt \
+      -web server/app/accountweb/assets/licenses.txt -web server/app/consoleweb/assets/licenses.txt /out/iam
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=build /out/iam /usr/local/bin/iam
 COPY --from=build /out/manifest.json /usr/share/iam/manifest.json
+# iam のライセンスと、バイナリに入っている依存先のライセンス文（design.md 13.8）
+COPY LICENSE /usr/share/iam/LICENSE
+COPY --from=build /out/THIRD_PARTY_LICENSES.txt /usr/share/iam/THIRD_PARTY_LICENSES.txt
 USER nonroot:nonroot
 EXPOSE 8080 8081
 ENTRYPOINT ["/usr/local/bin/iam"]

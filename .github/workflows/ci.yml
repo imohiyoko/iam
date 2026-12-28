@@ -110,6 +110,14 @@ jobs:
         run: |
           docker build --build-arg BUILD_SPEC=build/minimal.yaml --build-arg VERSION=ci -t iam:minimal .
           docker run --rm iam:minimal version
+          # 依存先のライセンス文が入っている（design.md 13.8）
+          id=$(docker create iam:minimal)
+          docker cp "$id:/usr/share/iam/THIRD_PARTY_LICENSES.txt" /tmp/licenses.txt
+          docker cp "$id:/usr/share/iam/LICENSE" /tmp/LICENSE
+          docker rm "$id"
+          grep -q '^github.com/jackc/pgx/v5@' /tmp/licenses.txt
+          grep -q '^## react-dom ' /tmp/licenses.txt
+          cmp LICENSE /tmp/LICENSE
 
   web:
     # 本人の画面（web/account）と運営者の画面（web/console）を型を確かめてビルドし、埋め込んだバイナリで配れることを確かめる（ADR 0144）。
@@ -146,6 +154,13 @@ jobs:
           test -f server/app/accountweb/index.html
           test -f server/app/consoleweb/index.html
           go test -count=1 -run 'TestAccountUI|TestAdminConsole' ./server/app/
+      - name: third-party licenses
+        # 全部入りのバイナリと利用者の CLI の依存に、ライセンス文の見つからないものが無い（リリースと同じ手順。design.md 13.8）
+        run: |
+          (cd cmd/iam && go build -o /tmp/dist/iam .)
+          for os in linux darwin windows; do (cd cmd/iam-cli && CGO_ENABLED=0 GOOS=$os go build -o /tmp/dist/iam-cli-$os .); done
+          go run ./scripts/licenses -o /tmp/licenses.txt \
+            -web server/app/accountweb/assets/licenses.txt -web server/app/consoleweb/assets/licenses.txt /tmp/dist/*
 
   lint:
     runs-on: ubuntu-latest

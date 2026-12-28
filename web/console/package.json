@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@imohiyoko/ui": "https://github.com/imohiyoko/imohiyoko-ui/releases/download/v0.2.0/imohiyoko-ui-0.2.0.tgz",
+    "@imohiyoko/ui": "https://github.com/imohiyoko/imohiyoko-ui/releases/download/v0.3.1/imohiyoko-ui-0.3.1.tgz",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
