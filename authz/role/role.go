@@ -29,8 +29,10 @@ const (
 	PermSessionsRevoke     = "sessions:revoke"
 	PermUsersCreate        = "users:create"
 	PermUsersLoginLink     = "users:login_link"
-	PermConnectionsManage  = "connections:manage"
-	PermPIIRead            = "pii:read"
+	// PermUsersImport は他の認証基盤の利用者を、パスワードのハッシュごと取り込むこと（ADR 0154）。
+	PermUsersImport       = "users:import"
+	PermConnectionsManage = "connections:manage"
+	PermPIIRead           = "pii:read"
 	// PermCredentialsRevoke はユーザーの認証情報の一覧と無効化（4.6）。
 	PermCredentialsRevoke = "credentials:revoke"
 	// PermSuspensionsRead は停止の一覧（4.7）。
@@ -148,11 +150,11 @@ func suspend(categories ...string) []string {
 }
 
 var builtin = map[string][]string{
-	RealmOwner: append([]string{PermAuditRead, PermAuditReadClientData, PermEventSubscriptionsManage, PermRealmsManage, PermRiskTypesManage, PermRiskWrite, PermRequirementsManage, PermAttributesManage, PermAttributesRead, PermAttributesWrite, PermServiceAccountsManage, PermClientsManage, PermSigningKeysRotate, PermRolesManage, PermGroupsManage, PermAuthzCheck, PermOrgsCreate, PermOrgsRead, PermOrgsUpdate, PermOrgsDelete, PermUsersDelete, PermUsersLegalHold, PermSessionsRevoke, PermUsersCreate, PermUsersUpdate, PermUsersRecover, PermUsersLoginLink, PermConnectionsManage, PermPIIRead,
+	RealmOwner: append([]string{PermAuditRead, PermAuditReadClientData, PermEventSubscriptionsManage, PermRealmsManage, PermRiskTypesManage, PermRiskWrite, PermRequirementsManage, PermAttributesManage, PermAttributesRead, PermAttributesWrite, PermServiceAccountsManage, PermClientsManage, PermSigningKeysRotate, PermRolesManage, PermGroupsManage, PermAuthzCheck, PermOrgsCreate, PermOrgsRead, PermOrgsUpdate, PermOrgsDelete, PermUsersDelete, PermUsersLegalHold, PermSessionsRevoke, PermUsersCreate, PermUsersImport, PermUsersUpdate, PermUsersRecover, PermUsersLoginLink, PermConnectionsManage, PermPIIRead,
 		PermCredentialsRevoke, PermSuspensionsAny, PermUsersRead, PermSessionsRead, PermRolesRead, PermGroupsRead, PermConnectionsRead, PermSigningKeysRead, PermUsersEmails,
 		PermUsersImpersonate, PermUsersApproveImpersonation, PermPersonalAccessTokensManage, PermSSFManage, PermPermissionCatalogsManage, PermEntitlementsManage},
 		suspend("tos_violation", "customer_request", "security_risk", "billing")...),
-	RealmAdmin: append([]string{PermAuditRead, PermAttributesRead, PermAttributesWrite, PermServiceAccountsManage, PermGroupsManage, PermAuthzCheck, PermOrgsCreate, PermOrgsRead, PermOrgsUpdate, PermOrgsDelete, PermUsersDelete, PermSessionsRevoke, PermUsersCreate, PermUsersUpdate, PermUsersRecover, PermUsersLoginLink, PermCredentialsRevoke,
+	RealmAdmin: append([]string{PermAuditRead, PermAttributesRead, PermAttributesWrite, PermServiceAccountsManage, PermGroupsManage, PermAuthzCheck, PermOrgsCreate, PermOrgsRead, PermOrgsUpdate, PermOrgsDelete, PermUsersDelete, PermSessionsRevoke, PermUsersCreate, PermUsersImport, PermUsersUpdate, PermUsersRecover, PermUsersLoginLink, PermCredentialsRevoke,
 		PermUsersRead, PermSessionsRead, PermRolesRead, PermGroupsRead, PermConnectionsRead, PermUsersEmails},
 		suspend("tos_violation", "customer_request")...),
 	RealmSecurity: append([]string{PermAuditRead, PermAuditReadClientData, PermSessionsRevoke, PermCredentialsRevoke, PermUsersRead, PermSessionsRead, PermRolesRead, PermGroupsRead, PermConnectionsRead, PermSigningKeysRead, PermSSFManage},

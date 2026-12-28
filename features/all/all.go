@@ -58,6 +58,7 @@ import (
 	_ "github.com/imohiyoko/iam/features/standardclaims"
 	_ "github.com/imohiyoko/iam/features/takeoverresponse"
 	_ "github.com/imohiyoko/iam/features/tokenexchange"
+	_ "github.com/imohiyoko/iam/features/userimport"
 	_ "github.com/imohiyoko/iam/features/warnings"
 	_ "github.com/imohiyoko/iam/features/workloadidentity"
 	_ "github.com/imohiyoko/iam/features/wsfed"

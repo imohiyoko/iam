@@ -75,7 +75,7 @@ func (*Method) Info() port.MethodInfo {
 
 // Data は方式固有のデータ（コアが暗号化して置く）。
 type Data struct {
-	// Hash は argon2id の PHC 文字列。
+	// Hash は argon2id の PHC 文字列。他の認証基盤から移したものは、初めてのログインまで元の形式のまま（ADR 0154）。
 	Hash string `json:"hash"`
 }
 
@@ -140,7 +140,7 @@ func (m *Method) Matches(c port.MethodCredential, current string) error {
 	if len(current) > MaxInputBytes {
 		return ErrCurrentPassword
 	}
-	ok, _, err := Verify(Normalize(current), h, m.params())
+	ok, _, err := verifyInput(current, h, m.params())
 	if err != nil {
 		return err
 	}
@@ -165,7 +165,7 @@ func (*Method) Begin(_ context.Context, env port.MethodEnv, _ port.MethodRequest
 }
 
 // Complete はメールアドレスで本人を引き当て、パスワードを照合する。アカウントが無いときも同じ重さの照合をしてから失敗する。
-// ハッシュのパラメータが古ければ、作り直して比較と交換で書く。
+// ハッシュのパラメータが古いか、他の認証基盤から移した形式なら、argon2id で作り直して比較と交換で書く。
 func (m *Method) Complete(ctx context.Context, env port.MethodEnv, in port.MethodRequest) (port.MethodResult, error) {
 	if env.Usage != port.UsageFirstFactor || env.Users == nil {
 		return port.MethodResult{}, rejected("only the first factor is supported")
@@ -204,7 +204,7 @@ func (m *Method) Complete(ctx context.Context, env port.MethodEnv, in port.Metho
 	if cred == nil {
 		hash = m.dummyHash()
 	}
-	ok, rehash, err := Verify(pw, hash, m.params())
+	ok, rehash, err := verifyInput(req.Password, hash, m.params())
 	switch {
 	case cred == nil:
 		return port.MethodResult{}, rejected("no account or no password")

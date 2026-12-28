@@ -118,6 +118,49 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
 
+  /v1/admin/users:import:
+    post:
+      operationId: importUsers
+      summary: 他の認証基盤の利用者を、パスワードのハッシュごと取り込む（ADR 0154）
+      description: |
+        権限 `users:import`。1 回に 100 人まで。1 人ずつ別に取り込み、`results` を `users` と同じ順に返す（失敗した人がいても `200`。
+        ほかの人には影響しない）。既にいるユーザーには触れず、`email_exists` とその人の `user_id` を返すので、応答を受け取れなければ
+        同じ内容で呼び直してよい。
+        取り込んだパスワードは、本人が初めてログインしたときに argon2id で作り直す。
+        `password_hash` に使えるのは、bcrypt（`$2a$`・`$2b$`・`$2y$`、コスト 14 まで）と、PHC 文字列の `argon2id`・`argon2i`・
+        `pbkdf2-sha1`・`pbkdf2-sha256`・`pbkdf2-sha512`・`scrypt`。
+        人数が 0 か 100 を超えれば `400 invalid_request`、realm の `verified_via` に `admin` が無ければ
+        `400 verification_method_disabled`。フィーチャー `user_import` が動いていなければ `404 user_import_disabled`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [users]
+              properties:
+                users:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { $ref: "#/components/schemas/ImportUser" }
+      responses:
+        "200":
+          description: 1 人ずつの結果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: { $ref: "#/components/schemas/ImportUserResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /v1/admin/users/{id}:login_link:
     post:
       operationId: issueLoginLink
@@ -5116,6 +5159,26 @@ components:
         valid_until: { type: string, format: date-time }
         deletion_scheduled_at: { type: string, format: date-time, description: 削除の予定（猶予期間の終わり） }
         legal_hold: { type: boolean }
+    ImportUser:
+      type: object
+      required: [email, email_verified]
+      properties:
+        external_id: { type: string, maxLength: 255, description: 前の基盤での ID。保存せず、結果にそのまま返す }
+        email: { type: string, maxLength: 254 }
+        email_verified: { type: boolean, description: 前の基盤で所有の確認が済んでいるか。false なら取り込まない }
+        disabled: { type: boolean, description: 前の基盤で止められているか。true なら取り込まない }
+        password_hash: { type: string, maxLength: 1024, description: 省けばパスワードなしで登録する }
+    ImportUserResult:
+      type: object
+      description: 取り込んだら `user_id`、取り込めなければ `error`（`email_exists` なら既にいる人の `user_id` も）
+      properties:
+        external_id: { type: string }
+        user_id: { type: string, description: 公開のユーザー ID }
+        error:
+          type: string
+          description: |
+            `invalid_email`・`invalid_external_id`・`email_not_verified`・`user_disabled`・`password_hash_unsupported`・
+            `email_exists`・`unavailable`（一時的な失敗。呼び直す）
     AdminUserSummary:
       type: object
       required: [id, status, suspended, created_at]

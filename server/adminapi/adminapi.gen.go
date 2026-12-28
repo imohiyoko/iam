@@ -2598,6 +2598,33 @@ type ImpersonationRequests struct {
 	Requests []ImpersonationRequest `json:"requests"`
 }
 
+// ImportUser defines model for ImportUser.
+type ImportUser struct {
+	// Disabled 前の基盤で止められているか。true なら取り込まない
+	Disabled *bool  `json:"disabled,omitempty"`
+	Email    string `json:"email"`
+
+	// EmailVerified 前の基盤で所有の確認が済んでいるか。false なら取り込まない
+	EmailVerified bool `json:"email_verified"`
+
+	// ExternalId 前の基盤での ID。保存せず、結果にそのまま返す
+	ExternalId *string `json:"external_id,omitempty"`
+
+	// PasswordHash 省けばパスワードなしで登録する
+	PasswordHash *string `json:"password_hash,omitempty"`
+}
+
+// ImportUserResult 取り込んだら `user_id`、取り込めなければ `error`（`email_exists` なら既にいる人の `user_id` も）
+type ImportUserResult struct {
+	// Error `invalid_email`・`invalid_external_id`・`email_not_verified`・`user_disabled`・`password_hash_unsupported`・
+	// `email_exists`・`unavailable`（一時的な失敗。呼び直す）
+	Error      *string `json:"error,omitempty"`
+	ExternalId *string `json:"external_id,omitempty"`
+
+	// UserId 公開のユーザー ID
+	UserId *string `json:"user_id,omitempty"`
+}
+
 // LDAPConnectionInfo defines model for LDAPConnectionInfo.
 type LDAPConnectionInfo struct {
 	ActiveDirectory bool     `json:"active_directory"`
@@ -4341,6 +4368,11 @@ type IssueRecoveryLinkJSONBody struct {
 	TtlSeconds *int   `json:"ttl_seconds,omitempty"`
 }
 
+// ImportUsersJSONBody defines parameters for ImportUsers.
+type ImportUsersJSONBody struct {
+	Users []ImportUser `json:"users"`
+}
+
 // ListVCICredentialsParams defines parameters for ListVCICredentials.
 type ListVCICredentialsParams struct {
 	UserId string `form:"user_id" json:"user_id"`
@@ -4570,6 +4602,9 @@ type IssueRecoveryLinkJSONRequestBody IssueRecoveryLinkJSONBody
 
 // SetUserRiskJSONRequestBody defines body for SetUserRisk for application/json ContentType.
 type SetUserRiskJSONRequestBody = RiskUpdate
+
+// ImportUsersJSONRequestBody defines body for ImportUsers for application/json ContentType.
+type ImportUsersJSONRequestBody ImportUsersJSONBody
 
 // CreateVCICredentialConfigurationJSONRequestBody defines body for CreateVCICredentialConfiguration for application/json ContentType.
 type CreateVCICredentialConfigurationJSONRequestBody = VCICredentialConfigurationInput
@@ -5140,6 +5175,9 @@ type ServerInterface interface {
 	// UnlockUser ユーザーのロック・待ち時間・失敗の回数を消す（フィーチャー account_lockout。ADR 0105）
 	// (POST /v1/admin/users/{id}:unlock)
 	UnlockUser(w http.ResponseWriter, r *http.Request, id string)
+	// ImportUsers 他の認証基盤の利用者を、パスワードのハッシュごと取り込む（ADR 0154）
+	// (POST /v1/admin/users:import)
+	ImportUsers(w http.ResponseWriter, r *http.Request)
 	// ListVCICredentialConfigurations OpenID4VCI の資格情報の定義の一覧（iam が発行者。ADR 0119）
 	// (GET /v1/admin/vci/credential-configurations)
 	ListVCICredentialConfigurations(w http.ResponseWriter, r *http.Request)
@@ -10026,6 +10064,20 @@ func (siw *ServerInterfaceWrapper) UnlockUser(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ImportUsers operation middleware
+func (siw *ServerInterfaceWrapper) ImportUsers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportUsers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListVCICredentialConfigurations operation middleware
 func (siw *ServerInterfaceWrapper) ListVCICredentialConfigurations(w http.ResponseWriter, r *http.Request) {
 
@@ -10614,6 +10666,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/notifications/{id}:claim", wrapper.ClaimNotification)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users", wrapper.CreateUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users:import", wrapper.ImportUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}:login_link", wrapper.IssueLoginLink)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}:recovery_link", wrapper.IssueRecoveryLink)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/users/{id}/lockout", wrapper.GetUserLockout)
@@ -24396,6 +24449,86 @@ func (response UnlockUser404JSONResponse) VisitUnlockUserResponse(w http.Respons
 	return err
 }
 
+type ImportUsersRequestObject struct {
+	Body *ImportUsersJSONRequestBody
+}
+
+type ImportUsersResponseObject interface {
+	VisitImportUsersResponse(w http.ResponseWriter) error
+}
+
+type ImportUsers200JSONResponse struct {
+	Results []ImportUserResult `json:"results"`
+}
+
+func (response ImportUsers200JSONResponse) VisitImportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportUsers400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ImportUsers400JSONResponse) VisitImportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportUsers401JSONResponse Error
+
+func (response ImportUsers401JSONResponse) VisitImportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportUsers403JSONResponse Error
+
+func (response ImportUsers403JSONResponse) VisitImportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportUsers404JSONResponse Error
+
+func (response ImportUsers404JSONResponse) VisitImportUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListVCICredentialConfigurationsRequestObject struct {
 }
 
@@ -26392,6 +26525,9 @@ type StrictServerInterface interface {
 	// UnlockUser ユーザーのロック・待ち時間・失敗の回数を消す（フィーチャー account_lockout。ADR 0105）
 	// (POST /v1/admin/users/{id}:unlock)
 	UnlockUser(ctx context.Context, request UnlockUserRequestObject) (UnlockUserResponseObject, error)
+	// ImportUsers 他の認証基盤の利用者を、パスワードのハッシュごと取り込む（ADR 0154）
+	// (POST /v1/admin/users:import)
+	ImportUsers(ctx context.Context, request ImportUsersRequestObject) (ImportUsersResponseObject, error)
 	// ListVCICredentialConfigurations OpenID4VCI の資格情報の定義の一覧（iam が発行者。ADR 0119）
 	// (GET /v1/admin/vci/credential-configurations)
 	ListVCICredentialConfigurations(ctx context.Context, request ListVCICredentialConfigurationsRequestObject) (ListVCICredentialConfigurationsResponseObject, error)
@@ -31690,6 +31826,37 @@ func (sh *strictHandler) UnlockUser(w http.ResponseWriter, r *http.Request, id s
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UnlockUserResponseObject); ok {
 		if err := validResponse.VisitUnlockUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportUsers operation middleware
+func (sh *strictHandler) ImportUsers(w http.ResponseWriter, r *http.Request) {
+	var request ImportUsersRequestObject
+
+	var body ImportUsersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ImportUsers(ctx, request.(ImportUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportUsersResponseObject); ok {
+		if err := validResponse.VisitImportUsersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

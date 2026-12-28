@@ -59,6 +59,8 @@ commands:
                                     運営者を作り、1回限りのログイン用リンクのトークンを表示する
   service-account create -config iam.yaml -name <name> [-role system:notification_delivery]
                                     サービスアカウントを作り、API キーを1回だけ表示する
+  users import -config iam.yaml [-format jsonl|keycloak|auth0] [-out results.jsonl] [-dry-run] <file>...
+                                    他の認証基盤の利用者を、パスワードのハッシュごと取り込む（フィーチャー user_import）
 `
 
 func main() {
@@ -88,6 +90,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		return features(ctx, args[1:], stdout, stderr)
 	case "service-account":
 		return serviceAccountCmd(ctx, args[1:], stdout, stderr)
+	case "users":
+		return usersCmd(ctx, args[1:], stdout, stderr)
 	case "storage":
 		return storageCmd(ctx, args[1:], stdout, stderr)
 	case "build":
