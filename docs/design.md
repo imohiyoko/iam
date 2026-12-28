@@ -33,7 +33,7 @@ iam/
 ├── authz/      # Group、Role、Permission、判定（ポートを定義）
 ├── entitlements/  # 課金のプラン、利用権、シートの割り当て（IAM の外の領域。ADR 0131）
 ├── shared/     # ID 型、エラー型、監査ログなど最小限
-├── adapters/   # ポートの実装：storage/{sqlite,postgres,mysql} ephemeral/{memory,redis} notifier/{webhook,dev} keystore/{file,env,awskms,gcpkms,vault}
+├── adapters/   # ポートの実装：storage/{sqlite,postgres,mysql} ephemeral/{memory,redis} notifier/{webhook,smtp,dev} keystore/{file,env,awskms,gcpkms,vault}
 ├── server/     # HTTP（authn/authz を組み立てるだけ）、設定ファイル
 ├── cmd/iam/    # 設定を読みアダプタを選んで起動
 ├── api/        # OpenAPI の定義（公開 API・管理 API の契約の正）
@@ -68,7 +68,7 @@ OIDC、WebAuthn に準拠する。認可 API は `check(principal, action, resou
 |---|---|---|
 | Storage（唯一の必須） | 永続データ | SQLite / PostgreSQL / MySQL |
 | EphemeralStore | 短命データ・キャッシュ・カウンタ | インメモリ / Redis |
-| Notifier | 通知すべき出来事を外部に渡す | Webhook / 開発用 |
+| Notifier | 通知すべき出来事を外部に渡す | Webhook / SMTP（直接送る） / 開発用 |
 | KeyStore | 鍵の保管 | ファイル / 環境変数 / KMS で包んだもの（AWS KMS、Google Cloud KMS、Vault の Transit。ADR 0155） |
 | Clock | 現在時刻 | システム時計 / テスト用の偽の時計 |
 | EventSink | 監査ログ等の外部出力（6.3） | 標準出力 / syslog / OTLP / Webhook |
@@ -92,7 +92,7 @@ OIDC、WebAuthn に準拠する。認可 API は `check(principal, action, resou
 
 #### Notifier
 
-IAM は**メールの文面も URL も作らない**。出来事を ID で外部に渡し、文面・リンク・配送は外部が行う（ADR 0031）。
+既定では、IAM は**メールの文面も URL も作らない**。出来事を ID で外部に渡し、文面・リンク・配送は外部が行う（ADR 0031）。SMTP のアダプタを選んだときだけ、IAM が文面を作って直接送る（下）。
 
 ```json
 { "notification_id": "ntf_…", "type": "magic_link", "realm_id": "rlm_…", "user_id": "usr_…",
@@ -105,6 +105,7 @@ IAM は**メールの文面も URL も作らない**。出来事を ID で外部
   - 返すのは `to`・`token`・`expires_at`。利用者が入力した宛先は EphemeralStore に一時保持して返す（9.6 の最小化モードでも可）
   - IAM はトークンのハッシュだけを持つ。リンク先のアプリが公開 API（`/v1/magic-links:verify` など）で検証する
 - 送出は outbox 経由（少なくとも1回。`notification_id` で重複排除）。Webhook には署名を付ける。期限内に取り出されなければ監査ログに残す
+- SMTP のアダプタ（ADR 0156）：秘密と宛先は IAM の中で取り出し、テンプレート（日本語・英語、差し替え可）で組み立てて運用者の送信サーバーに TLS で渡す。Webhook と claim は使わない。秘密は送り終えてから消し、一時的な失敗は送り直す。結果は監査ログ `notification.sent`・`notification.undeliverable` に残す
 - 開発用アダプタ（開発ビルドのみ）：設定した URL の形式でリンクを組み立てて表示する
 
 ### 2.5 提供形態

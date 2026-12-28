@@ -1,0 +1,12 @@
+Subject: Unlock your {{.Product}} account
+
+Your {{.Product}} account is locked. If you want to unlock it, open this link:
+
+{{.Link}}
+{{if .ExpiresAt}}Valid until {{.ExpiresAt}}.
+{{end}}
+If you did not try to sign in, do not open the link and contact support.
+
+--
+{{.Product}}
+This is an automated message.

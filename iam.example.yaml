@@ -79,6 +79,28 @@ event_sink:
 
 notifier:
   driver: dev
+  # メールを iam から直接送る（ADR 0156）。上の notifier を丸ごと次に置き換える（値は文字列）:
+  # notifier:
+  #   driver: smtp
+  #   host: smtp.example.com
+  #   port: "587"                          # 省略時は tls に合わせて 587・465
+  #   tls: starttls                        # starttls（既定）/ implicit / none（ループバック宛てか開発モードだけ）
+  #   # ca_file: /etc/iam/smtp-ca.pem      # 自前の CA のとき
+  #   username: iam
+  #   password_env: IAM_SMTP_PASSWORD      # 読んだ後に消す
+  #   from: "Example ID <no-reply@example.com>"
+  #   # reply_to: support@example.com
+  #   product_name: Example                # 文面に出す名前（省略時は issuer のホスト名）
+  #   locale: ja                           # 本人の言語が分からないときの言語（既定 en）
+  #   timezone: Asia/Tokyo                 # 文面の期限のタイムゾーン（既定 UTC）
+  #   # account_url: https://id.example.com/account/   # 知らせのメールに載せる本人の画面
+  #   # template_dir: /etc/iam/mail        # 文面の差し替え（<種類>.<言語>.txt と任意の .html）
+  #   # リンク。{token} はフラグメントに置く。ログインと新規登録は既定でホスト型ログイン画面を指す（none ならコードだけ）
+  #   link_org_invitation: "https://app.example.com/invite#token={token}"
+  #   link_lock_release: "https://app.example.com/unlock#token={token}"
+  #   link_device_block_release: "https://app.example.com/unblock#token={token}"
+  #   # link_account_recovery: "https://app.example.com/recover#token={token}"   # 無ければコードだけ
+  # 配信の仕組みを自前で持つなら driver: webhook（url・secret_env・timeout。ADR 0031）
 
 # features: [org, warnings]  # 省略すると各フィーチャーの既定に従う
 

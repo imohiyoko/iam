@@ -1,0 +1,10 @@
+Subject: An operator asks to access your {{.Product}} account
+
+An operator of {{.Product}} asks to sign in to a service on your behalf. Sign in to your account to see the request and to allow or refuse it.
+
+If you did not expect this, refuse the request and contact support.
+{{if .AccountURL}}Review your account: {{.AccountURL}}
+{{end}}
+--
+{{.Product}}
+This is an automated message.

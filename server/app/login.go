@@ -19,7 +19,11 @@ const flowCookie = "__Host-iam_flow"
 
 func (a *App) clientOf(ctx context.Context) emailflow.Client {
 	c, _ := ctx.Value(clientKey{}).(client)
-	return emailflow.Client{IP: c.IP, UserAgent: c.UserAgent, RequestID: requestID(ctx)}
+	out := emailflow.Client{IP: c.IP, UserAgent: c.UserAgent, RequestID: requestID(ctx)}
+	if h := httpFrom(ctx); h.r != nil {
+		out.Locale = acceptedLang(h.r)
+	}
+	return out
 }
 
 func (s publicServer) StartEmailLogin(ctx context.Context, req publicapi.StartEmailLoginRequestObject) (publicapi.StartEmailLoginResponseObject, error) {

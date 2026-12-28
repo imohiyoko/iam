@@ -1,0 +1,12 @@
+Subject: Unblock your device for {{.Product}}
+
+A device was blocked from signing in to your {{.Product}} account. If the device is yours, open this link to unblock it:
+
+{{.Link}}
+{{if .ExpiresAt}}Valid until {{.ExpiresAt}}.
+{{end}}
+If you did not request this, do not open the link.
+
+--
+{{.Product}}
+This is an automated message.

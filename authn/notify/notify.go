@@ -1,8 +1,8 @@
 // Package notify は通知の出来事を外部に渡す（design.md 2.4、ADR 0009、0031）。
 //
 // IAM はメールの文面も URL も作らない。ペイロードには ID だけを入れ、秘密（コード・トークン）と宛先は
-// 配信用のサービスアカウントが claim で1回だけ取り出す。秘密は EphemeralStore に暗号化して置き、
-// 有効期限で消える。IAM の Storage には秘密のハッシュだけを持つ（フローの側）。
+// 配信用のサービスアカウントが claim で1回だけ取り出す。直接送る Notifier を選んだときだけ、アダプタが文面を作って
+// 送る（direct.go、ADR 0156）。秘密は EphemeralStore に暗号化して置き、有効期限で消える。IAM の Storage には秘密のハッシュだけを持つ（フローの側）。
 package notify
 
 import (
@@ -107,10 +107,15 @@ var ErrNotClaimable = errs.WithCode(errs.KindNotFound, "not_found", "notificatio
 
 // Claim は秘密を1回だけ取り出す。
 func (s *Service) Claim(ctx context.Context, realmID, notificationID string) (Secret, error) {
+	return s.open(ctx, realmID, notificationID, s.Cache.Take)
+}
+
+// open は get（Take なら1回だけ、Get なら残したまま）で秘密を読む。
+func (s *Service) open(ctx context.Context, realmID, notificationID string, get func(context.Context, string) ([]byte, bool, error)) (Secret, error) {
 	if !id.Valid(id.Notification, notificationID) {
 		return Secret{}, ErrNotClaimable
 	}
-	b, ok, err := s.Cache.Take(ctx, claimKey(realmID, notificationID))
+	b, ok, err := get(ctx, claimKey(realmID, notificationID))
 	if err != nil {
 		return Secret{}, err
 	}

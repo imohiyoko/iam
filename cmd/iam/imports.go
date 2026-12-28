@@ -87,6 +87,7 @@ import (
 	_ "github.com/imohiyoko/iam/adapters/keystore/gcpkms"
 	_ "github.com/imohiyoko/iam/adapters/keystore/vault"
 	_ "github.com/imohiyoko/iam/adapters/notifier/dev"
+	_ "github.com/imohiyoko/iam/adapters/notifier/smtp"
 	_ "github.com/imohiyoko/iam/adapters/notifier/webhook"
 	_ "github.com/imohiyoko/iam/adapters/push/dev"
 	_ "github.com/imohiyoko/iam/adapters/push/webhook"

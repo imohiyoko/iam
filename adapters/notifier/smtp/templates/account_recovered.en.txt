@@ -1,0 +1,10 @@
+Subject: Your {{.Product}} account was recovered
+
+Your {{.Product}} account was recovered and its sign-in methods may have changed.
+
+If this was not you, contact support right away.
+{{if .AccountURL}}Review your account: {{.AccountURL}}
+{{end}}
+--
+{{.Product}}
+This is an automated message.

@@ -1,0 +1,10 @@
+Subject: An operator accessed your {{.Product}} account
+
+An operator of {{.Product}} accessed a service on your behalf.
+
+If you did not expect this, contact support.
+{{if .AccountURL}}Review your account: {{.AccountURL}}
+{{end}}
+--
+{{.Product}}
+This is an automated message.

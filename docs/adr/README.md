@@ -42,7 +42,7 @@
 | [0028](0028-time-handling.md) | 時刻は UTC で扱い、タイムゾーンは日付入力の変換にだけ使う | 承認 |
 | [0029](0029-audit-retention.md) | 監査ログはホスト先が決めた保持期間で削除し、ハッシュチェーンはチェックポイントで切り詰める | 承認 |
 | [0030](0030-security-assurance.md) | 第三者のレビュー不足を、機械による検証と外部の基準で補う | 承認 |
-| [0031](0031-notifier-ids-only.md) | 通知は ID だけを渡し、文面・URL・配送は外部が行う | 承認 |
+| [0031](0031-notifier-ids-only.md) | 通知は ID だけを渡し、文面・URL・配送は外部が行う | 一部置き換え: 0156 |
 | [0032](0032-username-password-signup.md) | ID とパスワードだけでログインできるアカウントを許可する | 置き換え: 0037 |
 | [0033](0033-security-settings-hierarchy.md) | どこまで厳しくするかは、ホスト先と Org の設定で決める | 承認 |
 | [0034](0034-email-required.md) | すべてのユーザーに確認済みのメールアドレスを1つ以上持たせる | 承認 |
@@ -165,5 +165,6 @@
 | [0152](0152-operator-passkey.md) | 運営者の操作（管理 API・運営者の画面・運営者の権限の PAT の発行）には、この iam に登録した passkey での認証を求める。既定でオン | 承認 |
 | [0153](0153-org-sso-auto-require.md) | Org が最初の SSO をつないだら、active なメンバー全員が SSO で入れると確かめられた時点で require_sso を自動でオンにする。Org がオフにしたら戻さない | 承認 |
 | [0155](0155-kms-wrapped-keys.md) | KeyStore の鍵の組は KMS（AWS KMS・Google Cloud KMS・Vault の Transit）の鍵で包んで置けるようにし、KMS は起動のときだけ呼ぶ | 承認 |
+| [0156](0156-smtp-notifier.md) | 通知のメールを iam から直接送る SMTP の Notifier を、選べるアダプタとして足す。既定は 0031 のまま | 承認 |
 | [0157](0157-metrics.md) | 障害に気付くためのメトリクスを、専用の待ち受けに Prometheus の形式で出す。ラベルにはコードで決まる値だけを使い、集めるときに保存先へ問い合わせない | 承認 |
 | [0159](0159-usage-metering-in-billing.md) | 使った量での課金は、利用権ではなく billing で数える。重み・足し上げ・決済サービスへの報告も billing に置く（0148 の案を一部置き換え） | 承認 |
