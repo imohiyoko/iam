@@ -1,6 +1,6 @@
 import { AppShell, ErrorNotice, Notice, hashHref, useHashRoute } from "@imohiyoko/ui";
 import { useEffect, useState } from "react";
-import { consoleBase, getSession, logout, type ConsoleSession } from "./api";
+import { consoleBase, getSession, logout, onPasskeyRequired, passkeyLoginHref, type ConsoleSession } from "./api";
 import { Audit, AuditDetail } from "./Audit";
 import { UserDetail } from "./UserDetail";
 import { Users } from "./Users";
@@ -15,6 +15,9 @@ export function App() {
   const [me, setMe] = useState<ConsoleSession | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loggedOut, setLoggedOut] = useState(false);
+  const [needPasskey, setNeedPasskey] = useState(false);
+
+  useEffect(() => onPasskeyRequired(() => setNeedPasskey(true)), []);
 
   useEffect(() => {
     getSession().then(setMe, setError);
@@ -45,6 +48,12 @@ export function App() {
         <Notice title="ログアウトしました">
           <p>運営者の画面からログアウトしました。ブラウザの iam へのログインは残っています。</p>
           <a href={consoleBase + "/auth/login?return_to=" + encodeURIComponent(location.pathname)}>もう一度ログインする</a>
+        </Notice>
+      ) : needPasskey ? (
+        <Notice title="passkey でのログインが要ります">
+          <p>管理の操作には、この iam に登録した passkey でのログインが要ります。今は passkey 以外の方法でログインしています。</p>
+          <p>passkey をまだ登録していなければ、ほかの運営者から受け取ったログイン用リンクを開き、その画面で登録してください。</p>
+          <a href={passkeyLoginHref()}>passkey でログインし直す</a>
         </Notice>
       ) : error ? (
         <ErrorNotice error={error} />

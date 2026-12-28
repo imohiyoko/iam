@@ -73,6 +73,14 @@
     if (!r.ok) return fail(r);
     // 2要素目を求められたら、認証器アプリのコードを聞く（passkey の2要素目と登録は公開 API で行う。ADR 0050）。
     if (r.data.next === "second_factor") {
+      const confirm = document.getElementById("passkey-confirm");
+      if ((r.data.second_factor_methods || []).includes("passkey") && window.PublicKeyCredential && confirm) {
+        // 2要素目の passkey（ブラウザが求めるので、押してもらってから呼ぶ）。
+        say("", false);
+        show("passkey2");
+        confirm.onclick = () => passkeySecondFactor();
+        return;
+      }
       if ((r.data.second_factor_methods || []).includes("totp") && document.getElementById("totp-form")) {
         say("", false);
         show("totp");
@@ -147,6 +155,21 @@
     }
     show("pending");
     const f = await post("/v1/login/passkey:finish", { flow_id: r.data.flow_id, credential: credentialJSON(cred) });
+    if (!f.ok) show("email");
+    done(f);
+  }
+
+  async function passkeySecondFactor() {
+    const r = await post("/v1/login/second-factor/passkey:start", {});
+    if (!r.ok) return fail(r);
+    let cred;
+    try {
+      cred = await navigator.credentials.get(requestOptions(r.data.options));
+    } catch (_) {
+      return say("passkey_failed", true);
+    }
+    show("pending");
+    const f = await post("/v1/login/second-factor:verify", { flow_id: r.data.flow_id, credential: credentialJSON(cred) });
     if (!f.ok) show("email");
     done(f);
   }

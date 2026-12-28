@@ -22,6 +22,11 @@
 - 最初の運営者は今までどおり `iam operator create` のリンクでログインする。ホスト型のリンクの画面（`/login/link`）は、ログインの
   あとで passkey の登録を勧め、登録したらその passkey でログインし直す。ホスト型ログイン画面（`/login`）に「passkey でログイン」を
   置く（passkey を使える realm だけ）。CLI はその手順を表示する
+- ホスト型ログイン画面は2要素目の passkey も確かめる（passkey を持つ人がリンクやメールのコードでログインしたとき）。
+  今までは「アプリで passkey で確認してください」と出すだけで、画面ではログインを終えられなかった
+- 運営者の画面は、管理 API が `401 passkey_required` を返したらログインへ自動では送らない（同じログインが使い回されて
+  回り続けるため）。「passkey でのログインが要ります」と出し、`/console/auth/login?passkey=1` でログインし直す道を出す。
+  BFF は `passkey=1` なら `prompt=login` を付け、今のログインを使い回さない
 - 運営者（realm の範囲の権限を持つ人）が passkey を足すには、その認証の `amr` に `hwk`（今の passkey）か `link`（運営者が渡した
   ログイン用リンク・復旧用リンク）を求める（`401 passkey_required`。方式専用のパスと汎用の `/v1/me/credentials/passkey:*` の両方）。
   上流の IdP を破った人が、上流のセッションで運営者本人の passkey を足し、それでログインして管理 API に届く道を塞ぐ。
