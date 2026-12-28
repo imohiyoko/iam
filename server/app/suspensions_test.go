@@ -103,6 +103,13 @@ func TestAdminSuspensions(t *testing.T) {
 	}
 	_, cookie = l.login(t, "pat@example.com")
 
+	// 予約としてだけ受ける停止は、始まりが過ぎていれば今から止めずに断る。
+	for _, starts := range []any{nil, l.e.deps.Clock.Now(), l.e.deps.Clock.Now().Add(-time.Minute)} {
+		if status, out := l.admin(t, path, admin, map[string]any{"category": "tos_violation", "reason": "x", "starts_at": starts, "scheduled": true}); status != 400 || out["error"] != "start_in_past" {
+			t.Fatalf("scheduled at %v: %d %v", starts, status, out)
+		}
+	}
+
 	// 予約した停止は開始の時刻ちょうどに効き、終わりの時刻に解ける（キャッシュの期限も境界に合わせる）。
 	start := l.e.deps.Clock.Now().Add(time.Hour)
 	body := map[string]any{"category": "customer_request", "reason": "leave", "starts_at": start, "ends_at": start.Add(time.Hour), "external_ref": "hr-42"}
@@ -182,5 +189,50 @@ func TestAdminValidity(t *testing.T) {
 	l.login(t, "pat@example.com")
 	if status, _ := l.adminPatch(t, "/v1/admin/users/usr_missing", admin, map[string]any{}); status != 404 {
 		t.Fatalf("missing: %d", status)
+	}
+}
+
+// 種別の一覧は realm で足したものを含み、停止・解除できる種別は権限ごとに違う（4.7、4.11）。
+func TestAdminSuspensionCategories(t *testing.T) {
+	l := newLoginEnvWith(t, func(c *config.Config) { c.Security.SuspensionCategories = []string{"fraud_review"} }, nil)
+	_, owner := l.operator(t, "owner@example.com", role.RealmOwner)
+	_, admin := l.operator(t, "admin@example.com", role.RealmAdmin)
+	_, support := l.operator(t, "support@example.com", role.RealmSupport)
+	_, nobody := l.login(t, "pat@example.com")
+	const path = "/v1/admin/suspension-categories"
+	for _, c := range []struct {
+		name, bearer, want string
+	}{
+		{"owner", owner, "tos_violation,customer_request,security_risk,billing,fraud_review"},
+		{"admin", admin, "tos_violation,customer_request"},
+		{"support", support, ""},
+	} {
+		var out struct {
+			Categories []struct {
+				Name             string
+				Builtin, Allowed bool
+			}
+		}
+		if status := l.adminGet(t, path, c.bearer, &out); status != 200 || len(out.Categories) != 5 {
+			t.Fatalf("%s: %d %v", c.name, status, out)
+		}
+		var allowed []string
+		for _, x := range out.Categories {
+			if x.Builtin == (x.Name == "fraud_review") {
+				t.Fatalf("%s: builtin of %v", c.name, x)
+			}
+			if x.Allowed {
+				allowed = append(allowed, x.Name)
+			}
+		}
+		if got := strings.Join(allowed, ","); got != c.want {
+			t.Fatalf("%s: allowed = %s, want %s", c.name, got, c.want)
+		}
+	}
+	if status, _ := l.adminGetJSON(t, nobody, path); status != 403 {
+		t.Fatalf("without permission: %d", status)
+	}
+	if status, _ := l.adminGetJSON(t, "", path); status != 401 {
+		t.Fatalf("anonymous: %d", status)
 	}
 }

@@ -1,4 +1,4 @@
-// Package keyfile は鍵の組の読み込み・検証・生成を持つ（file と env の KeyStore アダプタが共有する）。
+// Package keyfile は鍵の組の読み込み・検証・生成を持つ（file・env と、KMS で包む wrapped の KeyStore アダプタが共有する）。
 // アダプタの登録はしないので、import しても KeyStore は増えない。
 //
 // 形式（JSON。鍵は base64 の 32 バイト）:
@@ -60,31 +60,40 @@ var (
 
 // Load は path から鍵を読み込む。
 func Load(path string) (*Store, error) {
-	f, err := os.Open(path) // #nosec G304 -- パスはホスト先の設定ファイルで指定する
+	k, err := Read(path)
 	if err != nil {
 		return nil, err
+	}
+	return FromKeys(k)
+}
+
+// Read は path の鍵の組を読む（中身は確かめない。FromKeys が確かめる）。
+func Read(path string) (Keys, error) {
+	f, err := os.Open(path) // #nosec G304 -- パスはホスト先の設定ファイルで指定する
+	if err != nil {
+		return Keys{}, err
 	}
 	defer func() { _ = f.Close() }()
 	// 開いたファイルそのものの権限を見る（確認と読み込みの間に差し替えられないように）。
 	fi, err := f.Stat()
 	if err != nil {
-		return nil, err
+		return Keys{}, err
 	}
 	if !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("keystore file: %s is not a regular file", path)
+		return Keys{}, fmt.Errorf("keystore file: %s is not a regular file", path)
 	}
 	if runtime.GOOS != "windows" && fi.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("keystore file: %s must not be readable by group or others (mode %v)", path, fi.Mode().Perm())
+		return Keys{}, fmt.Errorf("keystore file: %s must not be readable by group or others (mode %v)", path, fi.Mode().Perm())
 	}
 	b, err := io.ReadAll(f)
 	if err != nil {
-		return nil, err
+		return Keys{}, err
 	}
 	var k Keys
 	if err := json.Unmarshal(b, &k); err != nil {
-		return nil, fmt.Errorf("keystore file: %w", err)
+		return Keys{}, fmt.Errorf("keystore file: %w", err)
 	}
-	return FromKeys(k)
+	return k, nil
 }
 
 // FromKeys は Keys を検証して Store にする（環境変数のアダプタも使う）。
@@ -194,11 +203,16 @@ func Write(path string, k Keys) error {
 	if err != nil {
 		return err
 	}
+	return WriteFile(path, append(b, '\n'))
+}
+
+// WriteFile は b を path に所有者だけが読める権限で書く。既にあれば上書きしない。
+func WriteFile(path string, b []byte) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304
 	if err != nil {
 		return err
 	}
-	if _, err := f.Write(append(b, '\n')); err != nil {
+	if _, err := f.Write(b); err != nil {
 		_ = f.Close()
 		return err
 	}

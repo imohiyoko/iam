@@ -166,7 +166,11 @@ var adapterCatalog = map[plugin.Kind]map[string]string{
 		"memory": module + "/adapters/storage/memory", "sqlite": module + "/adapters/storage/sqlite", "postgres": module + "/adapters/storage/postgres",
 	},
 	plugin.KindEphemeral: {"memory": module + "/adapters/ephemeral/memory", "redis": module + "/adapters/ephemeral/redis"},
-	plugin.KindKeyStore:  {"file": module + "/adapters/keystore/file", "env": module + "/adapters/keystore/env"},
+	// awskms・gcpkms・vault は KMS で包んだ鍵の組を読む（ADR 0155）。
+	plugin.KindKeyStore: {
+		"file": module + "/adapters/keystore/file", "env": module + "/adapters/keystore/env",
+		"awskms": module + "/adapters/keystore/awskms", "gcpkms": module + "/adapters/keystore/gcpkms", "vault": module + "/adapters/keystore/vault",
+	},
 	plugin.KindEventSink: {
 		"stdout": module + "/adapters/eventsink/stdout", "syslog": module + "/adapters/eventsink/syslog",
 		"otlp": module + "/adapters/eventsink/otlp", "webhook": module + "/adapters/eventsink/webhook",
