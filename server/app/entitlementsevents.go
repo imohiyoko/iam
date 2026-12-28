@@ -42,6 +42,8 @@ type entFollower struct {
 	lastSweep time.Time
 	// lastSeatSweep は外していないシートを最後に全部見直した時刻。
 	lastSeatSweep time.Time
+	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0157）。nil でもよい。
+	Observe func(error)
 }
 
 // Run は Interval ごとに読み進める。読み切れなければ続けて読む。
@@ -54,22 +56,27 @@ func (f *entFollower) Run(ctx context.Context) {
 			f.Log.Warn("entitlements: following IAM events failed", "error", err)
 		}
 		// 期限の来た利用権（未払いの一時停止の日数・終わりの時刻）を終える。
-		if err := f.expire(ctx); err != nil && !errors.Is(err, context.Canceled) {
-			f.Log.Warn("entitlements: expiring entitlements failed", "error", err)
+		xerr := f.expire(ctx)
+		if xerr != nil && !errors.Is(xerr, context.Canceled) {
+			f.Log.Warn("entitlements: expiring entitlements failed", "error", xerr)
 		}
+		var berr, serr error
 		if now := f.Clock.Now(); now.Sub(f.lastSweep) >= benefitSweepEvery {
-			if err := f.sweepBenefits(ctx, now); err != nil && !errors.Is(err, context.Canceled) {
-				f.Log.Warn("entitlements: benefit sweep failed", "error", err)
-			} else if err == nil {
+			if berr = f.sweepBenefits(ctx, now); berr != nil && !errors.Is(berr, context.Canceled) {
+				f.Log.Warn("entitlements: benefit sweep failed", "error", berr)
+			} else if berr == nil {
 				f.lastSweep = now
 			}
 		}
 		if now := f.Clock.Now(); now.Sub(f.lastSeatSweep) >= seatSweepEvery {
-			if err := f.sweepSeats(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				f.Log.Warn("entitlements: seat sweep failed", "error", err)
-			} else if err == nil {
+			if serr = f.sweepSeats(ctx); serr != nil && !errors.Is(serr, context.Canceled) {
+				f.Log.Warn("entitlements: seat sweep failed", "error", serr)
+			} else if serr == nil {
 				f.lastSeatSweep = now
 			}
+		}
+		if f.Observe != nil {
+			f.Observe(errors.Join(err, xerr, berr, serr))
 		}
 		if err == nil && n >= f.Batch {
 			continue

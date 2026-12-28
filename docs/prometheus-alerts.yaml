@@ -1,0 +1,62 @@
+# iam のアラートの例（Prometheus の rule_files に足す）。見方と対応は docs/operations.md の 9 章。
+# しきい値は出発点なので、普段の値を見てから直す。ジョブの名前（job="iam"）は scrape_configs に合わせる。
+groups:
+  - name: iam
+    rules:
+      - alert: IamDown
+        expr: up{job="iam"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "iam のインスタンス {{ $labels.instance }} からメトリクスを取れない" }
+
+      - alert: IamStorageErrors
+        expr: sum by (instance) (increase(iam_storage_transactions_total{outcome="error"}[5m])) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "保存先（DB）のトランザクションが失敗し続けている" }
+
+      # DB が応答しないと、トランザクションは終わらずに溜まる（失敗としては数えられない）。要求が無くても、定期の処理の 4 つが待ったままになる。
+      - alert: IamStorageStuck
+        expr: min_over_time(iam_storage_transactions_in_flight[5m]) > 2
+        labels: { severity: critical }
+        annotations: { summary: "保存先（DB）のトランザクションが 5 分の間溜まったままになっている" }
+
+      - alert: IamStorageWaitHigh
+        expr: histogram_quantile(0.95, sum by (instance, le) (rate(iam_storage_transaction_wait_seconds_bucket[5m]))) > 0.5
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "トランザクションの順番待ちの 95 パーセンタイルが 0.5 秒を超えている" }
+
+      - alert: IamEphemeralErrors
+        expr: sum by (instance) (increase(iam_ephemeral_operations_total{outcome="error"}[5m])) > 0
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "Redis の操作が失敗し続けている（ログインの途中の状態とレートリミットが使えない）" }
+
+      - alert: IamHTTPServerErrors
+        expr: |
+          sum(rate(iam_http_requests_total{code=~"5.."}[5m]))
+            / sum(rate(iam_http_requests_total[5m])) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "要求の 2% を超えて 5xx を返している" }
+
+      - alert: IamOutboxDelayed
+        expr: max by (topic) (iam_outbox_oldest_pending_age_seconds) > 300
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "送信待ち（{{ $labels.topic }}）の一番古いものが 5 分を超えて送れていない" }
+
+      - alert: IamJobStalled
+        expr: time() - iam_job_last_success_timestamp_seconds > 3 * iam_job_interval_seconds + 300
+        labels: { severity: warning }
+        annotations: { summary: "定期の処理 {{ $labels.name }} が予定の 3 回分を超えて成功していない" }
+
+      - alert: IamLoginFailuresHigh
+        expr: |
+          sum(rate(iam_events_total{type="login.failed"}[10m]))
+            / ((sum(rate(iam_events_total{type="login.succeeded"}[10m])) or vector(0)) + sum(rate(iam_events_total{type="login.failed"}[10m]))) > 0.5
+          and sum(increase(iam_events_total{type="login.failed"}[10m])) > 20
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "ログインの失敗が成功を上回っている（連携先の障害か、総当たりの攻撃）" }

@@ -175,7 +175,8 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | クラウド KMS・Vault の KeyStore（AWS、GCP、Vault） | C P | ✅ | 鍵の組を KMS の鍵で包んで置く（ADR 0155）。ほどいた鍵は起動の後プロセスのメモリにある |
 | PKCS#11 の HSM に直接つなぐ KeyStore | C P | ❌ | cgo が要る。HSM で守られた鍵は、AWS KMS・Cloud KMS の HSM の鍵などを通して使える |
 | MySQL の Storage | P | ❌ | |
-| メトリクス・トレース | P C | ❌ | 要求の trace-id は監査ログ・アプリケーションログと、運営者・Org・連携先が登録した宛先への呼び出しに載る（ADR 0140）。メトリクスとトレース（span）の出力は無い |
+| メトリクス | P C | ✅ | Prometheus の形式（`server.metrics_addr`、既定オフ。ADR 0157）。アラートの例は [prometheus-alerts.yaml](prometheus-alerts.yaml) |
+| トレース | P C | △ | 要求の trace-id は監査ログ・アプリケーションログと、運営者・Org・連携先が登録した宛先への呼び出しに載る（ADR 0140）。トレース（span）の出力は無い |
 | Helm チャート、Kubernetes Operator | P | ❌ | |
 | 役割ごとのプロセス（ADR 0091） | P | ❌ | |
 
