@@ -2221,6 +2221,48 @@ type TOTPEnrollment struct {
 	Uri string `json:"uri"`
 }
 
+// TermsAcceptance defines model for TermsAcceptance.
+type TermsAcceptance struct {
+	AcceptedAt time.Time `json:"accepted_at"`
+	Document   string    `json:"document"`
+
+	// Id 版の ID
+	Id      string  `json:"id"`
+	Sha256  *string `json:"sha256,omitempty"`
+	Title   string  `json:"title"`
+	Url     string  `json:"url"`
+	Version string  `json:"version"`
+}
+
+// TermsDocument 文書の今の版。`accepted_at` が無ければ、まだ同意していない
+type TermsDocument struct {
+	AcceptedAt *time.Time `json:"accepted_at,omitempty"`
+
+	// Document 文書の種類（`terms_of_service` など）
+	Document    string    `json:"document"`
+	EffectiveAt time.Time `json:"effective_at"`
+
+	// Id 版の ID
+	Id string `json:"id"`
+
+	// Sha256 文面の SHA-256（16 進）。登録されているときだけ
+	Sha256 *string `json:"sha256,omitempty"`
+	Title  string  `json:"title"`
+
+	// Url 文面の置き場所（https）
+	Url     string `json:"url"`
+	Version string `json:"version"`
+}
+
+// TermsStatus defines model for TermsStatus.
+type TermsStatus struct {
+	// Acceptances これまでの同意（古い版と、取り下げた版を含む。同意した順）
+	Acceptances []TermsAcceptance `json:"acceptances"`
+
+	// Documents 文書ごとの今の版（文書の名前の順）
+	Documents []TermsDocument `json:"documents"`
+}
+
 // VerifiableCredential 本人に発行した資格情報の記録（クレームの値は含めない）
 type VerifiableCredential struct {
 	ConfigurationId string     `json:"configuration_id"`
@@ -3382,6 +3424,12 @@ type ServerInterface interface {
 	// RevokeMySession 本人のセッションを失効させる
 	// (POST /v1/me/sessions/{id}:revoke)
 	RevokeMySession(w http.ResponseWriter, r *http.Request, id string)
+	// GetMyTerms 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0158）
+	// (GET /v1/me/terms)
+	GetMyTerms(w http.ResponseWriter, r *http.Request)
+	// AcceptMyTerms 規約の版に同意したことを記録する（フィーチャー terms。ADR 0158）
+	// (POST /v1/me/terms/{id}:accept)
+	AcceptMyTerms(w http.ResponseWriter, r *http.Request, id string)
 	// RevokeMyTOTP TOTP を無効化する
 	// (POST /v1/me/totp/{id}:revoke)
 	RevokeMyTOTP(w http.ResponseWriter, r *http.Request, id string)
@@ -7489,6 +7537,46 @@ func (siw *ServerInterfaceWrapper) RevokeMySession(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyTerms operation middleware
+func (siw *ServerInterfaceWrapper) GetMyTerms(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyTerms(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptMyTerms operation middleware
+func (siw *ServerInterfaceWrapper) AcceptMyTerms(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptMyTerms(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RevokeMyTOTP operation middleware
 func (siw *ServerInterfaceWrapper) RevokeMyTOTP(w http.ResponseWriter, r *http.Request) {
 
@@ -7909,6 +7997,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/sessions/{id}:report", wrapper.ReportMySession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/security-review", wrapper.GetMySecurityReview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/security-review:revert", wrapper.RevertMySecurityReview)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/terms", wrapper.GetMyTerms)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/terms/{id}:accept", wrapper.AcceptMyTerms)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/device-blocks", wrapper.ListMyDeviceBlocks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/device-blocks/{id}:remove", wrapper.RemoveMyDeviceBlock)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/devices", wrapper.ListMyDevices)
@@ -18491,6 +18581,119 @@ func (response RevokeMySession404JSONResponse) VisitRevokeMySessionResponse(w ht
 	return err
 }
 
+type GetMyTermsRequestObject struct {
+}
+
+type GetMyTermsResponseObject interface {
+	VisitGetMyTermsResponse(w http.ResponseWriter) error
+}
+
+type GetMyTerms200JSONResponse TermsStatus
+
+func (response GetMyTerms200JSONResponse) VisitGetMyTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyTerms401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetMyTerms401JSONResponse) VisitGetMyTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyTerms404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetMyTerms404JSONResponse) VisitGetMyTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptMyTermsRequestObject struct {
+	Id string `json:"id"`
+}
+
+type AcceptMyTermsResponseObject interface {
+	VisitAcceptMyTermsResponse(w http.ResponseWriter) error
+}
+
+type AcceptMyTerms200JSONResponse TermsAcceptance
+
+func (response AcceptMyTerms200JSONResponse) VisitAcceptMyTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptMyTerms401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response AcceptMyTerms401JSONResponse) VisitAcceptMyTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptMyTerms404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AcceptMyTerms404JSONResponse) VisitAcceptMyTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptMyTerms409JSONResponse struct{ ConflictJSONResponse }
+
+func (response AcceptMyTerms409JSONResponse) VisitAcceptMyTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RevokeMyTOTPRequestObject struct {
 	Id string `json:"id"`
 }
@@ -19735,6 +19938,12 @@ type StrictServerInterface interface {
 	// RevokeMySession 本人のセッションを失効させる
 	// (POST /v1/me/sessions/{id}:revoke)
 	RevokeMySession(ctx context.Context, request RevokeMySessionRequestObject) (RevokeMySessionResponseObject, error)
+	// GetMyTerms 規約の今の版と、本人の同意の記録（フィーチャー terms。ADR 0158）
+	// (GET /v1/me/terms)
+	GetMyTerms(ctx context.Context, request GetMyTermsRequestObject) (GetMyTermsResponseObject, error)
+	// AcceptMyTerms 規約の版に同意したことを記録する（フィーチャー terms。ADR 0158）
+	// (POST /v1/me/terms/{id}:accept)
+	AcceptMyTerms(ctx context.Context, request AcceptMyTermsRequestObject) (AcceptMyTermsResponseObject, error)
 	// RevokeMyTOTP TOTP を無効化する
 	// (POST /v1/me/totp/{id}:revoke)
 	RevokeMyTOTP(ctx context.Context, request RevokeMyTOTPRequestObject) (RevokeMyTOTPResponseObject, error)
@@ -24104,6 +24313,56 @@ func (sh *strictHandler) RevokeMySession(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeMySessionResponseObject); ok {
 		if err := validResponse.VisitRevokeMySessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyTerms operation middleware
+func (sh *strictHandler) GetMyTerms(w http.ResponseWriter, r *http.Request) {
+	var request GetMyTermsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyTerms(ctx, request.(GetMyTermsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyTerms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyTermsResponseObject); ok {
+		if err := validResponse.VisitGetMyTermsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcceptMyTerms operation middleware
+func (sh *strictHandler) AcceptMyTerms(w http.ResponseWriter, r *http.Request, id string) {
+	var request AcceptMyTermsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AcceptMyTerms(ctx, request.(AcceptMyTermsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcceptMyTerms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcceptMyTermsResponseObject); ok {
+		if err := validResponse.VisitAcceptMyTermsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

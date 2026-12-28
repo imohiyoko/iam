@@ -127,6 +127,9 @@ type state struct {
 	samlCerts map[string]port.SAMLIdPCertificate
 	// appAccess は連携先ごとの絞り込み（ADR 0149）。
 	appAccess map[appAccessKey]port.AppAccess
+	// termsVersions と termsAcceptances は規約の版と同意の記録（ADR 0158）。
+	termsVersions    map[string]port.TermsVersion
+	termsAcceptances map[termsKey]port.TermsAcceptance
 	// wiProviders と wiBindings は Workload Identity Federation の発行者と結び付け（ADR 0116）。キーは realm_id + ID。
 	wiProviders map[string]port.WorkloadIdentityProvider
 	wiBindings  map[string]port.WorkloadIdentityBinding
@@ -174,7 +177,8 @@ func New(clk clock.Clock) *Storage {
 		wsfedRPs: map[string]port.WSFedRelyingParty{}, wsfedCerts: map[string]port.WSFedCertificate{},
 		pats: map[string]port.PersonalAccessToken{}, patPolicies: map[string]port.PersonalAccessTokenPolicy{},
 		samlSPs: map[string]port.SAMLServiceProvider{}, samlCerts: map[string]port.SAMLIdPCertificate{},
-		appAccess:  map[appAccessKey]port.AppAccess{},
+		appAccess:     map[appAccessKey]port.AppAccess{},
+		termsVersions: map[string]port.TermsVersion{}, termsAcceptances: map[termsKey]port.TermsAcceptance{},
 		vciConfigs: map[string]port.VCICredentialConfiguration{}, vciCreds: map[string]port.VCIIssuedCredential{},
 		ssfStreams: map[string]port.SSFStream{}, ssfSubjects: map[string]ssfSubject{}, ssfPoll: map[string]port.SSFPollEvent{},
 		ssfTransmitters: map[string]port.SSFTransmitter{}, devicePostures: map[string]port.DevicePosture{},
@@ -283,6 +287,9 @@ func (t *tx) SAMLIdP() port.SAMLIdPRepo { return samlIdP{t} }
 
 // AppAccess は連携先ごとに使える会社・Group・人の絞り込み（ADR 0149）。
 func (t *tx) AppAccess() port.AppAccessRepo { return appAccess{t} }
+
+// Terms は規約の版と本人の同意の記録（ADR 0158）。
+func (t *tx) Terms() port.TermsRepo { return terms{t} }
 
 // VCI は OpenID4VCI の資格情報の定義と発行の記録（ADR 0119）。
 func (t *tx) VCI() port.VCIRepo { return vci{t} }

@@ -261,7 +261,7 @@ func (s *Service) move(ctx context.Context, tx port.Tx, from, into port.User, pe
 	}{
 		// TOTP とパスワードは1人に1つなので、汎用の認証情報を移す前に、統合先にあるものと重なる統合元のものを無効化する。
 		{"emails", s.moveEmails}, {"identities", s.moveIdentities}, {"passkeys", movePasskeys}, {"totp", s.moveSingle(method.TOTP)},
-		{"passwords", s.moveSingle(method.Password)}, {"credentials", s.moveCredentials}, {"role_bindings", bindings}, {"groups", s.moveGroups}, {"app_access", moveAppAccess}, {"attributes", s.moveAttributes},
+		{"passwords", s.moveSingle(method.Password)}, {"credentials", s.moveCredentials}, {"role_bindings", bindings}, {"groups", s.moveGroups}, {"app_access", moveAppAccess}, {"terms_acceptances", moveTerms}, {"attributes", s.moveAttributes},
 	}
 	for _, st := range steps {
 		if n[st.name], err = st.fn(ctx, tx, from, into); err != nil {
@@ -485,6 +485,11 @@ func (s *Service) moveGroups(ctx context.Context, tx port.Tx, from, into port.Us
 func moveAppAccess(ctx context.Context, tx port.Tx, from, into port.User) (int, error) {
 	return tx.AppAccess().MoveSubject(ctx, from.RealmID, port.AppSubject{Type: port.AppSubjectUser, ID: from.ID},
 		port.AppSubject{Type: port.AppSubjectUser, ID: into.ID})
+}
+
+// moveTerms は、統合元で本人がした規約への同意を統合先に移す（ADR 0158。同じ人の同意なので、もう一度求めない）。
+func moveTerms(ctx context.Context, tx port.Tx, from, into port.User) (int, error) {
+	return tx.Terms().MoveAcceptances(ctx, from.RealmID, from.ID, into.ID)
 }
 
 // moveAttributes はカスタム属性の値を、統合先に値の無い属性だけ移す。統合元の値は消す。

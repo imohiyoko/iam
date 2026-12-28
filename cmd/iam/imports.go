@@ -61,6 +61,7 @@ import (
 	_ "github.com/imohiyoko/iam/features/ssftransmitter"
 	_ "github.com/imohiyoko/iam/features/standardclaims"
 	_ "github.com/imohiyoko/iam/features/takeoverresponse"
+	_ "github.com/imohiyoko/iam/features/terms"
 	_ "github.com/imohiyoko/iam/features/tokenexchange"
 	_ "github.com/imohiyoko/iam/features/userimport"
 	_ "github.com/imohiyoko/iam/features/warnings"

@@ -89,6 +89,7 @@ var authnTests = []struct {
 	{"WSFed", testWSFed},
 	{"SAMLIdP", testSAMLIdP},
 	{"AppAccess", testAppAccess},
+	{"Terms", testTerms},
 	{"OAuthResources", testOAuthResources},
 	{"WorkloadIdentity", testWorkloadIdentity},
 	{"VCI", testVCI},

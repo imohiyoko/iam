@@ -142,6 +142,8 @@ const (
 	SeatAssignment Prefix = "sea"
 	BenefitRule    Prefix = "bnr"
 	Notice         Prefix = "ntc"
+	// TermsVersion は規約の版（terms_versions。ADR 0158）。
+	TermsVersion Prefix = "trm"
 )
 
 // ErrInvalid は ID の形式が正しくないことを表す。

@@ -3764,6 +3764,79 @@ type Suspensions struct {
 	Suspensions []Suspension `json:"suspensions"`
 }
 
+// TermsAcceptance defines model for TermsAcceptance.
+type TermsAcceptance struct {
+	AcceptedAt time.Time `json:"accepted_at"`
+	Document   string    `json:"document"`
+
+	// Id 版の ID
+	Id      string  `json:"id"`
+	Sha256  *string `json:"sha256,omitempty"`
+	Title   string  `json:"title"`
+	Url     string  `json:"url"`
+	Version string  `json:"version"`
+}
+
+// TermsDocument 文書の今の版。`accepted_at` が無ければ、まだ同意していない
+type TermsDocument struct {
+	AcceptedAt *time.Time `json:"accepted_at,omitempty"`
+
+	// Document 文書の種類（`terms_of_service` など）
+	Document    string    `json:"document"`
+	EffectiveAt time.Time `json:"effective_at"`
+
+	// Id 版の ID
+	Id string `json:"id"`
+
+	// Sha256 文面の SHA-256（16 進）。登録されているときだけ
+	Sha256 *string `json:"sha256,omitempty"`
+	Title  string  `json:"title"`
+
+	// Url 文面の置き場所（https）
+	Url     string `json:"url"`
+	Version string `json:"version"`
+}
+
+// TermsStatus defines model for TermsStatus.
+type TermsStatus struct {
+	// Acceptances これまでの同意（古い版と、取り下げた版を含む。同意した順）
+	Acceptances []TermsAcceptance `json:"acceptances"`
+
+	// Documents 文書ごとの今の版（文書の名前の順）
+	Documents []TermsDocument `json:"documents"`
+}
+
+// TermsVersion defines model for TermsVersion.
+type TermsVersion struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy 登録した主体の ID
+	CreatedBy string `json:"created_by"`
+
+	// Current この文書の今の版か
+	Current     bool       `json:"current"`
+	Document    string     `json:"document"`
+	EffectiveAt time.Time  `json:"effective_at"`
+	Id          string     `json:"id"`
+	RetiredAt   *time.Time `json:"retired_at,omitempty"`
+	Sha256      *string    `json:"sha256,omitempty"`
+	Title       string     `json:"title"`
+	Url         string     `json:"url"`
+	Version     string     `json:"version"`
+}
+
+// TermsVersionInput defines model for TermsVersionInput.
+type TermsVersionInput struct {
+	Document    string     `json:"document"`
+	EffectiveAt *time.Time `json:"effective_at,omitempty"`
+
+	// Sha256 文面の SHA-256（16 進の 64 文字）。どの文面に同意したかを後で示すため
+	Sha256  *string `json:"sha256,omitempty"`
+	Title   string  `json:"title"`
+	Url     string  `json:"url"`
+	Version string  `json:"version"`
+}
+
 // TokenExchangePolicy defines model for TokenExchangePolicy.
 type TokenExchangePolicy struct {
 	// Audiences 交換で発行するトークンの aud に選べるもの（連携先の client_id か資源の URI）
@@ -4567,6 +4640,9 @@ type UpdateSSFTransmitterJSONRequestBody = SSFTransmitterInput
 // LiftSuspensionJSONRequestBody defines body for LiftSuspension for application/json ContentType.
 type LiftSuspensionJSONRequestBody = LiftRequest
 
+// CreateTermsVersionJSONRequestBody defines body for CreateTermsVersion for application/json ContentType.
+type CreateTermsVersionJSONRequestBody = TermsVersionInput
+
 // IssueServiceAccountTokenFormdataRequestBody defines body for IssueServiceAccountToken for application/x-www-form-urlencoded ContentType.
 type IssueServiceAccountTokenFormdataRequestBody IssueServiceAccountTokenFormdataBody
 
@@ -5070,6 +5146,15 @@ type ServerInterface interface {
 	// LiftSuspension 停止を解除する
 	// (POST /v1/admin/suspensions/{id}:lift)
 	LiftSuspension(w http.ResponseWriter, r *http.Request, id string)
+	// ListTermsVersions 規約の版の一覧（フィーチャー terms。ADR 0158）
+	// (GET /v1/admin/terms-versions)
+	ListTermsVersions(w http.ResponseWriter, r *http.Request)
+	// CreateTermsVersion 規約の版を登録する（フィーチャー terms。ADR 0158）
+	// (POST /v1/admin/terms-versions)
+	CreateTermsVersion(w http.ResponseWriter, r *http.Request)
+	// RetireTermsVersion 規約の版を取り下げる（フィーチャー terms。ADR 0158）
+	// (POST /v1/admin/terms-versions/{id}:retire)
+	RetireTermsVersion(w http.ResponseWriter, r *http.Request, id string)
 	// IssueServiceAccountToken client credentials でアクセストークンを発行する（RFC 6749 4.4、ADR 0074）
 	// (POST /v1/admin/token)
 	IssueServiceAccountToken(w http.ResponseWriter, r *http.Request, params IssueServiceAccountTokenParams)
@@ -5154,6 +5239,9 @@ type ServerInterface interface {
 	// SuspendUser ユーザーを停止する（4.7）
 	// (POST /v1/admin/users/{id}/suspensions)
 	SuspendUser(w http.ResponseWriter, r *http.Request, id string)
+	// GetUserTerms 規約の今の版と、ユーザーの同意の記録（フィーチャー terms。ADR 0158）
+	// (GET /v1/admin/users/{id}/terms)
+	GetUserTerms(w http.ResponseWriter, r *http.Request, id string)
 	// CancelUserDeletion ユーザーの削除の予定を取り消す
 	// (POST /v1/admin/users/{id}:cancel-deletion)
 	CancelUserDeletion(w http.ResponseWriter, r *http.Request, id string)
@@ -8960,6 +9048,60 @@ func (siw *ServerInterfaceWrapper) LiftSuspension(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListTermsVersions operation middleware
+func (siw *ServerInterfaceWrapper) ListTermsVersions(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTermsVersions(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTermsVersion operation middleware
+func (siw *ServerInterfaceWrapper) CreateTermsVersion(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTermsVersion(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetireTermsVersion operation middleware
+func (siw *ServerInterfaceWrapper) RetireTermsVersion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetireTermsVersion(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // IssueServiceAccountToken operation middleware
 func (siw *ServerInterfaceWrapper) IssueServiceAccountToken(w http.ResponseWriter, r *http.Request) {
 
@@ -9873,6 +10015,32 @@ func (siw *ServerInterfaceWrapper) SuspendUser(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SuspendUser(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetUserTerms operation middleware
+func (siw *ServerInterfaceWrapper) GetUserTerms(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUserTerms(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -10817,6 +10985,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/app-access/{kind}/{id}", wrapper.GetAppAccess)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/admin/app-access/{kind}/{id}", wrapper.PutAppAccess)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/app-access/{kind}/{id}:delete", wrapper.DeleteAppAccess)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/terms-versions", wrapper.ListTermsVersions)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/terms-versions", wrapper.CreateTermsVersion)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/terms-versions/{id}:retire", wrapper.RetireTermsVersion)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/users/{id}/terms", wrapper.GetUserTerms)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/permission-catalogs", wrapper.ListPermissionCatalogs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/permission-catalogs", wrapper.CreatePermissionCatalog)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/permission-catalogs/{prefix}", wrapper.GetPermissionCatalog)
@@ -21918,6 +22090,227 @@ func (response LiftSuspension404JSONResponse) VisitLiftSuspensionResponse(w http
 	return err
 }
 
+type ListTermsVersionsRequestObject struct {
+}
+
+type ListTermsVersionsResponseObject interface {
+	VisitListTermsVersionsResponse(w http.ResponseWriter) error
+}
+
+type ListTermsVersions200JSONResponse struct {
+	Versions []TermsVersion `json:"versions"`
+}
+
+func (response ListTermsVersions200JSONResponse) VisitListTermsVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTermsVersions401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListTermsVersions401JSONResponse) VisitListTermsVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTermsVersions403JSONResponse Error
+
+func (response ListTermsVersions403JSONResponse) VisitListTermsVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTermsVersions404JSONResponse Error
+
+func (response ListTermsVersions404JSONResponse) VisitListTermsVersionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTermsVersionRequestObject struct {
+	Body *CreateTermsVersionJSONRequestBody
+}
+
+type CreateTermsVersionResponseObject interface {
+	VisitCreateTermsVersionResponse(w http.ResponseWriter) error
+}
+
+type CreateTermsVersion201JSONResponse TermsVersion
+
+func (response CreateTermsVersion201JSONResponse) VisitCreateTermsVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTermsVersion400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateTermsVersion400JSONResponse) VisitCreateTermsVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTermsVersion401JSONResponse Error
+
+func (response CreateTermsVersion401JSONResponse) VisitCreateTermsVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTermsVersion403JSONResponse Error
+
+func (response CreateTermsVersion403JSONResponse) VisitCreateTermsVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTermsVersion404JSONResponse Error
+
+func (response CreateTermsVersion404JSONResponse) VisitCreateTermsVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTermsVersion409JSONResponse Error
+
+func (response CreateTermsVersion409JSONResponse) VisitCreateTermsVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetireTermsVersionRequestObject struct {
+	Id string `json:"id"`
+}
+
+type RetireTermsVersionResponseObject interface {
+	VisitRetireTermsVersionResponse(w http.ResponseWriter) error
+}
+
+type RetireTermsVersion200JSONResponse TermsVersion
+
+func (response RetireTermsVersion200JSONResponse) VisitRetireTermsVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetireTermsVersion401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RetireTermsVersion401JSONResponse) VisitRetireTermsVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetireTermsVersion403JSONResponse Error
+
+func (response RetireTermsVersion403JSONResponse) VisitRetireTermsVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetireTermsVersion404JSONResponse Error
+
+func (response RetireTermsVersion404JSONResponse) VisitRetireTermsVersionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type IssueServiceAccountTokenRequestObject struct {
 	Params IssueServiceAccountTokenParams
 	Body   *IssueServiceAccountTokenFormdataRequestBody
@@ -23908,6 +24301,70 @@ func (response SuspendUser409JSONResponse) VisitSuspendUserResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserTermsRequestObject struct {
+	Id string `json:"id"`
+}
+
+type GetUserTermsResponseObject interface {
+	VisitGetUserTermsResponse(w http.ResponseWriter) error
+}
+
+type GetUserTerms200JSONResponse TermsStatus
+
+func (response GetUserTerms200JSONResponse) VisitGetUserTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserTerms401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetUserTerms401JSONResponse) VisitGetUserTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserTerms403JSONResponse Error
+
+func (response GetUserTerms403JSONResponse) VisitGetUserTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUserTerms404JSONResponse Error
+
+func (response GetUserTerms404JSONResponse) VisitGetUserTermsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -26420,6 +26877,15 @@ type StrictServerInterface interface {
 	// LiftSuspension 停止を解除する
 	// (POST /v1/admin/suspensions/{id}:lift)
 	LiftSuspension(ctx context.Context, request LiftSuspensionRequestObject) (LiftSuspensionResponseObject, error)
+	// ListTermsVersions 規約の版の一覧（フィーチャー terms。ADR 0158）
+	// (GET /v1/admin/terms-versions)
+	ListTermsVersions(ctx context.Context, request ListTermsVersionsRequestObject) (ListTermsVersionsResponseObject, error)
+	// CreateTermsVersion 規約の版を登録する（フィーチャー terms。ADR 0158）
+	// (POST /v1/admin/terms-versions)
+	CreateTermsVersion(ctx context.Context, request CreateTermsVersionRequestObject) (CreateTermsVersionResponseObject, error)
+	// RetireTermsVersion 規約の版を取り下げる（フィーチャー terms。ADR 0158）
+	// (POST /v1/admin/terms-versions/{id}:retire)
+	RetireTermsVersion(ctx context.Context, request RetireTermsVersionRequestObject) (RetireTermsVersionResponseObject, error)
 	// IssueServiceAccountToken client credentials でアクセストークンを発行する（RFC 6749 4.4、ADR 0074）
 	// (POST /v1/admin/token)
 	IssueServiceAccountToken(ctx context.Context, request IssueServiceAccountTokenRequestObject) (IssueServiceAccountTokenResponseObject, error)
@@ -26504,6 +26970,9 @@ type StrictServerInterface interface {
 	// SuspendUser ユーザーを停止する（4.7）
 	// (POST /v1/admin/users/{id}/suspensions)
 	SuspendUser(ctx context.Context, request SuspendUserRequestObject) (SuspendUserResponseObject, error)
+	// GetUserTerms 規約の今の版と、ユーザーの同意の記録（フィーチャー terms。ADR 0158）
+	// (GET /v1/admin/users/{id}/terms)
+	GetUserTerms(ctx context.Context, request GetUserTermsRequestObject) (GetUserTermsResponseObject, error)
 	// CancelUserDeletion ユーザーの削除の予定を取り消す
 	// (POST /v1/admin/users/{id}:cancel-deletion)
 	CancelUserDeletion(ctx context.Context, request CancelUserDeletionRequestObject) (CancelUserDeletionResponseObject, error)
@@ -30825,6 +31294,87 @@ func (sh *strictHandler) LiftSuspension(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ListTermsVersions operation middleware
+func (sh *strictHandler) ListTermsVersions(w http.ResponseWriter, r *http.Request) {
+	var request ListTermsVersionsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTermsVersions(ctx, request.(ListTermsVersionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTermsVersions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTermsVersionsResponseObject); ok {
+		if err := validResponse.VisitListTermsVersionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTermsVersion operation middleware
+func (sh *strictHandler) CreateTermsVersion(w http.ResponseWriter, r *http.Request) {
+	var request CreateTermsVersionRequestObject
+
+	var body CreateTermsVersionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateTermsVersion(ctx, request.(CreateTermsVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTermsVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTermsVersionResponseObject); ok {
+		if err := validResponse.VisitCreateTermsVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetireTermsVersion operation middleware
+func (sh *strictHandler) RetireTermsVersion(w http.ResponseWriter, r *http.Request, id string) {
+	var request RetireTermsVersionRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.RetireTermsVersion(ctx, request.(RetireTermsVersionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetireTermsVersion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetireTermsVersionResponseObject); ok {
+		if err := validResponse.VisitRetireTermsVersionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // IssueServiceAccountToken operation middleware
 func (sh *strictHandler) IssueServiceAccountToken(w http.ResponseWriter, r *http.Request, params IssueServiceAccountTokenParams) {
 	var request IssueServiceAccountTokenRequestObject
@@ -31603,6 +32153,32 @@ func (sh *strictHandler) SuspendUser(w http.ResponseWriter, r *http.Request, id 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SuspendUserResponseObject); ok {
 		if err := validResponse.VisitSuspendUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUserTerms operation middleware
+func (sh *strictHandler) GetUserTerms(w http.ResponseWriter, r *http.Request, id string) {
+	var request GetUserTermsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetUserTerms(ctx, request.(GetUserTermsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUserTerms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUserTermsResponseObject); ok {
+		if err := validResponse.VisitGetUserTermsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

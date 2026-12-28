@@ -168,4 +168,5 @@
 | [0155](0155-kms-wrapped-keys.md) | KeyStore の鍵の組は KMS（AWS KMS・Google Cloud KMS・Vault の Transit）の鍵で包んで置けるようにし、KMS は起動のときだけ呼ぶ | 承認 |
 | [0156](0156-smtp-notifier.md) | 通知のメールを iam から直接送る SMTP の Notifier を、選べるアダプタとして足す。既定は 0031 のまま | 承認 |
 | [0157](0157-metrics.md) | 障害に気付くためのメトリクスを、専用の待ち受けに Prometheus の形式で出す。ラベルにはコードで決まる値だけを使い、集めるときに保存先へ問い合わせない | 承認 |
+| [0158](0158-terms-acceptance.md) | 規約の版と本人の同意を記録する。文面は持たず URL とハッシュだけを登録し、同意していない人のログインは止めない | 承認 |
 | [0159](0159-usage-metering-in-billing.md) | 使った量での課金は、利用権ではなく billing で数える。重み・足し上げ・決済サービスへの報告も billing に置く（0148 の案を一部置き換え） | 承認 |

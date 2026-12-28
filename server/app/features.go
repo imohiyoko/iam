@@ -126,6 +126,11 @@ var cleaners = map[string]cleaner{
 	feature.SessionBinding: networkProfileCleaner,
 	// 本人のアクセス履歴を消す（ADR 0132）。
 	feature.AccessHistory: accessHistoryCleaner,
+	// 規約の版と本人の同意の記録を消す（ADR 0158）。監査ログの terms.accepted は残る。
+	feature.Terms: {Count: func(ctx context.Context, tx port.Tx) (int, error) { return tx.Terms().Count(ctx) },
+		Purge: func(ctx context.Context, tx port.Tx, _ time.Time, limit int) (int, error) {
+			return tx.Terms().Purge(ctx, limit)
+		}},
 	// 購読と署名の鍵（データ鍵）を消す（ADR 0100）。
 	feature.EventSubscriptions: {Count: func(ctx context.Context, tx port.Tx) (int, error) { return tx.EventSubscriptions().Count(ctx) },
 		Purge: func(ctx context.Context, tx port.Tx, _ time.Time, limit int) (int, error) {

@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/imohiyoko/iam/account/terms"
 	"go/format"
 	"slices"
 	"sort"
@@ -151,6 +152,8 @@ var featureCatalog = map[string]struct {
 	feature.TakeoverResponse: {takeover.Feature, module + "/features/takeoverresponse"},
 	// ADR 0145。
 	feature.AdminConsole: {console.Feature, module + "/features/adminconsole"},
+	// ADR 0158。
+	feature.Terms: {terms.Feature, module + "/features/terms"},
 }
 
 // entitlementsStores は、フィーチャー entitlements を含めたときに、選んだ Storage のアダプタに合わせて含める
