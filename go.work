@@ -3,6 +3,8 @@ go 1.27.3
 use (
 	.
 	./adapters/ephemeral/redis
+	./adapters/keystore/awskms
+	./adapters/keystore/gcpkms
 	./adapters/storage/postgres
 	./adapters/storage/sqlite
 	./cmd/iam

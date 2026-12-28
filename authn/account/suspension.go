@@ -42,6 +42,7 @@ var (
 	ErrInvalidScope = errs.WithCode(errs.KindInvalid, "invalid_scope", "scope is only for user suspensions, at most 20 clients and 20 namespaces")
 	// ErrInvalidSelfRelease は本人による解除のきっかけが使えない（ユーザー以外の停止、多すぎる、名前の形が違う。ADR 0130）。
 	// ErrInvalidEffect は効き方が使えない（知らない値、印だけの停止に適用範囲・本人による解除を付けた。ADR 0130）。
+	ErrStartInPast        = errs.WithCode(errs.KindInvalid, "start_in_past", "a scheduled suspension must start in the future")
 	ErrInvalidEffect      = errs.WithCode(errs.KindInvalid, "invalid_effect", "effect must be empty or flag, and a flag has no scope or self_release")
 	ErrInvalidSelfRelease = errs.WithCode(errs.KindInvalid, "invalid_self_release", "self_release is only for user suspensions, at most 10 triggers of [a-z][a-z0-9_]* up to 64 bytes")
 )
@@ -66,6 +67,8 @@ type Suspend struct {
 	Reason string
 	// StartsAt は nil か過去なら今から。未来なら予約。
 	StartsAt *time.Time
+	// Scheduled は予約としてだけ受ける（StartsAt が無いか過ぎていれば、今から止めずに ErrStartInPast）。
+	Scheduled bool
 	// EndsAt は nil なら無期限。
 	EndsAt *time.Time
 	// ExternalRef は外部のシステムの参照。同じ対象・種別・参照の停止があれば、新しく作らずそれを返す（冪等）。
@@ -143,6 +146,9 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 		if x, ok, err := byExternalRef(ctx, tx, realmID, t, in.Category, in.ExternalRef); err != nil || ok {
 			return x, false, err
 		}
+	}
+	if in.Scheduled && !start.After(now) {
+		return port.Suspension{}, false, ErrStartInPast
 	}
 	// 最後の使える realm:owner は止めない（止めると管理 API だけでは realm を管理できる人がいなくなる。予約も同じ）。
 	if t.Type == port.SuspensionTargetUser && s.Roles != nil && in.Effect != port.SuspensionEffectFlag {

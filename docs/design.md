@@ -33,7 +33,7 @@ iam/
 ├── authz/      # Group、Role、Permission、判定（ポートを定義）
 ├── entitlements/  # 課金のプラン、利用権、シートの割り当て（IAM の外の領域。ADR 0131）
 ├── shared/     # ID 型、エラー型、監査ログなど最小限
-├── adapters/   # ポートの実装：storage/{sqlite,postgres,mysql} ephemeral/{memory,redis} notifier/{webhook,dev} keystore/{file,env}
+├── adapters/   # ポートの実装：storage/{sqlite,postgres,mysql} ephemeral/{memory,redis} notifier/{webhook,dev} keystore/{file,env,awskms,gcpkms,vault}
 ├── server/     # HTTP（authn/authz を組み立てるだけ）、設定ファイル
 ├── cmd/iam/    # 設定を読みアダプタを選んで起動
 ├── api/        # OpenAPI の定義（公開 API・管理 API の契約の正）
@@ -69,7 +69,7 @@ OIDC、WebAuthn に準拠する。認可 API は `check(principal, action, resou
 | Storage（唯一の必須） | 永続データ | SQLite / PostgreSQL / MySQL |
 | EphemeralStore | 短命データ・キャッシュ・カウンタ | インメモリ / Redis |
 | Notifier | 通知すべき出来事を外部に渡す | Webhook / 開発用 |
-| KeyStore | 鍵の保管 | ファイル / 環境変数 |
+| KeyStore | 鍵の保管 | ファイル / 環境変数 / KMS で包んだもの（AWS KMS、Google Cloud KMS、Vault の Transit。ADR 0155） |
 | Clock | 現在時刻 | システム時計 / テスト用の偽の時計 |
 | EventSink | 監査ログ等の外部出力（6.3） | 標準出力 / syslog / OTLP / Webhook |
 | SMSSender | SMS・音声のコードの送信（フィーチャー `sms_otp`。ADR 0104） | Twilio / 開発用 |
@@ -426,7 +426,7 @@ check(principal, action, resource, context) -> allow / deny
 
 ユーザー・Org・サービスアカウント・Membership を、無期限または期間指定で止める。
 
-- `starts_at`（省略で即時、未来なら予約）、`ends_at`（省略で無期限）。複数を重ねられ、1つでも有効なら停止中
+- `starts_at`（省略で即時、未来なら予約。`scheduled: true` なら過ぎた時刻を即時にせず `400 start_in_past`）、`ends_at`（省略で無期限）。複数を重ねられ、1つでも有効なら停止中
 - 停止中かは**判定時に時刻から計算**する（スケジューラ不要）。セッション検証でも判定する（5.3）
 
 | 種別 | 解除できる人 | 本人への表示 |
@@ -436,7 +436,7 @@ check(principal, action, resource, context) -> allow / deny
 | `security_risk` | セキュリティ担当（自動停止は期限付き） | 一時停止と復旧手順。**根拠は見せない** |
 | `billing` | 課金システム（`external_ref` で冪等）と運営者 | 契約・支払いの確認。契約の解除や不正で Org そのものを止めるときに使う。未払いは entitlements の利用権の一時停止で表し、ここでは止めない（ADR 0131） |
 
-- 種別は realm で追加できる。別種別が重なれば全部解除されるまで止まる。本人にはコードだけを返し `reason` は見せない。監査ログ・SIEM には種別と `reason` の両方を出す
+- 種別は realm で追加できる（設定 `security.suspension_categories`。一覧は `GET /v1/admin/suspension-categories`）。別種別が重なれば全部解除されるまで止まる。本人にはコードだけを返し `reason` は見せない。監査ログ・SIEM には種別と `reason` の両方を出す
 - 影響
   - ユーザー：ログイン不可。既存のセッション・リフレッシュトークンも無効。Back-Channel Logout で通知
   - Org：メンバーが入れない。その Org を active にしているセッションは、個人 Org に切り替えるまで Org の操作ができない。その Org のサービスアカウントも無効。管理ユーザーも止めるかは停止時に選ぶ（既定は止める）
@@ -561,6 +561,7 @@ POST   /v1/admin/service-accounts/{id}/credentials/{cred_id}:revoke
 POST   /v1/admin/{users|orgs|service-accounts|memberships}/{id}/suspensions   {category, reason, starts_at, ends_at}
 GET    /v1/admin/{users|orgs|service-accounts|memberships}/{id}/suspensions
 POST   /v1/admin/suspensions/{id}:lift
+GET    /v1/admin/suspension-categories                                        使える種別と、呼び出した人が使えるか
 PATCH  /v1/admin/{users|orgs|service-accounts|memberships}/{id}               {valid_from, valid_until}
 GET    /v1/admin/orgs/{id}/quotas
 POST   /v1/admin/orgs/{id}/quota-grants | PUT …/quota-grants/external/{ref} | DELETE …/quota-grants/{grant_id}
@@ -975,6 +976,8 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 - 個人情報は**ユーザーごとのデータ鍵**で暗号化し、鍵を KeyStore のマスター鍵で包む。削除時は鍵を消す（crypto-shredding）
 - 監査ログの IP と User-Agent は、切り詰めた値を平文で、全文を本人のデータ鍵と realm・日ごとの鍵で二重に暗号化して残す。保持期間の後は日ごとの鍵を消す（ADR 0063）
 - ブラインドインデックスは暗号化と別の鍵。メールは小文字化のみで正規化。ドメイン部分にも別のインデックス
+- KeyStore の鍵の組は、KMS の鍵で包んで置ける（`awskms`・`gcpkms`・`vault`。ADR 0155）。KMS を呼ぶのは起動と CLI のときだけで、ほどいた鍵はプロセスのメモリに置く。
+  使う KMS の鍵は設定だけで決め、包んだファイルの中身では選ばない
 - 鍵のローテーションは `key_id` で管理する（インデックスの鍵は全件再計算、その間は新旧両方で検索）
 - 部分一致検索はできない。調査は復号できる CLI で行う。鍵を失うと復元できないため、バックアップ手順を運用文書（[operations.md](operations.md)）に含める
 

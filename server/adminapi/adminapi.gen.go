@@ -3653,6 +3653,9 @@ type SuspendRequest struct {
 	// Reason 内部向けの理由（監査ログに出し、本人には見せない）
 	Reason string `json:"reason"`
 
+	// Scheduled 真なら予約としてだけ受ける。処理の時点で `starts_at` が無いか過ぎていれば、今から止めずに `400 start_in_past` （省略なら、過ぎた `starts_at` は今から）。
+	Scheduled *bool `json:"scheduled,omitempty"`
+
 	// Scope 停止の適用範囲（ADR 0130。ユーザーの停止だけ）。省略か両方が空なら全体（ログイン・セッションも止める）。 clients はその連携先への認可・トークンの発行と発行済みのトークンを、namespaces はその名前空間の操作の判定を止め、 ログインとセッションは止めない。
 	Scope *SuspensionScope `json:"scope,omitempty"`
 
@@ -3704,6 +3707,21 @@ type SuspensionEffect string
 
 // SuspensionTargetType defines model for Suspension.TargetType.
 type SuspensionTargetType string
+
+// SuspensionCategories defines model for SuspensionCategories.
+type SuspensionCategories struct {
+	Categories []SuspensionCategory `json:"categories"`
+}
+
+// SuspensionCategory defines model for SuspensionCategory.
+type SuspensionCategory struct {
+	// Allowed 呼び出した人がこの種別で停止・解除できるか
+	Allowed bool `json:"allowed"`
+
+	// Builtin 組み込みの種別か。偽なら realm の設定で足したもの
+	Builtin bool   `json:"builtin"`
+	Name    string `json:"name"`
+}
 
 // SuspensionScope 停止の適用範囲（ADR 0130。ユーザーの停止だけ）。省略か両方が空なら全体（ログイン・セッションも止める）。 clients はその連携先への認可・トークンの発行と発行済みのトークンを、namespaces はその名前空間の操作の判定を止め、 ログインとセッションは止めない。
 type SuspensionScope struct {
@@ -5087,6 +5105,9 @@ type ServerInterface interface {
 	// DeleteSSFTransmitter SSF の送信側の登録を消す
 	// (POST /v1/admin/ssf/transmitters/{id}:delete)
 	DeleteSSFTransmitter(w http.ResponseWriter, r *http.Request, id string)
+	// ListSuspensionCategories 使える停止の種別の一覧（組み込みと、realm で足したもの）
+	// (GET /v1/admin/suspension-categories)
+	ListSuspensionCategories(w http.ResponseWriter, r *http.Request)
 	// LiftSuspension 停止を解除する
 	// (POST /v1/admin/suspensions/{id}:lift)
 	LiftSuspension(w http.ResponseWriter, r *http.Request, id string)
@@ -8949,6 +8970,20 @@ func (siw *ServerInterfaceWrapper) DeleteSSFTransmitter(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// ListSuspensionCategories operation middleware
+func (siw *ServerInterfaceWrapper) ListSuspensionCategories(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSuspensionCategories(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // LiftSuspension operation middleware
 func (siw *ServerInterfaceWrapper) LiftSuspension(w http.ResponseWriter, r *http.Request) {
 
@@ -10766,6 +10801,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/users/{id}/suspensions", wrapper.ListUserSuspensions)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}/suspensions", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/users/{id}/lock-release-triggers", wrapper.TriggerLockRelease)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/admin/suspension-categories", wrapper.ListSuspensionCategories)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/suspensions/{id}:lift", wrapper.LiftSuspension)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sessions/{id}:revoke", wrapper.RevokeSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/admin/sessions/{id}:risk", wrapper.SetSessionRisk)
@@ -21873,6 +21909,55 @@ func (response DeleteSSFTransmitter404JSONResponse) VisitDeleteSSFTransmitterRes
 	return err
 }
 
+type ListSuspensionCategoriesRequestObject struct {
+}
+
+type ListSuspensionCategoriesResponseObject interface {
+	VisitListSuspensionCategoriesResponse(w http.ResponseWriter) error
+}
+
+type ListSuspensionCategories200JSONResponse SuspensionCategories
+
+func (response ListSuspensionCategories200JSONResponse) VisitListSuspensionCategoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSuspensionCategories401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSuspensionCategories401JSONResponse) VisitListSuspensionCategoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSuspensionCategories403JSONResponse Error
+
+func (response ListSuspensionCategories403JSONResponse) VisitListSuspensionCategoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type LiftSuspensionRequestObject struct {
 	Id   string `json:"id"`
 	Body *LiftSuspensionJSONRequestBody
@@ -26653,6 +26738,9 @@ type StrictServerInterface interface {
 	// DeleteSSFTransmitter SSF の送信側の登録を消す
 	// (POST /v1/admin/ssf/transmitters/{id}:delete)
 	DeleteSSFTransmitter(ctx context.Context, request DeleteSSFTransmitterRequestObject) (DeleteSSFTransmitterResponseObject, error)
+	// ListSuspensionCategories 使える停止の種別の一覧（組み込みと、realm で足したもの）
+	// (GET /v1/admin/suspension-categories)
+	ListSuspensionCategories(ctx context.Context, request ListSuspensionCategoriesRequestObject) (ListSuspensionCategoriesResponseObject, error)
 	// LiftSuspension 停止を解除する
 	// (POST /v1/admin/suspensions/{id}:lift)
 	LiftSuspension(ctx context.Context, request LiftSuspensionRequestObject) (LiftSuspensionResponseObject, error)
@@ -31006,6 +31094,30 @@ func (sh *strictHandler) DeleteSSFTransmitter(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteSSFTransmitterResponseObject); ok {
 		if err := validResponse.VisitDeleteSSFTransmitterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSuspensionCategories operation middleware
+func (sh *strictHandler) ListSuspensionCategories(w http.ResponseWriter, r *http.Request) {
+	var request ListSuspensionCategoriesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListSuspensionCategories(ctx, request.(ListSuspensionCategoriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSuspensionCategories")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSuspensionCategoriesResponseObject); ok {
+		if err := validResponse.VisitListSuspensionCategoriesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
