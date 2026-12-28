@@ -147,8 +147,16 @@ type pageData struct {
 	Passkey bool
 }
 
-// lang は Accept-Language から対応する言語を選ぶ（品質値は見ず、書かれた順に最初に対応するもの）。
+// lang は Accept-Language から対応する言語を選ぶ。対応するものが無ければ英語。
 func lang(r *http.Request) string {
+	if l := acceptedLang(r); l != "" {
+		return l
+	}
+	return "en"
+}
+
+// acceptedLang は Accept-Language のうち対応する言語を返す（品質値は見ず、書かれた順に最初に対応するもの）。無ければ空。
+func acceptedLang(r *http.Request) string {
 	for part := range strings.SplitSeq(r.Header.Get("Accept-Language"), ",") {
 		tag, _, _ := strings.Cut(strings.TrimSpace(part), ";")
 		base, _, _ := strings.Cut(strings.ToLower(tag), "-")
@@ -156,7 +164,7 @@ func lang(r *http.Request) string {
 			return base
 		}
 	}
-	return "en"
+	return ""
 }
 
 var pages = map[string]string{

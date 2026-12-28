@@ -32,7 +32,19 @@ passkey を失ったら、ほかの運営者が `/v1/admin/users/{id}:login_link
 
 ### 通知の配信とサービスアカウント
 
-外部の配信側（メールの送信など）は、配信用のサービスアカウントの API キーで `POST /v1/admin/notifications/{id}:claim` を呼ぶ（design.md 2.4）。
+メールの届け方は `notifier.driver` で選ぶ。
+
+**iam から直接送る（`smtp`。ADR 0154）**：送信サーバー（Postfix、SES などの submission）を設定する。配信用のアプリもサービスアカウントも
+要らない。設定の例は [iam.example.yaml](../iam.example.yaml)。
+
+- 差出人のドメインの SPF・DKIM・DMARC は、送信サーバーの側で整える。バウンスも送信サーバーが受ける
+- 招待・ロックの解除・端末の締め出しの解除のメールは、iam に画面が無いので `link_org_invitation`・`link_lock_release`・
+  `link_device_block_release` の設定が要る。無ければ起動時に警告し、送らない
+- 文面を変えるには、`template_dir` に `<種類>.<言語>.txt`（1 行目が `Subject: 件名`、2 行目が空行、後が本文）を置く。
+  組み込みの文面は `adapters/notifier/smtp/templates/` にある。同じ名前の `.html` を足すと HTML も付く
+- 届いたかは監査ログの `notification.sent`（送信サーバーが受け取った）と `notification.undeliverable` で確かめる
+
+**外部の配信の仕組みに任せる（`webhook`）**：外部の配信側（メールの送信など）は、配信用のサービスアカウントの API キーで `POST /v1/admin/notifications/{id}:claim` を呼ぶ（design.md 2.4）。
 `iam service-account create -config iam.yaml -name delivery` で作り、表示された API キーを配信側の秘密の管理に置く（表示は1回だけ）。
 汎用のサービスアカウント（フィーチャー `service_accounts`）は管理 API で作り、client credentials で短命のトークンを使う（ADR 0074）。
 
@@ -116,7 +128,7 @@ dump.jsonl には暗号化した個人情報が入る。移行が終わったら
 | `/healthz` が 503、API が 503 | Storage に届かない | DB を復旧する。認証は失敗側に倒れる（セッションの Cookie は消さない） |
 | ログインのフローやレート制限の確かめが失敗する | Redis に届かない | Redis を復旧する。フローの途中の状態は失われ、利用者はやり直す |
 | SIEM にイベントが届かない | EventSink の送り先の障害 | 送り先を復旧する。outbox に溜まり、復旧後に送られる（少なくとも1回。イベント ID で重複を除く） |
-| 通知が届かない | Notifier の送り先の障害 | 同上（outbox から再送する） |
+| 通知が届かない | Notifier の送り先の障害 | 同上（outbox から再送する）。`smtp` では、アプリケーションログの `notifier smtp:` の行（接続・TLS・認証の失敗と応答の番号）と、監査ログの `notification.undeliverable` の `reason` を見る。復旧すると 1 分以内に送り直す。期限の過ぎたコードとリンクは送らない |
 | 起動を拒否する（ledger does not match binary） | 台帳とバイナリの構成が合わない | 前のバイナリに戻すか、`iam features plan` で手順を確かめる |
 | 起動を拒否する（鍵） | KeyStore を読めない | 鍵のファイルの権限（0600）と環境変数を確かめ、バックアップから戻す |
 | `storage import` が監査ログの検証で失敗する | 監査ログの改ざん、書き出しの破損、または移行先の KeyStore に監査の鍵（`audit_keys`）・`audit_unkeyed_until` が無い | 監査の鍵が無いなら、移行元と同じ `audit_keys`・`current_audit_key`・`audit_unkeyed_until` を移行先に置き、移行先の Storage を空に戻して `storage import` をやり直す（取り込みは空の Storage にしかできない）。破損なら書き出しをやり直す。改ざんならインシデントとして扱い、SIEM の記録と照らし合わせる |

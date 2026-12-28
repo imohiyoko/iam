@@ -1,0 +1,10 @@
+Subject: A sign-in to your {{.Product}} account was reported
+
+Someone signed in to your {{.Product}} account reported another sign-in as "not me", and it was signed out.
+
+If you did not make this report, contact support right away.
+{{if .AccountURL}}Review your account: {{.AccountURL}}
+{{end}}
+--
+{{.Product}}
+This is an automated message.

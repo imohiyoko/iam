@@ -311,10 +311,40 @@ type Notification struct {
 	TraceID string `json:"trace_id,omitempty"`
 }
 
-// Notifier は出来事を外部に渡す。文面・URL・配送は外部が行う（ADR 0031）。
+// Notifier は出来事を外部に渡す。文面・URL・配送は外部が行う（ADR 0031。直接送る例外は DirectNotifier）。
 type Notifier interface {
 	Notify(ctx context.Context, n Notification) error
 }
+
+// Delivery は直接配送（DirectNotifier）に渡す、宛先と文面の材料。
+type Delivery struct {
+	// To は宛先のメールアドレス。
+	To string
+	// Code は確認コード、Token はリンクのトークン（種類によって片方か両方が空）。
+	Code  string
+	Token string
+	// Issuer は出来事の realm の外から見た URL（ホスト型ログイン画面のリンクに使う。設定が無ければ空）。
+	Issuer string
+	// OrgName は OrgID の Org の名前（OrgID が無ければ空）。Org の管理者が決める値なので、文面に入れる側が無害にする。
+	OrgName string
+}
+
+// DirectNotifier は、文面を作って本人に直接送る Notifier（adapters/notifier/smtp。ADR 0154）。IAM は秘密と宛先を
+// 自分で取り出して Deliver に渡し、Notify は呼ばない。
+//
+// エラーの意味：ErrDeliveryRejected なら送り直さず捨てる。ErrDeliveryDeferred ならその通知だけ間を空けて送り直す。
+// ほかのエラーは送り先全体の障害とみなし、間を空けて先頭から送り直す。エラーの文に宛先・コード・トークンを入れない。
+type DirectNotifier interface {
+	Notifier
+	Deliver(ctx context.Context, n Notification, d Delivery) error
+}
+
+var (
+	// ErrDeliveryRejected は、何度送っても届かない通知（宛先の拒否、文面が無いなど）。
+	ErrDeliveryRejected = errors.New("delivery rejected")
+	// ErrDeliveryDeferred は、この通知だけの一時的な失敗。
+	ErrDeliveryDeferred = errors.New("delivery deferred")
+)
 
 // SMSMessage は SMS・音声で送るコード（ADR 0104）。0031 の例外として、宛先の番号とコードを事業者に渡す。名前・メールアドレス・
 // ユーザーの ID は入れない。

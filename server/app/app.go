@@ -430,8 +430,15 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 		a.domainRecheck = &org.DomainRechecker{Storage: d.Storage, Clock: d.Clock, Service: a.orgs, Every: cfg.OrgDomains.Recheck.D(),
 			Grace: cfg.OrgDomains.Grace.D(), Interval: time.Hour, Batch: cfg.Outbox.Batch, Log: d.Logger}
 	}
+	deliver := notify.Deliverer(d.Notifier, d.Clock, d.Logger)
+	if dn, ok := d.Notifier.(port.DirectNotifier); ok {
+		deliver = (&notify.Direct{Notifier: dn, Service: a.notify, Storage: d.Storage, Issuer: a.issuerOf, Log: d.Logger}).Deliver
+		if a.accounts.IndexOnly {
+			d.Logger.Warn("realm.email_storage is index_only: security notices without a stored address cannot be mailed by the direct notifier")
+		}
+	}
 	a.notifier = &eventlog.Relay{
-		Storage: d.Storage, Topic: notify.Topic, Deliver: notify.Deliverer(d.Notifier, d.Clock, d.Logger), Clock: d.Clock,
+		Storage: d.Storage, Topic: notify.Topic, Deliver: deliver, Clock: d.Clock,
 		Interval: cfg.Outbox.Interval.D(), Batch: cfg.Outbox.Batch, Log: d.Logger,
 	}
 	a.public, a.admin = a.ownPublic, a.ownAdmin

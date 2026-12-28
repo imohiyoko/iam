@@ -1,0 +1,12 @@
+Subject: You are invited to an organization on {{.Product}}
+
+You are invited to join {{if .Org}}the organization "{{.Org}}"{{else}}an organization{{end}} on {{.Product}}. To accept, open this link:
+
+{{.Link}}
+{{if .ExpiresAt}}Valid until {{.ExpiresAt}}.
+{{end}}
+If you do not know this organization, you can ignore this email.
+
+--
+{{.Product}}
+This is an automated message.

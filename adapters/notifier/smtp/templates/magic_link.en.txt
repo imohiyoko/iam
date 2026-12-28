@@ -1,0 +1,14 @@
+Subject: Your sign-in code for {{.Product}}
+
+Use the following to sign in to {{.Product}}.
+
+{{if .Code}}Your code: {{.Code}}
+{{end}}{{if .Link}}Or open this link in the same browser:
+{{.Link}}
+{{end}}{{if .ExpiresAt}}Valid until {{.ExpiresAt}}.
+{{end}}
+If you did not try to sign in, you can ignore this email. Do not share the code with anyone.
+
+--
+{{.Product}}
+This is an automated message.

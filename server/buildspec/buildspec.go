@@ -168,7 +168,9 @@ var adapterCatalog = map[plugin.Kind]map[string]string{
 		"stdout": module + "/adapters/eventsink/stdout", "syslog": module + "/adapters/eventsink/syslog",
 		"otlp": module + "/adapters/eventsink/otlp", "webhook": module + "/adapters/eventsink/webhook",
 	},
-	plugin.KindNotifier:    {"dev": module + "/adapters/notifier/dev", "webhook": module + "/adapters/notifier/webhook"},
+	plugin.KindNotifier: {
+		"dev": module + "/adapters/notifier/dev", "smtp": module + "/adapters/notifier/smtp", "webhook": module + "/adapters/notifier/webhook",
+	},
 	plugin.KindBreachCheck: {"hibp": module + "/adapters/breachcheck/hibp"},
 	plugin.KindFIDOMDS:     {"file": module + "/adapters/fidomds/file", "http": module + "/adapters/fidomds/http"},
 	plugin.KindGeoIP:       {"static": module + "/adapters/geoip/static"},

@@ -1,0 +1,10 @@
+Subject: New sign-in to your {{.Product}} account
+
+Your {{.Product}} account was signed in to from a device we have not seen before.
+
+If this was you, there is nothing to do. If not, sign that device out and review your sign-in methods.
+{{if .AccountURL}}Review your account: {{.AccountURL}}
+{{end}}
+--
+{{.Product}}
+This is an automated message.

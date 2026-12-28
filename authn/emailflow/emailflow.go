@@ -62,6 +62,8 @@ type Service struct {
 // Client は要求の接続元（監査ログとセッションに残す）。
 type Client struct {
 	IP, UserAgent, RequestID string
+	// Locale は通知に添える本人の言語（分からなければ空）。
+	Locale string
 }
 
 // ErrAuthFailed は本人確認の失敗。理由は外部に返さない（4.9）。
@@ -163,7 +165,7 @@ func (s *Service) Start(ctx context.Context, realmID, email string, c Client) (S
 			return err
 		}
 		if send {
-			n := port.Notification{Type: notify.TypeEmailVerification, RealmID: realmID}
+			n := port.Notification{Type: notify.TypeEmailVerification, RealmID: realmID, Locale: c.Locale}
 			if st.Purpose == purposeLogin {
 				n.Type, n.UserID = notify.TypeMagicLink, st.PublicID
 			}
@@ -245,7 +247,7 @@ func (s *Service) StartAdd(ctx context.Context, realmID, userID, email string, c
 		case err != nil && !errors.Is(err, errs.NotFound):
 			return err
 		}
-		n := port.Notification{Type: notify.TypeEmailVerification, RealmID: realmID, UserID: u.PublicID}
+		n := port.Notification{Type: notify.TypeEmailVerification, RealmID: realmID, UserID: u.PublicID, Locale: c.Locale}
 		if _, err := s.Notify.Enqueue(ctx, tx, n, &notify.Secret{To: email, Code: code, Token: link, ExpiresAt: st.ExpiresAt}); err != nil {
 			return err
 		}
@@ -468,7 +470,7 @@ func (s *Service) StartRecovery(ctx context.Context, realmID, email string, c Cl
 				return err
 			}
 			st.UserID, st.PublicID, st.EmailID = u.ID, u.PublicID, e.ID
-			n := port.Notification{Type: notify.TypeAccountRecovery, RealmID: realmID, UserID: u.PublicID}
+			n := port.Notification{Type: notify.TypeAccountRecovery, RealmID: realmID, UserID: u.PublicID, Locale: c.Locale}
 			if _, err := s.Notify.Enqueue(ctx, tx, n, &notify.Secret{To: email, Code: code, Token: link, ExpiresAt: st.ExpiresAt}); err != nil {
 				return err
 			}

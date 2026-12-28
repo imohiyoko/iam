@@ -1,0 +1,10 @@
+Subject: Unusual activity on your {{.Product}} account
+
+A signed-in session of your {{.Product}} account was used from a different device or network than usual.
+
+If this was you, there is nothing to do. If not, sign out that session and review your sign-in methods.
+{{if .AccountURL}}Review your account: {{.AccountURL}}
+{{end}}
+--
+{{.Product}}
+This is an automated message.

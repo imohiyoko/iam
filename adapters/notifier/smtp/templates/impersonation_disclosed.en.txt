@@ -1,0 +1,10 @@
+Subject: Notice about past operator access on {{.Product}}
+
+An operator of {{.Product}} requested to sign in to a service on your behalf, and this notice was held until now. Sign in to your account to see the request.
+
+If you have questions, contact support.
+{{if .AccountURL}}Review your account: {{.AccountURL}}
+{{end}}
+--
+{{.Product}}
+This is an automated message.
