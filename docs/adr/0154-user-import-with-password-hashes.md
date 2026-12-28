@@ -2,7 +2,7 @@
 
 - 状態: 承認
 - 日付: 2026-12-28
-- 関連: [design.md](../design.md) 4.1、4.2、4.11、11.21、[operations.md](../operations.md) 9 章、[0011](0011-build-time-features.md)、
+- 関連: [design.md](../design.md) 4.1、4.2、4.11、11.21、[operations.md](../operations.md) 10 章、[0011](0011-build-time-features.md)、
   [0034](0034-email-required.md)、[0051](0051-password.md)、[0068](0068-storage-export-import.md)、[0089](0089-enterprise-full-scope.md)、
   [0101](0101-port-totp-and-password.md)
 
@@ -65,7 +65,7 @@ Keycloak や Auth0 から乗り換えるとき、利用者を移す方法が無�
 - **1 つ前のバージョンのバイナリは、取り込んだまま一度もログインしていない人のハッシュを読めない**（その人のパスワードのログインが
   失敗する）。`user_import` が台帳にある間は、前のバイナリは起動を拒む（0011）。`user_import` を止めた後に前のバージョンに戻すときは気を付ける
 - 取り込んだハッシュの計算が応答時間の下限（`security.login.min_response_time`、既定 300ms）より長いと、応答時間から「取り込んだまま
-  ログインしていないアカウントがある」と読めうる。重いハッシュを移すときは下限を上げる（operations.md 9 章）
+  ログインしていないアカウントがある」と読めうる。重いハッシュを移すときは下限を上げる（operations.md 10 章）
 - 一度もログインしない人のハッシュは、元の方式の強さのまま残る（本人のデータ鍵で暗号化してあるので、DB だけの漏洩では読めない）
 
 ## 検討した代替案

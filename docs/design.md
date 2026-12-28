@@ -900,13 +900,23 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
   購読ごとのデータ鍵で暗号化して置く。署名は EventSink の Webhook と同じ `X-IAM-Signature`
 - テスト送信（1 分に 5 回まで）は監査ログに載らないイベントを 1 件送る
 
+### 6.8 メトリクス
+
+実装（ADR 0157）：
+
+- `server.metrics_addr` を書いたときだけ、専用の待ち受けの `GET /metrics` に Prometheus の形式で出す（既定は集めない）。認証は無く、内部のネットワークだけに出す
+- 要求（経路の型・結果・時間）、Storage のトランザクション（結果・順番待ち・時間・処理中の数）、EphemeralStore の操作、送信待ちの経過時間、定期の処理の最後の成功、
+  確定した監査イベントの件数（種類と結果）、Go のランタイムと DB の接続のプール
+- ラベルはコードで決まる値だけ。realm・Org・ユーザー・連携先の ID、IP、パスの中の値は載せない
+- 集めるときに DB や Redis へ問い合わせない（障害の間も取れる）
+
 ## 7. ロードマップ
 
 [roadmap.md](roadmap.md) を参照。
 
 ## 8. 未決事項
 
-- 後回し：ログ・メトリクス基盤
+- 後回し：ログ基盤
 
 ## 9. 暗号
 
@@ -1414,7 +1424,7 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 フィーチャー `user_import`（既定オフ、`password` に依存。ADR 0154）。他の認証基盤の利用者を、パスワードのハッシュごと登録する。
 
 - 管理 API `POST /v1/admin/users:import`（権限 `users:import`、1 回 100 人まで）と CLI `iam users import`（Keycloak・Auth0 の書き出しと
-  JSON Lines を読む）。1 人ずつ別に取り込み、結果を 1 人ずつ返す。手順は [operations.md](operations.md) 9 章
+  JSON Lines を読む）。1 人ずつ別に取り込み、結果を 1 人ずつ返す。手順は [operations.md](operations.md) 10 章
 - 取り込むのは、前の基盤でメールの確認が済み、止められていない人だけ。既にいるユーザーには触れない
 - ハッシュは bcrypt・argon2id・argon2i・PBKDF2・scrypt。元の形式は照合だけに使い、本人が初めてログインしたときに argon2id で作り直す
 

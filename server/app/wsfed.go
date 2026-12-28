@@ -41,7 +41,7 @@ func newWSFedHandler(a *App) http.Handler {
 	mux.Handle("GET "+wsfed.PassivePath, a.withSession(http.HandlerFunc(a.wsfedPassive)))
 	mux.Handle("GET "+wsfed.ResumePath, a.withSession(http.HandlerFunc(a.wsfedResume)))
 	mux.HandleFunc("GET "+wsfed.MetadataPath, a.wsfedMetadata)
-	return mux
+	return routed{mux}
 }
 
 // wsfedFail は要求の誤りを画面で返す（RP には戻さない）。理由はログにだけ出す。

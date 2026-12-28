@@ -76,7 +76,7 @@ func usersCmd(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 		load = a.ImportUsers
 	}
 	if *format == userimport.FormatAuth0 {
-		fmt.Fprintln(stderr, "warning: the Auth0 password export does not say who is blocked. Mark them with \"blocked\": true first (docs/operations.md, section 9), or they will be able to sign in")
+		fmt.Fprintln(stderr, "warning: the Auth0 password export does not say who is blocked. Mark them with \"blocked\": true first (docs/operations.md, section 10), or they will be able to sign in")
 	}
 	im := &importer{load: load, stdout: stdout, failed: map[string]int{}, notes: map[string]int{}}
 	if *out != "" {
