@@ -236,13 +236,14 @@ func (n *Notifier) Deliver(ctx context.Context, x port.Notification, d port.Deli
 func (n *Notifier) send(ctx context.Context, to string, msg []byte) error {
 	ctx, cancel := context.WithTimeout(ctx, n.cfg.Timeout)
 	defer cancel()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(n.cfg.Host, n.cfg.Port))
+	raw, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(n.cfg.Host, n.cfg.Port))
 	if err != nil {
 		return fmt.Errorf("notifier smtp: connect: %w", err)
 	}
-	defer func() { _ = conn.Close() }()
+	defer func() { _ = raw.Close() }()
 	// 期限と取り消しで、読み書きの途中でも接続を切る。
-	defer context.AfterFunc(ctx, func() { _ = conn.Close() })()
+	defer context.AfterFunc(ctx, func() { _ = raw.Close() })()
+	conn := raw
 	tc := &tls.Config{ServerName: n.cfg.Host, RootCAs: n.cfg.RootCAs, MinVersion: tls.VersionTLS12}
 	if n.cfg.TLS == TLSImplicit {
 		conn = tls.Client(conn, tc)
