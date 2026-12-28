@@ -174,7 +174,8 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 依存先のライセンス文の同梱 | C | ✅ | イメージとリリースの `THIRD_PARTY_LICENSES.txt`（design.md 13.8） |
 | HSM・クラウド KMS の KeyStore（AWS、GCP、Vault、PKCS#11） | C P | ❌ | |
 | MySQL の Storage | P | ❌ | |
-| メトリクス・トレース | P C | ❌ | 要求の trace-id は監査ログ・アプリケーションログと、運営者・Org・連携先が登録した宛先への呼び出しに載る（ADR 0140）。メトリクスとトレース（span）の出力は無い |
+| メトリクス | P C | ✅ | Prometheus の形式（`server.metrics_addr`、既定オフ。ADR 0154）。アラートの例は [prometheus-alerts.yaml](prometheus-alerts.yaml) |
+| トレース | P C | △ | 要求の trace-id は監査ログ・アプリケーションログと、運営者・Org・連携先が登録した宛先への呼び出しに載る（ADR 0140）。トレース（span）の出力は無い |
 | Helm チャート、Kubernetes Operator | P | ❌ | |
 | 役割ごとのプロセス（ADR 0091） | P | ❌ | |
 

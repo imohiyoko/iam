@@ -46,6 +46,8 @@ type Scheduler struct {
 	Handlers map[string]Handler
 	// Prepare は発火の前に（トランザクションの外で）呼ぶ。複数 realm の表を読み直すのに使う（ADR 0083）。
 	Prepare func(ctx context.Context)
+	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0154）。nil でもよい。
+	Observe func(error)
 }
 
 // Run は ctx が終わるまで発火を繰り返す。
@@ -53,8 +55,12 @@ func (s *Scheduler) Run(ctx context.Context) {
 	t := time.NewTicker(s.Interval)
 	defer t.Stop()
 	for {
-		if _, err := s.Fire(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		_, err := s.Fire(ctx)
+		if err != nil && !errors.Is(err, context.Canceled) {
 			s.logger().Warn("scheduled events failed", "error", err)
+		}
+		if s.Observe != nil {
+			s.Observe(err)
 		}
 		select {
 		case <-ctx.Done():

@@ -73,6 +73,8 @@ type Deliverer struct {
 	Log   *slog.Logger
 	// HTTP は送信に使うクライアント（テスト用）。nil なら公開のアドレスにだけつなぐクライアント。
 	HTTP *http.Client
+	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0154）。nil でもよい。
+	Observe func(error)
 }
 
 func (d *Deliverer) batch() int {
@@ -94,8 +96,12 @@ func (d *Deliverer) Run(ctx context.Context) {
 	t := time.NewTicker(d.Interval)
 	defer t.Stop()
 	for {
-		if _, err := d.Flush(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		_, err := d.Flush(ctx)
+		if err != nil && !errors.Is(err, context.Canceled) {
 			d.logger().Warn("event subscription delivery failed", "error", err)
+		}
+		if d.Observe != nil {
+			d.Observe(err)
 		}
 		select {
 		case <-ctx.Done():

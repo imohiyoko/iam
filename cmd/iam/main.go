@@ -134,7 +134,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, stdout io.W
 	pc := func(a config.Adapter) plugin.Config {
 		return plugin.Config{Clock: clk, Logger: log, Stdout: stdout, Options: a.Options, Dev: cfg.Dev}
 	}
-	d := app.Deps{Clock: clk, Logger: log}
+	d := app.Deps{Clock: clk, Logger: log, Version: version}
 	sf, err := plugin.Storage(cfg.Storage.Driver)
 	if err != nil {
 		return d, nil, err

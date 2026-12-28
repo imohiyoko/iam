@@ -13,6 +13,7 @@ import (
 	"github.com/imohiyoko/iam/authn/takeover"
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/server/adminapi"
+	"github.com/imohiyoko/iam/server/metrics"
 	"github.com/imohiyoko/iam/server/publicapi"
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/feature"
@@ -43,22 +44,25 @@ func (s publicServer) GetHealth(ctx context.Context, _ publicapi.GetHealthReques
 // OIDC Provider のエンドポイントは別のオリジンの連携先から呼ばれる（token は連携先のサーバー、authorize はトップレベルの遷移）ので、
 // CrossOriginProtection の外に置く。
 func newPublicHandler(a *App, login http.Handler) http.Handler {
+	router := newColonMux()
 	h := publicapi.HandlerWithOptions(publicapi.NewStrictHandlerWithOptions(publicServer{a}, nil, publicapi.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  a.requestError,
 		ResponseErrorHandlerFunc: a.responseError,
-	}), publicapi.StdHTTPServerOptions{BaseRouter: newColonMux(), ErrorHandlerFunc: a.requestError})
+	}), publicapi.StdHTTPServerOptions{BaseRouter: router, ErrorHandlerFunc: a.requestError})
 	if a.acrActive() {
 		h = withStepUp(h)
 	}
-	api := a.withLoginGuard(withNegotiate(a.withSession(h)))
+	api := router.named(a.withLoginGuard(withNegotiate(a.withSession(h))))
 	account := newAccountUI(a)
 	csrf := http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isHosted(r.URL.Path) {
+			metrics.SetRoute(r.Context(), "/login")
 			login.ServeHTTP(w, r)
 			return
 		}
 		// 本人の画面（ADR 0144）。画面そのものを返すだけで、判定は画面が呼ぶ API がする。
 		if isAccountUI(r.URL.Path) {
+			metrics.SetRoute(r.Context(), accountPrefix)
 			account.ServeHTTP(w, r)
 			return
 		}
@@ -75,6 +79,7 @@ func newPublicHandler(a *App, login http.Handler) http.Handler {
 	endpoints := a.withLoginGuard(http.HandlerFunc(a.methodEndpoint))
 	protected := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if isSAMLACS(r) {
+			metrics.SetRoute(r.Context(), saml.ACSPath)
 			login.ServeHTTP(w, r)
 			return
 		}
@@ -96,6 +101,7 @@ func newPublicHandler(a *App, login http.Handler) http.Handler {
 		}
 		// 方式のエンドポイント（ADR 0108）はウォレットなど、ブラウザでない相手から別オリジンで届く。
 		if isMethodEndpoint(r) {
+			metrics.SetRoute(r.Context(), methodEndpointRoute)
 			endpoints.ServeHTTP(w, r)
 			return
 		}
@@ -262,12 +268,13 @@ func (s adminServer) GetHealth(ctx context.Context, _ adminapi.GetHealthRequestO
 }
 
 func newAdminHandler(a *App) http.Handler {
+	router := newColonMux()
 	h := adminapi.HandlerWithOptions(adminapi.NewStrictHandlerWithOptions(adminServer{a}, nil, adminapi.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  a.requestError,
 		ResponseErrorHandlerFunc: a.responseError,
-	}), adminapi.StdHTTPServerOptions{BaseRouter: newColonMux(), ErrorHandlerFunc: a.requestError})
+	}), adminapi.StdHTTPServerOptions{BaseRouter: router, ErrorHandlerFunc: a.requestError})
 	// nonce のチャレンジ（use_dpop_nonce）の応答にも DPoP-Nonce が付くよう、認証の外側に置く。
-	return a.withDPoPNonce(a.withAdminAuth(h))
+	return router.named(a.withDPoPNonce(a.withAdminAuth(h)))
 }
 
 // requestError は要求の形式の誤りを返す。内部の説明は返さない。
@@ -309,8 +316,10 @@ const maxBodyBytes = 1 << 20
 
 // withCommon はすべての応答に共通のヘッダーを付ける。リクエスト ID はログの相関に使う（design.md 6.4）。
 // 本文の大きさもここで制限する（未認証で呼べる操作があるため）。接続元は trusted のプロキシを通して決める（ADR 0088）。
+// m が nil でなければ、要求を listener の名前で数える（ADR 0154。本文の大きさの制限が元の ResponseWriter を使えるよう、その内側で包む）。
 // acceptTrace なら、呼び出し元の traceparent の trace-id を引き継ぐ（ADR 0140）。
-func withCommon(h http.Handler, trusted []netip.Prefix, acceptTrace bool) http.Handler {
+func withCommon(h http.Handler, trusted []netip.Prefix, acceptTrace bool, m *metrics.Metrics, listener string) http.Handler {
+	h = m.HTTP(listener, h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 		hdr := w.Header()

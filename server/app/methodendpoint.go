@@ -20,6 +20,9 @@ import (
 
 const methodEndpointPrefix = "/v1/login/methods/"
 
+// methodEndpointRoute はメトリクスに出す経路の型。
+const methodEndpointRoute = methodEndpointPrefix + "{method}/endpoints/{endpoint}"
+
 // maxEndpointBody は方式のエンドポイントの本文の上限（OpenID4VP の vp_token を受ける大きさ）。
 const maxEndpointBody = 256 << 10
 

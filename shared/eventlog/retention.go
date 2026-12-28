@@ -37,6 +37,8 @@ type Retention struct {
 	Interval  time.Duration
 	Batch     int
 	Log       *slog.Logger
+	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0154）。nil でもよい。
+	Observe func(error)
 }
 
 // Swept は1回の掃除で消した件数。
@@ -49,11 +51,15 @@ func (r *Retention) Run(ctx context.Context) {
 	t := time.NewTicker(r.Interval)
 	defer t.Stop()
 	for {
-		if n, err := r.Sweep(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		n, err := r.Sweep(ctx)
+		if err != nil && !errors.Is(err, context.Canceled) {
 			r.logger().Warn("retention sweep failed", "error", err)
 		} else if n != (Swept{}) {
 			r.logger().Info("retention sweep", "audit", n.Audit, "sessions", n.Sessions, "outbox", n.Outbox, "scheduled", n.Scheduled, "emails", n.Emails,
 				"tokens", n.Tokens)
+		}
+		if r.Observe != nil {
+			r.Observe(err)
 		}
 		select {
 		case <-ctx.Done():
