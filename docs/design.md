@@ -1431,6 +1431,7 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
   `sva_` ならサービスアカウントとして判定し、機能を含むプランはあるがサービスアカウントに開いていなければ `not_for_service_accounts`。
   今までのプランは `none` で、`all_members` のプランでもサービスアカウントは通らない。1 時間ごとの見直しで、削除・停止されたか
   Org から外れたサービスアカウントの枠を空ける（理由 `service_account_ended`）
+- 使った量での課金は iam では数えない。連携先は billing に使用量を報告し、判定の API は使用量を見ない（ADR 0159）
 - 監査ログは entitlements の変更をコミットした後で IAM の Storage に書く（`entitlement_plan.created`・`entitlement.granted`・
   `entitlement.suspended`・`entitlement.resumed`・`entitlement.ended`・`entitlement.seats_changed`・`entitlement_seat.assigned`・
   `entitlement_seat.released`）。書けなければ 500 を返すが、変更は残る
