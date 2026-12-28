@@ -166,3 +166,4 @@
 | [0153](0153-org-sso-auto-require.md) | Org が最初の SSO をつないだら、active なメンバー全員が SSO で入れると確かめられた時点で require_sso を自動でオンにする。Org がオフにしたら戻さない | 承認 |
 | [0155](0155-kms-wrapped-keys.md) | KeyStore の鍵の組は KMS（AWS KMS・Google Cloud KMS・Vault の Transit）の鍵で包んで置けるようにし、KMS は起動のときだけ呼ぶ | 承認 |
 | [0157](0157-metrics.md) | 障害に気付くためのメトリクスを、専用の待ち受けに Prometheus の形式で出す。ラベルにはコードで決まる値だけを使い、集めるときに保存先へ問い合わせない | 承認 |
+| [0159](0159-usage-metering-in-billing.md) | 使った量での課金は、利用権ではなく billing で数える。重み・足し上げ・決済サービスへの報告も billing に置く（0148 の案を一部置き換え） | 承認 |
