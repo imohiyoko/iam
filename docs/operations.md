@@ -19,6 +19,17 @@
 - 公式イメージは全部入り（`ghcr.io/imohiyoko/iam`）と最小構成（`-minimal`）。自分の構成は `iam build` で作る（README、ADR 0073）。
   署名は `cosign verify ghcr.io/imohiyoko/iam@<digest> --certificate-identity-regexp 'https://github.com/imohiyoko/iam/' --certificate-oidc-issuer https://token.actions.githubusercontent.com` で確かめる
 
+### 最初の運営者
+
+`iam operator create -config iam.yaml -email <address>` で作り、表示されたリンクでログインする。運営者の操作には、この iam に登録した
+passkey での認証が要る（`security.operator.require_passkey`、既定でオン。ADR 0152）。リンクの画面（`/login/link`）は、ログインの
+あとで passkey の登録を勧める。登録すると、その passkey でログインし直す。以降はホスト型ログイン画面（`/login`）の
+「passkey でログイン」で入る。リンクのセッションのままでは管理 API は `401 passkey_required` になる。
+
+運営者は、passkey かリンク（運営者が渡したログイン用リンク・復旧用リンク）のセッションでなければ passkey を足せない
+（`401 passkey_required`）。上流の IdP やメールのコードのセッションで足した passkey で、管理 API に届く道を塞ぐため。
+passkey を失ったら、ほかの運営者が `/v1/admin/users/{id}:login_link` でリンクを渡すか、`iam operator create` を使い直す。
+
 ### 通知の配信とサービスアカウント
 
 外部の配信側（メールの送信など）は、配信用のサービスアカウントの API キーで `POST /v1/admin/notifications/{id}:claim` を呼ぶ（design.md 2.4）。

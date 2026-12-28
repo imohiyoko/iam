@@ -511,6 +511,8 @@ type Security struct {
 	RiskConfirmation RiskConfirmation `yaml:"risk_confirmation"`
 	// AccessHistory は本人に見せるアクセス履歴（フィーチャー access_history。ADR 0132）。
 	AccessHistory AccessHistory `yaml:"access_history"`
+	// Operator は運営者（realm の範囲のロールを持つ人）の操作の決まり（ADR 0152）。
+	Operator Operator `yaml:"operator"`
 }
 
 // AccessHistory は本人に見せるアクセス履歴の設定。
@@ -963,6 +965,14 @@ func ParseDuration(s string) (time.Duration, error) {
 }
 
 // Default は既定の設定（design.md の既定値）。
+// Operator は運営者の操作の決まり（ADR 0152）。
+type Operator struct {
+	// RequirePasskey なら、ユーザーのセッション・運営者の画面のトークンで管理 API を使うには、この iam に登録した passkey で
+	// 認証していること（amr に hwk）を求める。外部 IdP（Org の SSO を含む）だけのログインでは運営者の操作をさせない。
+	// 管理者の権限を含む Personal Access Token の発行にも同じことを求める。既定は真。
+	RequirePasskey bool `yaml:"require_passkey"`
+}
+
 func Default() Config {
 	day := 24 * time.Hour
 	return Config{
@@ -1009,6 +1019,7 @@ func Default() Config {
 				UnfamiliarBrowser: SessionSignal{Enabled: true, Score: 50, Actions: []string{}},
 				Profile:           NetworkProfile{Enabled: true, MinObservations: 5, MaxNetworks: 20, MaxBrowsers: 5, Retention: Duration(90 * 24 * time.Hour)}},
 			AccessHistory: AccessHistory{Retention: Duration(90 * day), Interval: Duration(5 * time.Second), Batch: 500},
+			Operator:      Operator{RequirePasskey: true},
 		},
 		Outbox:     Outbox{Interval: Duration(time.Second), Batch: 100},
 		OrgDomains: OrgDomains{Recheck: Duration(day), Grace: Duration(7 * day)},

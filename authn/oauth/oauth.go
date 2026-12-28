@@ -153,6 +153,8 @@ type OrgSSO interface {
 	SSODomainVerified(ctx context.Context, tx port.Tx, realmID, orgID, email string) (bool, error)
 	// AdmitSSO は Org 専用 SSO で登録したユーザーを、その Org の管理ユーザーとメンバーにする。
 	AdmitSSO(ctx context.Context, tx port.Tx, orgID string, u port.User, emailID, requestID string) error
+	// SSOSucceeded は Org 専用の connection でのログインが通ったこと（require_sso を自動でオンにする。ADR 0153）。
+	SSOSucceeded(ctx context.Context, tx port.Tx, realmID, orgID, requestID string) error
 }
 
 // Client は要求の接続元（監査ログとセッションに残す）。
@@ -773,6 +775,11 @@ func (s *Service) LoginFederated(ctx context.Context, realmID string, conn port.
 			return err
 		}
 		out.Session, out.UserID = is, u.PublicID
+		if conn.OwnerOrgID != "" {
+			if err := s.OrgSSO.SSOSucceeded(ctx, tx, realmID, conn.OwnerOrgID, cl.RequestID); err != nil {
+				return err
+			}
+		}
 		_, err = eventlog.Record(ctx, tx, s.Clock, audit.Event{
 			Type: "login.succeeded", Result: audit.ResultSuccess, RealmID: realmID, Actor: audit.Actor{Type: "user", ID: u.PublicID},
 			SessionID: is.Session.ID, IP: cl.IP, UserAgent: cl.UserAgent, RequestID: cl.RequestID,

@@ -158,6 +158,11 @@ func (s publicServer) CreateMyPersonalAccessToken(ctx context.Context, req publi
 	if !s.recent(ctx, au, role.ActionMePersonalAccessTokens) {
 		return publicapi.CreateMyPersonalAccessToken401JSONResponse{UnauthenticatedJSONResponse: reauthRequired()}, nil
 	}
+	// 運営者の権限を含む PAT は、運営者の操作と同じく passkey で認証したセッションでだけ作れる（ADR 0152）。PAT での管理 API は
+	// passkey を見ないので、外部 IdP だけのログインから作らせない。
+	if s.a.cfg.Security.Operator.RequirePasskey && slices.ContainsFunc(req.Body.Scopes, role.RealmOnly) && !operatorPasskey(sessionContext(au.Validated)) {
+		return publicapi.CreateMyPersonalAccessToken401JSONResponse{UnauthenticatedJSONResponse: publicapi.UnauthenticatedJSONResponse{Error: errPasskeyRequired}}, nil
+	}
 	var c pat.Created
 	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		u, err := tx.Users().Get(ctx, s.a.realm.ID, au.PrincipalID)

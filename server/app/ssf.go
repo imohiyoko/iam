@@ -179,30 +179,42 @@ func (a *App) ssfPollURL() string { return a.issuer + ssfPollPrefix }
 
 // ssfStreams はストリームの設定の API（SSF 1.0 の 7.1.1）。
 func (a *App) ssfStreams(w http.ResponseWriter, r *http.Request, c ssf.Caller) {
-	cfg := func(s port.SSFStream) ssf.StreamConfig { return ssf.Config(s, a.issuer, a.ssfPollURL()) }
+	cfg := func(ctx context.Context, tx port.Tx, s port.SSFStream) (ssf.StreamConfig, error) {
+		return ssf.StreamConfigOf(ctx, tx, s, a.issuer, a.ssfPollURL())
+	}
 	switch r.Method {
 	case http.MethodGet:
 		sid := r.URL.Query().Get("stream_id")
 		if sid != "" {
-			var s port.SSFStream
+			var out ssf.StreamConfig
 			if err := a.ssfTxDo(r, func(ctx context.Context, tx port.Tx) error {
-				var err error
-				s, err = a.ssfTx.Get(ctx, tx, a.realm.ID, c, sid)
+				s, err := a.ssfTx.Get(ctx, tx, a.realm.ID, c, sid)
+				if err != nil {
+					return err
+				}
+				out, err = cfg(ctx, tx, s)
 				return err
 			}); err != nil {
 				a.ssfFail(w, r, err)
 				return
 			}
-			writeJSON(w, http.StatusOK, cfg(s))
+			writeJSON(w, http.StatusOK, out)
 			return
 		}
 		out := []ssf.StreamConfig{}
 		if err := a.ssfTxDo(r, func(ctx context.Context, tx port.Tx) error {
 			ss, err := a.ssfTx.List(ctx, tx, a.realm.ID, c)
-			for _, s := range ss {
-				out = append(out, cfg(s))
+			if err != nil {
+				return err
 			}
-			return err
+			for _, s := range ss {
+				sc, err := cfg(ctx, tx, s)
+				if err != nil {
+					return err
+				}
+				out = append(out, sc)
+			}
+			return nil
 		}); err != nil {
 			a.ssfFail(w, r, err)
 			return
@@ -214,9 +226,10 @@ func (a *App) ssfStreams(w http.ResponseWriter, r *http.Request, c ssf.Caller) {
 			a.ssfFail(w, r, err)
 			return
 		}
-		var s port.SSFStream
+		var out ssf.StreamConfig
 		status := http.StatusOK
 		err := a.ssfTxDo(r, func(ctx context.Context, tx port.Tx) error {
+			var s port.SSFStream
 			var err error
 			if r.Method == http.MethodPost {
 				status = http.StatusCreated
@@ -224,13 +237,17 @@ func (a *App) ssfStreams(w http.ResponseWriter, r *http.Request, c ssf.Caller) {
 			} else {
 				s, err = a.ssfTx.Update(ctx, tx, a.realm.ID, c, in, r.Method == http.MethodPut)
 			}
+			if err != nil {
+				return err
+			}
+			out, err = cfg(ctx, tx, s)
 			return err
 		})
 		if err != nil {
 			a.ssfFail(w, r, err)
 			return
 		}
-		writeJSON(w, status, cfg(s))
+		writeJSON(w, status, out)
 	case http.MethodDelete:
 		if err := a.ssfTxDo(r, func(ctx context.Context, tx port.Tx) error {
 			return a.ssfTx.Delete(ctx, tx, a.realm.ID, c, r.URL.Query().Get("stream_id"))

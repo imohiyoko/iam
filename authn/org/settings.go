@@ -44,10 +44,14 @@ type Settings struct {
 	LoginPolicy *LoginPolicy `json:"login_policy,omitempty"`
 	// Requirements は Org の要件（操作 → 条件。ADR 0084）。条件の形と検査は authz/check が決める（呼び出し側が保存の前に確かめる）。
 	Requirements map[string]json.RawMessage `json:"requirements,omitempty"`
+	// RequireSSOAuto は require_sso を自動でオンにする段取り（sso.go の autoRequireSSO。ADR 0153）。API には出さない。
+	// 空は「まだ決めていない」、pending は「最初の connection を置いたので、条件がそろえばオンにする」、done は「決まった」
+	// （自動でオンにした、または Org が自分で require_sso を決めた）。done になったら二度と自動では変えない。
+	RequireSSOAuto string `json:"require_sso_auto,omitempty"`
 }
 
 func (st Settings) empty() bool {
-	return st.AbsoluteLifetime == nil && st.IdleTimeout == nil && st.MaxAuthAge == nil && len(st.Warnings) == 0 && st.LoginPolicy.empty() && len(st.Requirements) == 0
+	return st.AbsoluteLifetime == nil && st.IdleTimeout == nil && st.MaxAuthAge == nil && len(st.Warnings) == 0 && st.LoginPolicy.empty() && len(st.Requirements) == 0 && st.RequireSSOAuto == ""
 }
 
 // Rules はホスト先が決める、Org の段の設定の規則。
@@ -182,7 +186,13 @@ func (s *Service) UpdateSettings(ctx context.Context, tx port.Tx, o port.Org, st
 	if err := s.CheckSettings(st, before); err != nil {
 		return port.Org{}, err
 	}
+	decided := st.LoginPolicy != nil && (st.LoginPolicy.RequireSSO || st.LoginPolicy.RequireSSOGiven)
 	st.LoginPolicy, _ = s.checkPolicy(st.LoginPolicy, before.LoginPolicy) // 正規化した形で保存する（確かめは CheckSettings で済んでいる）
+	// 自動でオンにする段取りは API の入力に無いので引き継ぐ。Org が require_sso を明示したら（オンでもオフでも）、それで決まり。
+	st.RequireSSOAuto = before.RequireSSOAuto
+	if st.RequireSSOAuto == requireSSOAutoPending && decided {
+		st.RequireSSOAuto = requireSSOAutoDone
+	}
 	var raw []byte
 	if !st.empty() {
 		if raw, err = json.Marshal(st); err != nil {

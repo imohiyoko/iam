@@ -69,6 +69,9 @@ type LoginPolicy struct {
 	IPAllowlist []string `json:"ip_allowlist,omitempty"`
 	// RequireSSO はその Org の connection で認証したセッションだけを入れる（ADR 0077）。
 	RequireSSO bool `json:"require_sso,omitempty"`
+	// RequireSSOGiven は、設定の更新で require_sso を明示したか（偽でも）。保存しない。明示したら Org が自分で決めたとみなし、
+	// require_sso を自動でオンにする段取りを終える（ADR 0153）。
+	RequireSSOGiven bool `json:"-"`
 	// Passkey は Org の段の認証器のポリシー（ADR 0096）。認証に使った passkey が realm の段に加えてこれも満たすこと。
 	// passkey を使っていない認証には効かない（passkey を求めるなら RequirePasskey と組み合わせる）。
 	Passkey *attestation.Policy `json:"passkey,omitempty"`

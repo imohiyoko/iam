@@ -1731,7 +1731,7 @@ type OrgLoginPolicy struct {
 	// RequirePasskey passkey で本人確認したセッションだけを入れる
 	RequirePasskey *bool `json:"require_passkey,omitempty"`
 
-	// RequireSso この Org の connection（Org 専用 SSO。ADR 0077）で認証したセッションだけを入れる。フィーチャー org_managed_users も要る
+	// RequireSso この Org の connection（Org 専用 SSO。ADR 0077）で認証したセッションだけを入れる。フィーチャー org_managed_users も要る。 最初の connection を置いた Org では、SSO のログインが通り、active なメンバー全員が SSO で入れると確かめられた時点で 自動でオンになる（ADR 0153）。オフにしたら自動では戻さない
 	RequireSso *bool `json:"require_sso,omitempty"`
 }
 

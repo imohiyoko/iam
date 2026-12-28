@@ -93,6 +93,91 @@
     if (to) window.location.assign(to);
   }
 
+  // passkey（WebAuthn）。API の options は JSON（バイト列は base64url）なので、ブラウザの形に直して渡し、結果を JSON に戻す。
+  function fromB64(s) {
+    const b = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+    return Uint8Array.from(b, (c) => c.charCodeAt(0));
+  }
+
+  function toB64(buf) {
+    let s = "";
+    for (const c of new Uint8Array(buf)) s += String.fromCharCode(c);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function creationOptions(o) {
+    const pk = Object.assign({}, o.publicKey);
+    pk.challenge = fromB64(pk.challenge);
+    pk.user = Object.assign({}, pk.user, { id: fromB64(pk.user.id) });
+    pk.excludeCredentials = (pk.excludeCredentials || []).map((c) => Object.assign({}, c, { id: fromB64(c.id) }));
+    return { publicKey: pk };
+  }
+
+  function requestOptions(o) {
+    const pk = Object.assign({}, o.publicKey);
+    pk.challenge = fromB64(pk.challenge);
+    pk.allowCredentials = (pk.allowCredentials || []).map((c) => Object.assign({}, c, { id: fromB64(c.id) }));
+    return { publicKey: pk, mediation: o.mediation };
+  }
+
+  function credentialJSON(c) {
+    const r = c.response;
+    const out = { id: c.id, rawId: toB64(c.rawId), type: c.type, clientExtensionResults: c.getClientExtensionResults(),
+      response: { clientDataJSON: toB64(r.clientDataJSON) } };
+    if (c.authenticatorAttachment) out.authenticatorAttachment = c.authenticatorAttachment;
+    if (r.attestationObject) {
+      out.response.attestationObject = toB64(r.attestationObject);
+      if (r.getTransports) out.response.transports = r.getTransports();
+    } else {
+      out.response.authenticatorData = toB64(r.authenticatorData);
+      out.response.signature = toB64(r.signature);
+      if (r.userHandle) out.response.userHandle = toB64(r.userHandle);
+    }
+    return out;
+  }
+
+  async function passkeyLogin() {
+    const r = await post("/v1/login/passkey:start", {});
+    if (!r.ok) return fail(r);
+    let cred;
+    try {
+      cred = await navigator.credentials.get(requestOptions(r.data.options));
+    } catch (_) {
+      return say("passkey_failed", true);
+    }
+    show("pending");
+    const f = await post("/v1/login/passkey:finish", { flow_id: r.data.flow_id, credential: credentialJSON(cred) });
+    if (!f.ok) show("email");
+    done(f);
+  }
+
+  // passkeyEnroll は、運営者が渡したリンクのあとに passkey を登録し、それでログインし直す（ADR 0152）。
+  // 管理の操作には、この iam に登録した passkey でのログインが要るため。skip なら linked の結果のまま進む。
+  function passkeyEnroll(linked) {
+    say("", false);
+    show("passkey");
+    document.getElementById("passkey-skip").onclick = () => done(linked);
+    document.getElementById("passkey-register").onclick = async () => {
+      const r = await post("/v1/me/passkeys:start", {});
+      if (!r.ok) return fail(r);
+      let cred;
+      try {
+        cred = await navigator.credentials.create(creationOptions(r.data.options));
+      } catch (_) {
+        return say("passkey_failed", true);
+      }
+      const f = await post("/v1/me/passkeys:finish", { flow_id: r.data.flow_id, credential: credentialJSON(cred) });
+      if (!f.ok) return fail(f);
+      await passkeyLogin();
+    };
+  }
+
+  const passkeyButton = document.getElementById("passkey-login");
+  if (passkeyButton) {
+    if (!window.PublicKeyCredential) passkeyButton.hidden = true;
+    passkeyButton.addEventListener("click", () => { say("", false); passkeyLogin(); });
+  }
+
   function fragmentToken() {
     const p = new URLSearchParams(window.location.hash.slice(1));
     history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -187,7 +272,12 @@
     case "link": {
       const token = fragmentToken();
       show("pending");
-      post("/v1/login/link:redeem", { token }).then((r) => { if (!r.ok) show("email"); done(r); });
+      post("/v1/login/link:redeem", { token }).then((r) => {
+        if (!r.ok) show("email");
+        const canEnroll = app.dataset.passkey && window.PublicKeyCredential && document.getElementById("passkey-register");
+        if (r.ok && !r.data.next && canEnroll) return passkeyEnroll(r);
+        done(r);
+      });
       break;
     }
     case "magic_link": {

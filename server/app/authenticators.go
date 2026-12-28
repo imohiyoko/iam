@@ -300,6 +300,12 @@ func (s publicServer) BeginEnrollCredential(ctx context.Context, req publicapi.B
 	if !s.enrollable(au, req.Method) {
 		return publicapi.BeginEnrollCredential404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
+	switch denied, err := s.a.operatorEnrollDenied(ctx, au, req.Method); {
+	case err != nil:
+		return nil, err
+	case denied:
+		return publicapi.BeginEnrollCredential401JSONResponse{UnauthenticatedJSONResponse: passkeyRequired()}, nil
+	}
 	var p json.RawMessage
 	if req.Body != nil {
 		var err error
@@ -347,6 +353,12 @@ func (s publicServer) CompleteEnrollCredential(ctx context.Context, req publicap
 	}
 	if !s.enrollable(au, req.Method) {
 		return publicapi.CompleteEnrollCredential404JSONResponse{NotFoundJSONResponse: notFound()}, nil
+	}
+	switch denied, err := s.a.operatorEnrollDenied(ctx, au, req.Method); {
+	case err != nil:
+		return nil, err
+	case denied:
+		return publicapi.CompleteEnrollCredential401JSONResponse{UnauthenticatedJSONResponse: passkeyRequired()}, nil
 	}
 	p, err := rawPayload(req.Body.Payload)
 	if err != nil {

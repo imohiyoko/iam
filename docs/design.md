@@ -529,7 +529,7 @@ check(principal, action, resource, context) -> allow / deny
 - 個人情報の復号は独立した権限 `pii:read`。監査ログの IP・User-Agent の全文の復号も、照会（`audit:read`）とは別の権限 `audit:read_client_data`（ADR 0100）
 - 参照は読み取りの権限で渡す（ADR 0097）：`users:read`・`sessions:read`・`roles:read`・`groups:read` は admin・security・support、
   `connections:read` は admin・security、`signing_keys:read` は security。運営者によるメールの操作は `users:emails`（admin）
-- 管理操作には強い認証と直近の認証（`max_auth_age`）を求める。管理者のセッションは短くする
+- 管理操作には強い認証と直近の認証（`max_auth_age`）を求める。管理者のセッションは短くする。強い認証は、この iam に登録した passkey（`amr` に `hwk`）での認証で、外部 IdP（Org の SSO を含む）だけのログインでは管理 API を使えない（`security.operator.require_passkey`、既定でオン。ADR 0152）
 - 緊急時は Storage と KeyStore に直接触れる CLI を使う（実行は重要イベントとして全運営者に通知）。常設の緊急用アカウントは作らない
 - Org を作れる人：`anyone`（既定）/ `operators_only` / `invite_only`
 
@@ -1120,7 +1120,7 @@ Org に属する機械の主体。ロール付与・Group 所属はユーザー�
 - 証明済みのドメインは `org_domains.recheck`（既定 1 日）ごとに TXT を確かめ直し、`org_domains.grace`（既定 7 日）の間ずっと無ければ証明を外す（ADR 0087）
 - 管理ユーザーは `users.managed_org_id`（ADR 0076）。Org の owner が求め（`:request-management`）、本人が受け入れる（`:accept-management`）。対象は、この Org で使う確認済みのメールが証明済みドメインのメンバー。管理ユーザーはその Org を抜けられず、自分でアカウントを消せない。Org が手放す・除名・削除すると個人ユーザーに戻る
 - 招待の `managed` で、新しく登録した人を最初から管理ユーザーにする。管理ユーザーは管理する Org に入れなければログインできず（停止・ログインポリシー）、Org の owner がアカウントを消せる
-- Org 専用 SSO（ADR 0077）：Org の owner が `/v1/me/orgs/{id}/connections` で OIDC の connection を登録する。その Org の管理ユーザーだけがログインでき、未登録なら証明済みドメインのアドレスで管理ユーザーとして作る。戻り先は固定、トークンエンドポイントは公開のアドレスに限る。ログインポリシー `require_sso`、`/v1/login/sso:discover` でドメインから探す
+- Org 専用 SSO（ADR 0077）：Org の owner が `/v1/me/orgs/{id}/connections` で OIDC の connection を登録する。その Org の管理ユーザーだけがログインでき、未登録なら証明済みドメインのアドレスで管理ユーザーとして作る。戻り先は固定、トークンエンドポイントは公開のアドレスに限る。ログインポリシー `require_sso`（最初の connection を置いた Org では、SSO のログインが通り active なメンバー全員が SSO で入れると確かめられた時点で自動でオンにする。Org がオフにしたら戻さない。ADR 0153）、`/v1/login/sso:discover` でドメインから探す
 - SAML 2.0（ADR 0098）：フィーチャー `saml`。Org の owner は `/v1/me/orgs/{id}/connections:saml`、運営者は `/v1/admin/connections:saml` で、IdP のメタデータ（XML か URL）から connection を登録する。iam は SP になり、AuthnRequest（HTTP-Redirect、署名は任意）を送り、ACS（`/login/saml/acs`、HTTP-POST）で受けた応答をホスト型の画面が `/v1/login/saml:complete` に渡す。署名を確かめた Assertion だけを受け（SHA-256 以上、暗号化された Assertion は受けない）、応答は始めたフローに結び付けて 1 回だけ受ける。外部 ID は NameID。ログイン・登録・連携の扱いは OIDC の connection と同じ。Single Logout は後続
 - LDAP / Active Directory（ADR 0102）：フィーチャー `ldap`。Org の owner は `/v1/me/orgs/{id}/connections:ldap`、運営者は `/v1/admin/connections:ldap` で、ディレクトリ（`ldaps://` か StartTLS 必須。CA と SPKI のピン）、サービスアカウント（パスワードは封をして置く）、検索の基点と絞り込み、属性の対応を登録する。`/v1/login/ldap/{connection}:login` は、サービスアカウントでエスケープした名前の項目をちょうど 1 件探し、その DN と本人のパスワードで bind する（空のパスワードは送らない）。外部 ID は `entryUUID`（AD は `objectGUID`）、amr は `pwd`。ログイン・登録・連携の扱いは OIDC の connection と同じ。同期（任意）は root が間隔ごとに全件をページングで読み、消えた・無効の人を利用停止にし（大量の停止は安全装置で止める）、`memberOf` から Group とメンバーをそろえる（同期が作った Group だけ）
 - SCIM 2.0（ADR 0137）：フィーチャー `scim`。Org の人事システムが、その Org のサービスアカウント（権限 `org:provision`。Group の操作は `org:groups` も）で `/scim/v2` を呼び、入社（証明済みドメインのアドレスで管理ユーザーを作る）、異動（Group の所属）、退職・休職（`active: false` は Membership の停止、`DELETE` は除名）を反映する。扱う Org はサービスアカウントの Org だけで、見えるのは SCIM で作った（引き取った）ものだけ。氏名などの属性は保存しない

@@ -57,6 +57,8 @@ func newEnv(t *testing.T) *env {
 	cfg.Security.Login.MinResponseTime = 0
 	// パスワードとリカバリーコードのハッシュは軽くする（強さは authn/password で確かめる）。
 	cfg.Security.Password.Argon2 = config.Argon2{MemoryKiB: 8, Iterations: 1, Parallelism: 1}
+	// 運営者の操作の passkey（ADR 0152）は operatorpasskey_test で確かめる。ほかのテストの運営者はリンクでログインするので外す。
+	cfg.Security.Operator.RequirePasskey = false
 	return &env{cfg: cfg, out: out, logs: logs, deps: Deps{
 		Storage: memory.New(clk), Ephemeral: ephemeral.New(clk), KeyStore: ks,
 		EventSink: stdout.New(out), Notifier: &dev.Notifier{Log: log}, Clock: clk, Logger: log,

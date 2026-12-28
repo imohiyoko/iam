@@ -78,7 +78,19 @@ type StreamInput struct {
 	Delivery        *Delivery `json:"delivery,omitempty"`
 	EventsRequested *[]string `json:"events_requested,omitempty"`
 	Description     *string   `json:"description,omitempty"`
+	// DefaultSubjects は iam の拡張：ALL なら realm の全員のイベントを送り（対象を1人ずつ足さなくてよい）、NONE なら足した対象だけ。
+	// nil なら変えない（作成では NONE）。
+	DefaultSubjects *string `json:"default_subjects,omitempty"`
 }
+
+// 対象の既定（DefaultSubjects の値）。
+const (
+	SubjectsAll  = "ALL"
+	SubjectsNone = "NONE"
+)
+
+// allSubjects は「全員」を表す対象の行（ユーザーの公開 ID は * にならない）。
+const allSubjects = "*"
 
 // StreamConfig はストリームの設定の応答（SSF 1.0 の 7.1.1）。
 type StreamConfig struct {
@@ -90,6 +102,7 @@ type StreamConfig struct {
 	EventsDelivered []string `json:"events_delivered"`
 	Delivery        Delivery `json:"delivery"`
 	Description     string   `json:"description,omitempty"`
+	DefaultSubjects string   `json:"default_subjects"`
 }
 
 // StreamStatus はストリームの状態（SSF 1.0 の 7.1.2）。
@@ -99,14 +112,26 @@ type StreamStatus struct {
 	Reason   string `json:"reason,omitempty"`
 }
 
-// Config はストリームの設定の応答を作る。pollURL は poll のストリームの受け取り口（stream_id を足す前）。
+// StreamConfigOf はストリームの設定の応答を、対象の既定（default_subjects）も読んで作る。
+func StreamConfigOf(ctx context.Context, tx port.Tx, s port.SSFStream, issuer, pollURL string) (StreamConfig, error) {
+	c := Config(s, issuer, pollURL)
+	all, err := tx.SSFStreams().HasSubject(ctx, s.RealmID, s.ID, allSubjects)
+	if all {
+		c.DefaultSubjects = SubjectsAll
+	}
+	return c, err
+}
+
+// Config はストリームの設定の応答を作る（default_subjects は NONE として返す。StreamConfigOf を参照）。pollURL は poll のストリームの
+// 受け取り口（stream_id を足す前）。
 func Config(s port.SSFStream, issuer, pollURL string) StreamConfig {
 	d := Delivery{Method: DeliveryPushURN, EndpointURL: s.EndpointURL}
 	if s.DeliveryMethod == port.SSFDeliveryPoll {
 		d = Delivery{Method: DeliveryPollURN, EndpointURL: pollURL + "/" + s.ID}
 	}
 	return StreamConfig{StreamID: s.ID, Iss: issuer, Aud: s.ServiceAccountID, EventsSupported: slices.Clone(SupportedEvents),
-		EventsRequested: nonNil(s.EventsRequested), EventsDelivered: nonNil(s.EventsDelivered), Delivery: d, Description: s.Description}
+		EventsRequested: nonNil(s.EventsRequested), EventsDelivered: nonNil(s.EventsDelivered), Delivery: d, Description: s.Description,
+		DefaultSubjects: SubjectsNone}
 }
 
 func nonNil(v []string) []string {
@@ -171,12 +196,18 @@ func (t *Transmitter) Create(ctx context.Context, tx port.Tx, realmID string, c 
 	if err := tx.SSFStreams().Create(ctx, s); err != nil {
 		return s, err
 	}
-	return s, t.record(ctx, tx, AuditStreamCreated, s, c, nil)
+	if err := t.setDefaultSubjects(ctx, tx, s, in.DefaultSubjects); err != nil {
+		return s, err
+	}
+	return s, t.record(ctx, tx, AuditStreamCreated, s, c, map[string]any{"default_subjects": defaultSubjectsOf(in.DefaultSubjects)})
 }
 
 // apply は in を s に書く。create・replace なら省いた項目は既定値にする。
 func (t *Transmitter) apply(_ context.Context, _ port.Tx, s *port.SSFStream, in StreamInput, create, replace bool) error {
 	full := create || replace
+	if v := in.DefaultSubjects; v != nil && *v != SubjectsAll && *v != SubjectsNone {
+		return invalid("default_subjects must be ALL or NONE")
+	}
 	if in.Delivery != nil {
 		switch in.Delivery.Method {
 		case DeliveryPushURN:
@@ -296,6 +327,9 @@ func (t *Transmitter) Update(ctx context.Context, tx port.Tx, realmID string, c 
 	}
 	s.UpdatedAt = t.Clock.Now()
 	if err := tx.SSFStreams().Update(ctx, s); err != nil {
+		return s, err
+	}
+	if err := t.setDefaultSubjects(ctx, tx, s, in.DefaultSubjects); err != nil {
 		return s, err
 	}
 	if was == port.SSFDeliveryPoll && s.DeliveryMethod != port.SSFDeliveryPoll {
@@ -552,6 +586,10 @@ func (t *Transmitter) prepare(ctx context.Context, tx port.Tx, s port.SSFStream,
 					continue
 				}
 				ok, err := tx.SSFStreams().HasSubject(ctx, s.RealmID, s.ID, it.User)
+				if err == nil && !ok {
+					// default_subjects が ALL なら、足していない人のイベントも送る。
+					ok, err = tx.SSFStreams().HasSubject(ctx, s.RealmID, s.ID, allSubjects)
+				}
 				if err != nil {
 					return nil, err
 				}
@@ -606,4 +644,29 @@ func Purge(ctx context.Context, tx port.Tx, limit int) (int, error) {
 		}
 	}
 	return len(ids), nil
+}
+
+// setDefaultSubjects は対象の既定を v（ALL・NONE）にする。nil なら変えない。
+func (t *Transmitter) setDefaultSubjects(ctx context.Context, tx port.Tx, s port.SSFStream, v *string) error {
+	if v == nil {
+		return nil
+	}
+	has, err := tx.SSFStreams().HasSubject(ctx, s.RealmID, s.ID, allSubjects)
+	if err != nil {
+		return err
+	}
+	switch {
+	case *v == SubjectsAll && !has:
+		return tx.SSFStreams().AddSubject(ctx, s.RealmID, s.ID, allSubjects, t.Clock.Now())
+	case *v == SubjectsNone && has:
+		return tx.SSFStreams().RemoveSubject(ctx, s.RealmID, s.ID, allSubjects)
+	}
+	return nil
+}
+
+func defaultSubjectsOf(v *string) string {
+	if v == nil {
+		return SubjectsNone
+	}
+	return *v
 }

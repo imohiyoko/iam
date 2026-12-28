@@ -396,3 +396,75 @@ func TestSSFReceiverAcceptsIAMJWKS(t *testing.T) {
 		t.Fatalf("symmetric key: %d %v", code, out)
 	}
 }
+
+// default_subjects を ALL にしたストリームは、対象に足していない人のイベントも送る（iam の拡張。従業員を1人ずつ足し忘れても
+// 退職の知らせが届くように）。NONE に戻せば足した対象だけ。
+func TestSSFStreamAllSubjects(t *testing.T) {
+	l := featureEnv(t, nil, feature.ServiceAccounts, feature.ResourceIndicators, feature.SSFTransmitter)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	res, _ := l.login(t, "pat@example.com")
+	uid := res["user_id"].(string)
+	res, _ = l.login(t, "sam@example.com")
+	sam := res["user_id"].(string)
+	sa, secret := l.serviceAccountSecret(t, owner, "receiver")
+	if code, out := l.admin(t, "/v1/admin/oauth/resources", owner, map[string]any{"uri": testIssuer + "/ssf", "name": "SSF",
+		"scopes": []string{"ssf"}, "service_accounts": []string{sa}}); code != 201 {
+		t.Fatalf("resource: %d %v", code, out)
+	}
+	code, out := l.token(t, url.Values{"grant_type": {"client_credentials"}, "resource": {testIssuer + "/ssf"}, "scope": {"ssf"}}, sa+":"+secret)
+	if code != 200 {
+		t.Fatalf("token: %d %v", code, out)
+	}
+	tok := out["access_token"].(string)
+	stream := map[string]any{"delivery": map[string]any{"method": ssf.DeliveryPollURN}, "events_requested": []string{ssf.EventAccountDisabled}}
+	stream["default_subjects"] = "SOME"
+	if code, out := l.ssfDo(t, "POST", ssfStreamsPath, tok, stream); code != 400 {
+		t.Fatalf("bad default_subjects: %d %v", code, out)
+	}
+	stream["default_subjects"] = "ALL"
+	code, st := l.ssfDo(t, "POST", ssfStreamsPath, tok, stream)
+	if code != 201 || st["default_subjects"] != "ALL" {
+		t.Fatalf("create stream: %d %v", code, st)
+	}
+	sid := st["stream_id"].(string)
+	if code, got := l.ssfDo(t, "GET", ssfStreamsPath+"?stream_id="+sid, tok, nil); code != 200 || got["default_subjects"] != "ALL" {
+		t.Fatalf("get stream: %d %v", code, got)
+	}
+	suspend := func(user string) {
+		t.Helper()
+		l.advance(time.Second)
+		if code, out := l.admin(t, "/v1/admin/users/"+user+"/suspensions", owner, map[string]string{"category": "tos_violation", "reason": "left"}); code != 201 {
+			t.Fatalf("suspend: %d %v", code, out)
+		}
+	}
+	poll := func() []string {
+		t.Helper()
+		code, polled := l.ssfDo(t, "POST", ssfPollPrefix+"/"+sid, tok, map[string]any{"returnImmediately": true})
+		if code != 200 {
+			t.Fatalf("poll: %d %v", code, polled)
+		}
+		var subs, acks []string
+		for jti, s := range polled["sets"].(map[string]any) {
+			p := setPayload(t, s.(string))
+			if _, ok := p["events"].(map[string]any)[ssf.EventAccountDisabled]; ok {
+				subs = append(subs, p["sub_id"].(map[string]any)["sub"].(string))
+			}
+			acks = append(acks, jti)
+		}
+		if len(acks) > 0 {
+			l.ssfDo(t, "POST", ssfPollPrefix+"/"+sid, tok, map[string]any{"ack": acks, "returnImmediately": true})
+		}
+		return subs
+	}
+	suspend(uid)
+	if got := poll(); len(got) != 1 || got[0] != uid {
+		t.Fatalf("ALL: account-disabled for %v, want %s", got, uid)
+	}
+	if code, got := l.ssfDo(t, "PATCH", ssfStreamsPath, tok, map[string]any{"stream_id": sid, "default_subjects": "NONE"}); code != 200 || got["default_subjects"] != "NONE" {
+		t.Fatalf("set NONE: %d %v", code, got)
+	}
+	suspend(sam)
+	if got := poll(); len(got) != 0 {
+		t.Fatalf("NONE: account-disabled for %v", got)
+	}
+}

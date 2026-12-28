@@ -2,6 +2,7 @@ package org
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -22,7 +23,20 @@ const (
 	EventConnectionRemoved = "org.connection.removed"
 	// EventMemberJoinedSSO は Org 専用 SSO での登録でメンバーになったこと。
 	EventMemberJoinedSSO = "org.member.joined_sso"
+	// EventRequireSSOAutoEnabled は、Org 専用 SSO でのログインが通り、だれも締め出さないと確かめられたので、
+	// ログインポリシーの require_sso を自動でオンにしたこと（ADR 0153）。
+	EventRequireSSOAutoEnabled = "org.login_policy.require_sso_auto_enabled"
 )
+
+// require_sso を自動でオンにする段取り（Settings.RequireSSOAuto）。
+const (
+	requireSSOAutoPending = "pending"
+	requireSSOAutoDone    = "done"
+)
+
+// maxAutoRequireSSOScan は、require_sso を自動でオンにしてよいかを確かめるときに見るメンバー・外部 ID の数の上限。
+// 超える Org では自動ではオンにしない（Org が自分でオンにする）。ログインのたびに大きな Org を舐めないため。
+const maxAutoRequireSSOScan = 2000
 
 // 外部 ID を無効化した理由。
 const (
@@ -116,6 +130,11 @@ func (s *Service) AddConnection(ctx context.Context, tx port.Tx, o port.Org, c p
 	if err := tx.Connections().Create(ctx, c); err != nil {
 		return err
 	}
+	if len(cs) == 0 {
+		if err := s.markRequireSSOPending(ctx, tx, o); err != nil {
+			return err
+		}
+	}
 	_, err = eventlog.Record(ctx, tx, s.Clock, audit.Event{Type: EventConnectionAdded, Result: audit.ResultSuccess, RealmID: o.RealmID,
 		OrgID: o.PublicID, Actor: actor, RequestID: requestID, Details: map[string]any{"connection_id": c.ID}})
 	return err
@@ -131,6 +150,9 @@ func (s *Service) RemoveConnection(ctx context.Context, tx port.Tx, o port.Org, 
 	}
 	n, err := removeConnection(ctx, tx, c, s.Clock.Now())
 	if err != nil {
+		return err
+	}
+	if err := s.markRequireSSOLegacy(ctx, tx, o); err != nil {
 		return err
 	}
 	_, err = eventlog.Record(ctx, tx, s.Clock, audit.Event{Type: EventConnectionRemoved, Result: audit.ResultSuccess, RealmID: o.RealmID,
@@ -167,4 +189,135 @@ func PurgeConnections(ctx context.Context, tx port.Tx, realmID, orgID string, no
 		n++
 	}
 	return n, nil
+}
+
+// markRequireSSOPending は、Org が最初の connection を置いたときに、require_sso を自動でオンにする段取りを始める（ADR 0153）。
+// 段取りがもう決まっている Org（自動でオンにした、Org が自分で決めた）と、require_sso がもうオンの Org では何もしない。
+func (s *Service) markRequireSSOPending(ctx context.Context, tx port.Tx, o port.Org) error {
+	st, err := SettingsOf(o)
+	if err != nil || st.RequireSSOAuto != "" {
+		return err
+	}
+	if st.LoginPolicy != nil && st.LoginPolicy.RequireSSO {
+		st.RequireSSOAuto = requireSSOAutoDone
+	} else {
+		st.RequireSSOAuto = requireSSOAutoPending
+	}
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return tx.Orgs().SetSettings(ctx, o.RealmID, o.ID, raw, s.Clock.Now())
+}
+
+// markRequireSSOLegacy は、印の無い Org（この変更より前に connection を置いた Org。今は connection を置けば必ず印が付く）が
+// connection を消したときに印を done にする。最後の connection を消して置き直しても、最初の connection として扱わない（ADR 0153）。
+func (s *Service) markRequireSSOLegacy(ctx context.Context, tx port.Tx, o port.Org) error {
+	o, err := tx.Orgs().Get(ctx, o.RealmID, o.ID) // 呼び出し側の o の設定は古いことがある
+	if err != nil {
+		return err
+	}
+	st, err := SettingsOf(o)
+	if err != nil || st.RequireSSOAuto != "" {
+		return err
+	}
+	st.RequireSSOAuto = requireSSOAutoDone
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return tx.Orgs().SetSettings(ctx, o.RealmID, o.ID, raw, s.Clock.Now())
+}
+
+// SSOSucceeded は、Org（内部 ID）の connection でのログインが通ったときに呼ぶ（oauth.OrgSSO）。段取りが pending なら、
+// だれも締め出さないと確かめられたときに限ってログインポリシーの require_sso をオンにする（ADR 0153）。
+//
+// 締め出さないとは、active なメンバー全員が、その Org の connection の有効な外部 ID を持つこと（全員が SSO でログインできる）。
+// 個人ユーザーのオーナーや、SSO をまだ一度も通っていない管理ユーザーがいれば、オンにせず pending のまま次のログインで確かめ直す。
+// ログインポリシー（org_login_policy）か管理ユーザー（org_managed_users）が止まっていれば何もしない。
+func (s *Service) SSOSucceeded(ctx context.Context, tx port.Tx, realmID, orgID, requestID string) error {
+	if !s.LoginPolicies || !s.ManagedUsers {
+		return nil
+	}
+	o, err := tx.Orgs().Get(ctx, realmID, orgID)
+	if err != nil || len(o.Settings) == 0 {
+		return err
+	}
+	st, err := SettingsOf(o)
+	if err != nil || st.RequireSSOAuto != requireSSOAutoPending {
+		return err
+	}
+	enabled := false
+	if st.LoginPolicy != nil && st.LoginPolicy.RequireSSO { // 念のため（UpdateSettings で done にしている）
+		st.RequireSSOAuto = requireSSOAutoDone
+	} else {
+		ok, err := s.everyoneUsesSSO(ctx, tx, o)
+		if err != nil || !ok {
+			return err
+		}
+		if st.LoginPolicy == nil {
+			st.LoginPolicy = &LoginPolicy{}
+		}
+		st.LoginPolicy.RequireSSO, st.RequireSSOAuto, enabled = true, requireSSOAutoDone, true
+	}
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	if err := tx.Orgs().SetSettings(ctx, o.RealmID, o.ID, raw, s.Clock.Now()); err != nil {
+		return err
+	}
+	if !enabled {
+		return nil
+	}
+	_, err = eventlog.Record(ctx, tx, s.Clock, audit.Event{Type: EventRequireSSOAutoEnabled, Result: audit.ResultSuccess, RealmID: o.RealmID,
+		OrgID: o.PublicID, Actor: audit.Actor{Type: "system"}, RequestID: requestID})
+	return err
+}
+
+// everyoneUsesSSO は、o の active なメンバー全員が o の connection の有効な外部 ID を持つかを返す。
+// 見る数が maxAutoRequireSSOScan を超えたら false（自動ではオンにしない）。
+func (s *Service) everyoneUsesSSO(ctx context.Context, tx port.Tx, o port.Org) (bool, error) {
+	cs, err := tx.Connections().ListByOwner(ctx, o.RealmID, o.ID)
+	if err != nil {
+		return false, err
+	}
+	sso, scanned := map[string]bool{}, 0
+	for _, c := range cs {
+		for after := ""; ; {
+			ids, err := tx.Identities().ListActiveByConnection(ctx, o.RealmID, c.ID, after, 200)
+			if err != nil {
+				return false, err
+			}
+			for _, i := range ids {
+				sso[i.UserID] = true
+			}
+			if scanned += len(ids); scanned > maxAutoRequireSSOScan {
+				return false, nil
+			}
+			if len(ids) < 200 {
+				break
+			}
+			after = ids[len(ids)-1].ID
+		}
+	}
+	seen := 0
+	for after := ""; ; {
+		ms, err := tx.Memberships().ListByOrg(ctx, o.RealmID, o.ID, after, 200)
+		if err != nil {
+			return false, err
+		}
+		for _, m := range ms {
+			if seen++; seen > maxAutoRequireSSOScan {
+				return false, nil
+			}
+			if m.Status == port.MembershipActive && !sso[m.UserID] {
+				return false, nil
+			}
+		}
+		if len(ms) < 200 {
+			return true, nil
+		}
+		after = ms[len(ms)-1].PublicID
+	}
 }

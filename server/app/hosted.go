@@ -22,7 +22,7 @@ import (
 //
 //	GET /login                 メール・外部プロバイダでのログイン
 //	GET /login/email#token=…   メールのマジックリンク（要求したブラウザでだけ通る）
-//	GET /login/link#token=…    運営者が発行したログイン用リンク
+//	GET /login/link#token=…    運営者が発行したログイン用リンク（passkey を使えるなら、そのあとで登録を勧める。ADR 0152）
 //	GET /login/oauth/callback  プロバイダからの戻り先（connection の redirect_uris に登録する）
 //	POST /login/saml/acs       SAML の IdP からの応答（HTTP-POST。ADR 0098）。画面が完了の API に渡す
 //	GET /login/saml/metadata/{connection}  SAML の SP のメタデータ（IdP に登録する）
@@ -38,16 +38,21 @@ const hostedCSP = "default-src 'none'; script-src 'self'; style-src 'self'; conn
 // texts は画面の文言。言語を足すときはここに足す。
 type texts struct {
 	Title, Email, SendCode, Or, ContinueWith, CodeSent, Code, Verify, UseAnother, Working, TOTP string
+	// passkey でのログインと、運営者が渡したリンクのあとの登録（ADR 0152）。
+	PasskeySignIn, PasskeyPrompt, PasskeyRegister, PasskeySkip string
 	// Messages は API のエラーのコードなどに対応する文言（JS が使う）。
 	Messages map[string]string
 }
 
 var catalog = map[string]texts{
-	"en": {
+	"en": { // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 		Title: "Sign in", Email: "Email address", SendCode: "Send code", Or: "or", ContinueWith: "Continue with",
 		CodeSent: "If the address can sign in, we sent a 6-digit code. It expires in a few minutes.", Code: "Code",
 		Verify: "Sign in", UseAnother: "Use another address", Working: "Signing in…", TOTP: "Code from your authenticator app",
-		Messages: map[string]string{
+		PasskeySignIn:   "Sign in with a passkey",
+		PasskeyPrompt:   "Register a passkey on this device. Administrator features require signing in with a passkey registered here.",
+		PasskeyRegister: "Register a passkey", PasskeySkip: "Not now",
+		Messages: map[string]string{ // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 			"done": "You are signed in.", "linked": "The account is linked.", "warnings": "You are signed in. Please review your account security.",
 			"authentication_failed": "Sign-in failed. Please try again.", "invalid_email": "Enter a valid email address.",
 			"rate_limited": "Too many attempts. Please wait and try again.", "account_exists": "This email is already registered. Sign in with your email first, then link this provider.",
@@ -60,13 +65,18 @@ var catalog = map[string]texts{
 			"suspended.security_risk":    "This account is temporarily suspended for your security. Please follow the recovery steps or contact support.",
 			"suspended.billing":          "This account is suspended. Please check your contract or payment.",
 			"outside_validity":           "This account cannot be used at this time.",
+			"passkey_failed":             "The passkey could not be used. Please try again.",
+			"passkey_required":           "Sign in with a passkey registered here to continue.",
 		},
 	},
-	"ja": {
+	"ja": { // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 		Title: "ログイン", Email: "メールアドレス", SendCode: "コードを送る", Or: "または", ContinueWith: "次で続ける：",
 		CodeSent: "ログインできるアドレスなら、6桁のコードを送りました。数分で期限が切れます。", Code: "コード",
 		Verify: "ログイン", UseAnother: "別のアドレスを使う", Working: "ログインしています…", TOTP: "認証アプリのコード",
-		Messages: map[string]string{
+		PasskeySignIn:   "passkey でログイン",
+		PasskeyPrompt:   "この端末に passkey を登録してください。管理の操作には、ここに登録した passkey でのログインが要ります。",
+		PasskeyRegister: "passkey を登録する", PasskeySkip: "あとで",
+		Messages: map[string]string{ // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 			"done": "ログインしました。", "linked": "アカウントを連携しました。", "warnings": "ログインしました。アカウントの安全性を確認してください。",
 			"authentication_failed": "ログインできませんでした。もう一度お試しください。", "invalid_email": "正しいメールアドレスを入力してください。",
 			"rate_limited": "試行が多すぎます。しばらく待ってからお試しください。", "account_exists": "このメールは登録済みです。先にメールでログインしてから、このプロバイダを連携してください。",
@@ -79,6 +89,8 @@ var catalog = map[string]texts{
 			"suspended.security_risk":    "安全のため、このアカウントは一時的に停止されています。復旧の手順に従うか、サポートにお問い合わせください。",
 			"suspended.billing":          "このアカウントは停止されています。契約やお支払いをご確認ください。",
 			"outside_validity":           "このアカウントは今は使えません。",
+			"passkey_failed":             "passkey を使えませんでした。もう一度お試しください。",
+			"passkey_required":           "続けるには、ここに登録した passkey でログインしてください。",
 		},
 	},
 }
@@ -127,6 +139,8 @@ type pageData struct {
 	ConnectionTypes map[string]string
 	// SAMLResponse と RelayState は ACS に POST された値（saml_callback の画面だけ）。
 	SAMLResponse, RelayState string
+	// Passkey は passkey を使えるか（ログインのボタンと、リンクのあとの登録を出す）。
+	Passkey bool
 }
 
 // lang は Accept-Language から対応する言語を選ぶ（品質値は見ず、書かれた順に最初に対応するもの）。
@@ -183,6 +197,7 @@ func (h *hosted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	l := lang(r)
 	d.Lang, d.Page, d.Base, d.T, d.Messages, d.ReturnTo = l, page, h.a.base, catalog[l], catalog[l].Messages, safeReturnTo(r.URL.Query().Get("return_to"))
+	d.Passkey = h.a.passkey() != nil
 	if page == "login" {
 		var err error
 		if d.Connections, d.ConnectionTypes, err = h.connections(r.Context()); err != nil {
