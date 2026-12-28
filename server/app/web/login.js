@@ -175,7 +175,11 @@
     } catch (_) {
       return say("error", true);
     }
-    if (!r.ok) return fail(r);
+    if (!r.ok) {
+      // セッションが切れた（前の検証が届いて使い終えたときも）なら最初からやり直す。回数の制限なら待ってもらう。
+      if (r.status !== 429) show("email");
+      return fail(r);
+    }
     let cred;
     try {
       cred = await navigator.credentials.get(requestOptions(r.data.options));
