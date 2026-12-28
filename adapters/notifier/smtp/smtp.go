@@ -1,4 +1,4 @@
-// Package smtp は通知のメールを組み立てて SMTP サーバーに直接渡す Notifier（ADR 0154）。
+// Package smtp は通知のメールを組み立てて SMTP サーバーに直接渡す Notifier（ADR 0156）。
 //
 // 送信サーバー（Postfix・SES・SendGrid などの submission）に渡すだけで、宛先の MX には配送しない。文面は組み込みの
 // 日本語・英語のテンプレートで、template_dir のファイルで差し替えられる（templates.go）。

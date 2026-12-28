@@ -105,7 +105,7 @@ OIDC、WebAuthn に準拠する。認可 API は `check(principal, action, resou
   - 返すのは `to`・`token`・`expires_at`。利用者が入力した宛先は EphemeralStore に一時保持して返す（9.6 の最小化モードでも可）
   - IAM はトークンのハッシュだけを持つ。リンク先のアプリが公開 API（`/v1/magic-links:verify` など）で検証する
 - 送出は outbox 経由（少なくとも1回。`notification_id` で重複排除）。Webhook には署名を付ける。期限内に取り出されなければ監査ログに残す
-- SMTP のアダプタ（ADR 0154）：秘密と宛先は IAM の中で取り出し、テンプレート（日本語・英語、差し替え可）で組み立てて運用者の送信サーバーに TLS で渡す。Webhook と claim は使わない。秘密は送り終えてから消し、一時的な失敗は送り直す。結果は監査ログ `notification.sent`・`notification.undeliverable` に残す
+- SMTP のアダプタ（ADR 0156）：秘密と宛先は IAM の中で取り出し、テンプレート（日本語・英語、差し替え可）で組み立てて運用者の送信サーバーに TLS で渡す。Webhook と claim は使わない。秘密は送り終えてから消し、一時的な失敗は送り直す。結果は監査ログ `notification.sent`・`notification.undeliverable` に残す
 - 開発用アダプタ（開発ビルドのみ）：設定した URL の形式でリンクを組み立てて表示する
 
 ### 2.5 提供形態

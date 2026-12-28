@@ -60,7 +60,7 @@ event_sink:
 
 notifier:
   driver: dev
-  # メールを iam から直接送る（ADR 0154）。上の notifier を丸ごと次に置き換える（値は文字列）:
+  # メールを iam から直接送る（ADR 0156）。上の notifier を丸ごと次に置き換える（値は文字列）:
   # notifier:
   #   driver: smtp
   #   host: smtp.example.com

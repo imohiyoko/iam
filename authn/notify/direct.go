@@ -26,7 +26,7 @@ const (
 	directMaxBackoff = time.Minute
 )
 
-// Direct は outbox の通知を、秘密と宛先を取り出して DirectNotifier に渡す（ADR 0154）。
+// Direct は outbox の通知を、秘密と宛先を取り出して DirectNotifier に渡す（ADR 0156）。
 //
 // 秘密は送り終えてから消す。途中で落ちれば lease の後にもう一度送る（少なくとも1回）。複数のインスタンスが同じ通知を
 // 読んでも、lease を取れた1つだけが送る。Deliver は1つの Relay からだけ呼ぶ（並行には呼ばない）。

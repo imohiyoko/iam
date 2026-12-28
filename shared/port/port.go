@@ -329,7 +329,7 @@ type Delivery struct {
 	OrgName string
 }
 
-// DirectNotifier は、文面を作って本人に直接送る Notifier（adapters/notifier/smtp。ADR 0154）。IAM は秘密と宛先を
+// DirectNotifier は、文面を作って本人に直接送る Notifier（adapters/notifier/smtp。ADR 0156）。IAM は秘密と宛先を
 // 自分で取り出して Deliver に渡し、Notify は呼ばない。
 //
 // エラーの意味：ErrDeliveryRejected なら送り直さず捨てる。ErrDeliveryDeferred ならその通知だけ間を空けて送り直す。

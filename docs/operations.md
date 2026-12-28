@@ -34,7 +34,7 @@ passkey を失ったら、ほかの運営者が `/v1/admin/users/{id}:login_link
 
 メールの届け方は `notifier.driver` で選ぶ。
 
-**iam から直接送る（`smtp`。ADR 0154）**：送信サーバー（Postfix、SES などの submission）を設定する。配信用のアプリもサービスアカウントも
+**iam から直接送る（`smtp`。ADR 0156）**：送信サーバー（Postfix、SES などの submission）を設定する。配信用のアプリもサービスアカウントも
 要らない。設定の例は [iam.example.yaml](../iam.example.yaml)。
 
 - 差出人のドメインの SPF・DKIM・DMARC は、送信サーバーの側で整える。バウンスも送信サーバーが受ける

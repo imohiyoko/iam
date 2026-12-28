@@ -46,7 +46,7 @@ func (l *loginEnv) lastMail(t *testing.T, s *smtptest.Server) (smtptest.Mail, st
 	return ms[len(ms)-1], body
 }
 
-// 配信用のアプリ無しで、届いたメールのコードとリンクでログインと招待の受け入れができる（ADR 0154）。
+// 配信用のアプリ無しで、届いたメールのコードとリンクでログインと招待の受け入れができる（ADR 0156）。
 func TestSMTPLoginAndInvitation(t *testing.T) {
 	l, s := newSMTPEnv(t)
 	login := func(email, lang, pattern, field string) string {
