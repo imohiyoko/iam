@@ -389,11 +389,14 @@ func (s adminServer) SyncLDAPConnection(ctx context.Context, req adminapi.SyncLD
 
 // runLDAPSync は同期の時期の来た connection を、全 realm から探して同期する（root だけが動かす）。時期は connection ごとの
 // EphemeralStore の印で決め、インスタンスをまたいで 1 回にする。1 回の見回りで同期する connection の数を限る。
-func (a *App) runLDAPSync(ctx context.Context, every time.Duration) {
+func (a *App) runLDAPSync(ctx context.Context, every time.Duration, observe func(error)) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		a.sweepLDAPSync(ctx)
+		err := a.sweepLDAPSync(ctx)
+		if observe != nil {
+			observe(err)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -405,7 +408,9 @@ func (a *App) runLDAPSync(ctx context.Context, every time.Duration) {
 // maxLDAPSyncsPerSweep は 1 回の見回りで同期する connection の上限。
 const maxLDAPSyncsPerSweep = 10
 
-func (a *App) sweepLDAPSync(ctx context.Context) {
+// sweepLDAPSync は時期の来た connection を同期する。返すのは iam の側（保存先）の誤りだけで、ディレクトリの側の失敗は監査ログに残る。
+func (a *App) sweepLDAPSync(ctx context.Context) error {
+	var failed error
 	var realms []port.Realm
 	if err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
@@ -413,7 +418,7 @@ func (a *App) sweepLDAPSync(ctx context.Context) {
 		return err
 	}); err != nil {
 		a.deps.Logger.WarnContext(ctx, "ldap sync: list realms", "error", err)
-		return
+		return err
 	}
 	done := 0
 	for _, r := range realms {
@@ -428,11 +433,12 @@ func (a *App) sweepLDAPSync(ctx context.Context) {
 			return err
 		}); err != nil {
 			a.deps.Logger.WarnContext(ctx, "ldap sync: list connections", "realm_id", r.ID, "error", err)
+			failed = errors.Join(failed, err)
 			continue
 		}
 		for _, c := range cs {
 			if ctx.Err() != nil || done >= maxLDAPSyncsPerSweep {
-				return
+				return failed
 			}
 			if c.Type != dirldap.Type || !ra.connectionUsable(c) {
 				continue
@@ -443,7 +449,11 @@ func (a *App) sweepLDAPSync(ctx context.Context) {
 			}
 			// 間隔に 1 回だけ：印が無い（期限が切れた）ときに置いた 1 つのインスタンスだけが同期する。
 			n, err := a.deps.Ephemeral.Incr(ctx, "ldap:sync:due:v1:"+c.RealmID+":"+c.ID, cfg.Sync.Interval())
-			if err != nil || n != 1 {
+			if err != nil {
+				failed = errors.Join(failed, err)
+				continue
+			}
+			if n != 1 {
 				continue
 			}
 			done++
@@ -456,4 +466,5 @@ func (a *App) sweepLDAPSync(ctx context.Context) {
 				"provisioned", res.Provisioned, "members_added", res.MembersAdded, "members_removed", res.MembersRemoved)
 		}
 	}
+	return failed
 }

@@ -40,6 +40,7 @@ type Direct struct {
 
 	backoff time.Duration
 	resume  time.Time
+	failure error // 間を空けている間に返す、直前の失敗
 }
 
 func leaseKey(n port.Notification) string   { return "deliver:v1:" + n.RealmID + ":" + n.ID }
@@ -48,7 +49,8 @@ func attemptKey(n port.Notification) string { return "deliver-try:v1:" + n.Realm
 // Deliver は eventlog.Relay の Deliver。送り終えたか、送っても届かない通知の ID を返す。
 func (d *Direct) Deliver(ctx context.Context, msgs []port.OutboxMessage) ([]string, error) {
 	if d.Service.Clock.Now().Before(d.resume) {
-		return nil, nil
+		// 待っている間も失敗として返す。成功にすると、障害の間もメトリクス（ADR 0157）が動いて見える。
+		return nil, d.failure
 	}
 	var done []string
 	for _, m := range msgs {
@@ -63,7 +65,8 @@ func (d *Direct) Deliver(ctx context.Context, msgs []port.OutboxMessage) ([]stri
 			// 送り先か自分のストアの障害。すぐに繰り返すと、送り先に認証の失敗などを浴びせるので間を空ける。
 			d.backoff = min(max(d.backoff*2, time.Second), directMaxBackoff)
 			d.resume = d.Service.Clock.Now().Add(d.backoff)
-			return done, errors.Join(errors.New("notify: deliver "+m.ID), err)
+			d.failure = errors.Join(errors.New("notify: deliver "+m.ID), err)
+			return done, d.failure
 		}
 		if finished {
 			done = append(done, m.ID)

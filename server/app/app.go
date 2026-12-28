@@ -65,6 +65,7 @@ import (
 	"github.com/imohiyoko/iam/authz/manage"
 	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/server/config"
+	"github.com/imohiyoko/iam/server/metrics"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -107,6 +108,8 @@ type Deps struct {
 	Methods []port.Authenticator
 	Clock   clock.Clock
 	Logger  *slog.Logger
+	// Version はビルドで埋め込んだバージョン（メトリクスの iam_build_info に出す）。
+	Version string
 	// ConsoleHTTP は運営者の画面（ADR 0145）が公開の issuer に話すクライアント。nil なら 10 秒で打ち切る既定のもの。
 	ConsoleHTTP *http.Client
 }
@@ -116,6 +119,8 @@ type App struct {
 	cfg  config.Config
 	deps Deps
 	plan feature.Plan
+	// metrics はメトリクス（server.metrics_addr。ADR 0157）。設定が無ければ nil。
+	metrics *metrics.Metrics
 	// entitlements は課金のプラン・利用権・シート（フィーチャー entitlements。ADR 0131）。nil ならフィーチャーが動いていない。
 	entitlements *entitlements.Service
 	// entFollow は IAM の出来事を entitlements に反映する（ADR 0131 の実装 4。全 realm で 1 つ）。フィーチャーがオフなら nil。
@@ -288,6 +293,14 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 		return nil, err
 	}
 
+	var mt *metrics.Metrics
+	if cfg.Server.MetricsAddr != "" {
+		mt = metrics.New(d.Clock, d.Version)
+		mt.DB(d.Storage, "storage")
+		mt.DB(d.Entitlements, "entitlements")
+		d.Storage, d.Ephemeral = mt.Storage(d.Storage), mt.Ephemeral(d.Ephemeral)
+	}
+
 	// 監査ログの IP と User-Agent の全文は、本人のデータ鍵と日ごとの鍵で暗号化する（ADR 0063）。
 	// 監査ログは最初の1件（新しい DB のフィーチャーの記録）から監査の鍵で鍵付きにする（ADR 0086）。
 	crypter := pii.New(d.KeyStore)
@@ -317,7 +330,7 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 		d.Logger.Warn("feature", "message", w)
 	}
 
-	a := &App{cfg: cfg, deps: d, plan: plan, binary: binary, clientSealer: clientSealer, pii: crypter}
+	a := &App{cfg: cfg, deps: d, plan: plan, binary: binary, clientSealer: clientSealer, pii: crypter, metrics: mt}
 	a.root = a
 	a.checkClockSkew(ctx)
 	realm, err := a.ensureRealm(ctx)
@@ -441,6 +454,7 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 		Storage: d.Storage, Topic: notify.Topic, Deliver: deliver, Clock: d.Clock,
 		Interval: cfg.Outbox.Interval.D(), Batch: cfg.Outbox.Batch, Log: d.Logger,
 	}
+	a.observeJobs()
 	a.public, a.admin = a.ownPublic, a.ownAdmin
 	if plan.IsActive(feature.MultiRealm) {
 		a.realms = &realmTable{refresh: cfg.Security.Session.ValidityMaxDelay.D()}
@@ -462,7 +476,7 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 		if a.mtlsTLS, err = mtlsConfig(cc); err != nil {
 			return nil, fmt.Errorf("app: server.client_certificates: %w", err)
 		}
-		a.mtls = mtlsHandler(a.public, plan.IsActive(feature.MTLSClientAuth))
+		a.mtls = mtlsHandler(a.public, plan.IsActive(feature.MTLSClientAuth), a.metrics)
 	}
 	for name := range cfg.Methods {
 		if _, ok := a.methods.Get(name); !ok {
@@ -752,8 +766,8 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	if err != nil {
 		return err
 	}
-	a.ownPublic = withCommon(newPublicHandler(a, login), trusted, cfg.Server.AcceptTraceparent)
-	a.ownAdmin = withCommon(a.withConsole(newAdminHandler(a)), trusted, true)
+	a.ownPublic = withCommon(newPublicHandler(a, login), trusted, cfg.Server.AcceptTraceparent, a.metrics, "public")
+	a.ownAdmin = withCommon(a.withConsole(newAdminHandler(a)), trusted, true, a.metrics, "admin")
 	return nil
 }
 
@@ -903,20 +917,40 @@ func (a *App) Run(ctx context.Context) error {
 		_ = pubL.Close()
 		return err
 	}
-	if a.mtls == nil {
-		return a.Serve(ctx, pubL, admL)
+	var mtlsL, metL net.Listener
+	if a.mtls != nil {
+		l, err := net.Listen("tcp", a.cfg.Server.ClientCertificates.MTLSAddr)
+		if err != nil {
+			_ = pubL.Close()
+			_ = admL.Close()
+			return err
+		}
+		mtlsL = tls.NewListener(l, a.mtlsTLS)
 	}
-	mL, err := net.Listen("tcp", a.cfg.Server.ClientCertificates.MTLSAddr)
-	if err != nil {
-		_ = pubL.Close()
-		_ = admL.Close()
-		return err
+	if a.metrics != nil {
+		if metL, err = net.Listen("tcp", a.cfg.Server.MetricsAddr); err != nil {
+			_ = pubL.Close()
+			_ = admL.Close()
+			if mtlsL != nil {
+				_ = mtlsL.Close()
+			}
+			return err
+		}
 	}
-	return a.Serve(ctx, pubL, admL, tls.NewListener(mL, a.mtlsTLS))
+	return a.serve(ctx, pubL, admL, mtlsL, metL)
 }
 
 // Serve は与えられたリスナーで待ち受ける。mtlsL は mTLS の専用の待ち受け（TLS のリスナー。ADR 0103）で、設定があるときだけ渡す。
 func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.Listener) error {
+	var l net.Listener
+	if len(mtlsL) > 0 {
+		l = mtlsL[0]
+	}
+	return a.serve(ctx, pubL, admL, l, nil)
+}
+
+// serve は Serve の本体。mtlsL（mTLS）と metL（メトリクス。ADR 0157）は nil なら待ち受けない。
+func (a *App) serve(ctx context.Context, pubL, admL, mtlsL, metL net.Listener) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -932,8 +966,12 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 
 	servers := []*http.Server{newHTTPServer(a.public), newHTTPServer(a.admin)}
 	listeners := []net.Listener{pubL, admL}
-	if a.mtls != nil && len(mtlsL) > 0 {
-		servers, listeners = append(servers, newHTTPServer(a.mtls)), append(listeners, mtlsL[0])
+	if a.mtls != nil && mtlsL != nil {
+		servers, listeners = append(servers, newHTTPServer(a.mtls)), append(listeners, mtlsL)
+	}
+	if a.metrics != nil && metL != nil {
+		servers, listeners = append(servers, newHTTPServer(a.metrics.Handler())), append(listeners, metL)
+		a.deps.Logger.Info("metrics are enabled without authentication: keep the address internal", "metrics", metL.Addr().String())
 	}
 	errc := make(chan error, len(servers)+1)
 	for i, l := range listeners {
@@ -968,7 +1006,7 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 	ldapDone := make(chan struct{})
 	if a.plan.IsActive(feature.LDAP) {
 		// ディレクトリの同期（ADR 0102）。connection ごとの間隔は EphemeralStore の印で決め、ここは見回りの間隔。
-		go func() { a.runLDAPSync(ctx, time.Minute); close(ldapDone) }()
+		go func() { a.runLDAPSync(ctx, time.Minute, a.metrics.Job("ldap_sync", time.Minute)); close(ldapDone) }()
 	} else {
 		close(ldapDone)
 	}
@@ -990,7 +1028,7 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 	}
 	if a.metadata != nil && a.deps.FIDOMDS != nil {
 		// 認証器のメタデータはバックグラウンドで読み直す（ログインの経路では取りに行かない。ADR 0096）。
-		go a.metadata.Run(ctx, a.deps.FIDOMDS, metadataRefresh(a.cfg))
+		go a.metadata.Run(ctx, a.deps.FIDOMDS, metadataRefresh(a.cfg), a.metrics.Job("passkey_metadata", metadataRefresh(a.cfg)))
 	}
 
 	a.deps.Logger.Info("iam started", "public", pubL.Addr().String(), "admin", admL.Addr().String(),
@@ -1028,6 +1066,38 @@ func (a *App) Serve(ctx context.Context, pubL, admL net.Listener, mtlsL ...net.L
 		}
 	}
 	return runErr
+}
+
+// observeJobs は全 realm で共有する定期の処理の結果をメトリクスにつなぐ（ADR 0157）。
+func (a *App) observeJobs() {
+	m := a.metrics
+	if m == nil {
+		return
+	}
+	for name, r := range map[string]*eventlog.Relay{"audit_relay": a.relay, "notification_relay": a.notifier, "logout_relay": a.logout} {
+		r.Observe, r.Observer = m.Job(name, r.Interval), m
+	}
+	a.scheduler.Observe = m.Job("scheduler", a.scheduler.Interval)
+	a.retention.Observe = m.Job("retention", a.retention.Interval)
+	if a.subDelivery != nil {
+		a.subDelivery.Observe = m.Job("event_subscriptions", a.subDelivery.Interval)
+	}
+	if a.ssfDelivery != nil {
+		a.ssfDelivery.Observe = m.Job("ssf", a.ssfDelivery.Interval)
+	}
+	if a.accessHistory != nil {
+		every := a.accessHistory.Config.Interval
+		if every <= 0 {
+			every = accesshistory.DefaultInterval
+		}
+		a.accessHistory.Observe = m.Job("access_history", every)
+	}
+	if a.entFollow != nil {
+		a.entFollow.Observe = m.Job("entitlements", a.entFollow.Interval)
+	}
+	if a.domainRecheck != nil {
+		a.domainRecheck.Observe = m.Job("org_domain_recheck", a.domainRecheck.Interval)
+	}
 }
 
 // newHTTPServer は遅いクライアントで接続を占有されないよう、各段階に時間の上限を付ける。

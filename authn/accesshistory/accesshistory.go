@@ -175,6 +175,8 @@ type Service struct {
 	// leased は今の時間枠の印を持っているか。持っていない間に進んだ分は、取り直したときに履歴の最後の位置から読み直す。
 	leased    bool
 	leaseSlot int64
+	// Observe は 1 回ごとの結果を受け取る（メトリクス。ADR 0157）。nil でもよい。
+	Observe func(error)
 }
 
 func (s *Service) logger() *slog.Logger {
@@ -208,11 +210,16 @@ func (s *Service) Run(ctx context.Context) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		if _, err := s.Flush(ctx); err != nil && ctx.Err() == nil {
+		_, err := s.Flush(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.logger().WarnContext(ctx, "access history projection failed", "error", err)
 		}
-		if err := s.purgeDue(ctx); err != nil && ctx.Err() == nil {
-			s.logger().WarnContext(ctx, "access history purge failed", "error", err)
+		perr := s.purgeDue(ctx)
+		if perr != nil && ctx.Err() == nil {
+			s.logger().WarnContext(ctx, "access history purge failed", "error", perr)
+		}
+		if s.Observe != nil {
+			s.Observe(errors.Join(err, perr))
 		}
 		select {
 		case <-ctx.Done():

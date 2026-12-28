@@ -101,8 +101,8 @@ func TestDirectRetriesOutage(t *testing.T) {
 	if _, err := r.Flush(context.Background()); err == nil {
 		t.Fatal("no error")
 	}
-	flush(t, r, 0) // 間を空けている
-	if len(e.m.got) != 1 {
+	// 間を空けている間は送らず、失敗のまま返す（障害がメトリクスで隠れない）。
+	if _, err := r.Flush(context.Background()); err == nil || len(e.m.got) != 1 {
 		t.Fatalf("attempts = %d", len(e.m.got))
 	}
 	e.m.err = nil
