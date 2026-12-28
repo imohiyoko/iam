@@ -172,7 +172,8 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | PostgreSQL・Redis・複数インスタンス | P C | ✅ | |
 | 署名付きイメージ、SBOM | C | ✅ | |
 | 依存先のライセンス文の同梱 | C | ✅ | イメージとリリースの `THIRD_PARTY_LICENSES.txt`（design.md 13.8） |
-| HSM・クラウド KMS の KeyStore（AWS、GCP、Vault、PKCS#11） | C P | ❌ | |
+| クラウド KMS・Vault の KeyStore（AWS、GCP、Vault） | C P | ✅ | 鍵の組を KMS の鍵で包んで置く（ADR 0154）。ほどいた鍵は起動の後プロセスのメモリにある |
+| PKCS#11 の HSM に直接つなぐ KeyStore | C P | ❌ | cgo が要る。HSM で守られた鍵は、AWS KMS・Cloud KMS の HSM の鍵などを通して使える |
 | MySQL の Storage | P | ❌ | |
 | メトリクス・トレース | P C | ❌ | 要求の trace-id は監査ログ・アプリケーションログと、運営者・Org・連携先が登録した宛先への呼び出しに載る（ADR 0140）。メトリクスとトレース（span）の出力は無い |
 | Helm チャート、Kubernetes Operator | P | ❌ | |

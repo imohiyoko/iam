@@ -5,14 +5,32 @@ go 1.27.3
 require (
 	github.com/imohiyoko/iam v0.0.0
 	github.com/imohiyoko/iam/adapters/ephemeral/redis v0.0.0
+	github.com/imohiyoko/iam/adapters/keystore/awskms v0.0.0
+	github.com/imohiyoko/iam/adapters/keystore/gcpkms v0.0.0
 	github.com/imohiyoko/iam/adapters/storage/postgres v0.0.0
 	github.com/imohiyoko/iam/adapters/storage/sqlite v0.0.0
 	github.com/jackc/pgx/v5 v5.11.0
 )
 
 require (
+	cloud.google.com/go/compute/metadata v0.3.0 // indirect
 	github.com/Azure/go-ntlmssp v0.1.1 // indirect
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
+	github.com/aws/aws-sdk-go-v2 v1.51.1 // indirect
+	github.com/aws/aws-sdk-go-v2/config v1.34.2 // indirect
+	github.com/aws/aws-sdk-go-v2/credentials v1.22.2 // indirect
+	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.16 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.19 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.19 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.19 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.31 // indirect
+	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.19 // indirect
+	github.com/aws/aws-sdk-go-v2/service/kms v1.65.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/signin v1.16.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sso v1.41.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.46.2 // indirect
+	github.com/aws/aws-sdk-go-v2/service/sts v1.57.2 // indirect
+	github.com/aws/smithy-go v1.31.2 // indirect
 	github.com/beevik/etree v1.7.1 // indirect
 	github.com/bmatcuk/doublestar/v4 v4.10.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
@@ -88,6 +106,8 @@ require (
 replace (
 	github.com/imohiyoko/iam => ../..
 	github.com/imohiyoko/iam/adapters/ephemeral/redis => ../../adapters/ephemeral/redis
+	github.com/imohiyoko/iam/adapters/keystore/awskms => ../../adapters/keystore/awskms
+	github.com/imohiyoko/iam/adapters/keystore/gcpkms => ../../adapters/keystore/gcpkms
 	github.com/imohiyoko/iam/adapters/storage/postgres => ../../adapters/storage/postgres
 	github.com/imohiyoko/iam/adapters/storage/sqlite => ../../adapters/storage/sqlite
 )
