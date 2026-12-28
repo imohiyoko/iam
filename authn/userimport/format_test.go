@@ -64,11 +64,11 @@ func TestParseKeycloak(t *testing.T) {
 func TestParseAuth0AndJSONL(t *testing.T) {
 	got, err := parse(t, userimport.FormatAuth0, `{"_id":{"$oid":"60425dc43519d90068f82973"},"email_verified":true,"email":"a@example.com","passwordHash":"`+bcryptHash+`","tenant":"t","_tmp_is_unique":true}
 
-{"_id":{"$oid":"2"},"email":"b@example.com"}
+{"_id":{"$oid":"2"},"email":"b@example.com","blocked":true}
 `)
 	want := []userimport.Item{
 		{Position: 1, Entry: userimport.Entry{ExternalID: "auth0|60425dc43519d90068f82973", Email: "a@example.com", EmailVerified: true, PasswordHash: bcryptHash}},
-		{Position: 3, Entry: userimport.Entry{ExternalID: "auth0|2", Email: "b@example.com", PasswordHash: "unsupported"}},
+		{Position: 3, Entry: userimport.Entry{ExternalID: "auth0|2", Email: "b@example.com", Disabled: true, PasswordHash: "unsupported"}},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("auth0 = %+v, %v", got, err)

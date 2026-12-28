@@ -2614,7 +2614,7 @@ type ImportUser struct {
 	PasswordHash *string `json:"password_hash,omitempty"`
 }
 
-// ImportUserResult 取り込んだら `user_id`、取り込めなければ `error`
+// ImportUserResult 取り込んだら `user_id`、取り込めなければ `error`（`email_exists` なら既にいる人の `user_id` も）
 type ImportUserResult struct {
 	// Error `invalid_email`・`invalid_external_id`・`email_not_verified`・`user_disabled`・`password_hash_unsupported`・
 	// `email_exists`・`unavailable`（一時的な失敗。呼び直す）

@@ -79,9 +79,12 @@ func TestImportUsers(t *testing.T) {
 	for i, w := range want {
 		code, _ := rs[i]["error"].(string)
 		id, _ := rs[i]["user_id"].(string)
-		if code != w || (id != "") != (w == "") {
+		if code != w || (id != "") != (w == "" || w == "email_exists") {
 			t.Errorf("result %d = %v, want %q", i, rs[i], w)
 		}
+	}
+	if rs[7]["user_id"] != rs[0]["user_id"] {
+		t.Errorf("existing user_id: %v %v", rs[0], rs[7])
 	}
 	if rs[0]["external_id"] != "1" || rs[8]["external_id"] != nil {
 		t.Errorf("external_id: %v %v", rs[0], rs[8])

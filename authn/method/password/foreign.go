@@ -34,6 +34,7 @@ var ErrHashUnsupported = errs.WithCode(errs.KindInvalid, CodeHashUnsupported, "p
 // メモリを使い切らせない）。
 const (
 	maxBcryptCost       = 14
+	bcryptMaxInput      = 72 // bcrypt が見る入力の長さ（バイト）
 	minPBKDF2Iterations = 1000
 	maxPBKDF2Iterations = 2_000_000
 	minScryptLogN       = 10
@@ -90,10 +91,17 @@ func verifyInput(raw, encoded string, p Params) (ok, rehash bool, err error) {
 		return ok, rehash, err
 	}
 	ok, _, err = verifyEncoded(raw, encoded, p)
-	return ok, ok, err
+	return ok, ok && !bcryptTruncates(raw, encoded), err
 }
 
-// verifyEncoded は argon2id か、取り込んだ他の形式のハッシュを照合する。他の形式なら rehash はいつも真。
+// bcryptTruncates は、bcrypt が password の途中までしか見ていないか。73 バイト目からの打ち間違いは照合で分からないので、
+// その入力で argon2id に作り直すと、打ち間違えたものが正しいパスワードになってしまう。
+func bcryptTruncates(password, encoded string) bool {
+	return len(password) > bcryptMaxInput && strings.HasPrefix(encoded, "$2")
+}
+
+// verifyEncoded は argon2id か、取り込んだ他の形式のハッシュを照合する。他の形式なら、bcrypt が見ない
+// 部分のある入力を除いて、rehash は真。
 func verifyEncoded(password, encoded string, p Params) (ok, rehash bool, err error) {
 	if strings.HasPrefix(encoded, "$argon2id$") {
 		return Verify(password, encoded, p)
@@ -103,7 +111,7 @@ func verifyEncoded(password, encoded string, p Params) (ok, rehash bool, err err
 		return false, false, err
 	}
 	ok, err = f.verify(password)
-	return ok, true, err
+	return ok, !bcryptTruncates(password, encoded), err
 }
 
 func parseForeign(encoded string) (foreignHash, error) {

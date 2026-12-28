@@ -153,14 +153,18 @@ Keycloak や Auth0 の利用者を、パスワードのハッシュごと移す�
 1. `features` に `password` と `user_import` を足し、`realm.verified_via` に `admin` があることを確かめて起動し直す（動いている台帳には `iam features enable`。4 章）
 2. 前の基盤から書き出す
    - Keycloak：`kc.sh export --dir export --realm <realm> --users different_files`（`realm-users-*.json` ができる）。管理画面の書き出しにはハッシュが入らない
-   - Auth0：サポートにパスワードのハッシュの書き出しを頼む（JSON Lines）
+   - Auth0：サポートにパスワードのハッシュの書き出しを頼む（JSON Lines）。**止められている（blocked）人の印が入っていない**ので、
+     そのまま流すとその人たちもログインできる。Management API で `blocked:true` の人の `user_id` を集めて 1 行に 1 つずつ
+     `blocked.txt` に書き、印を足す：
+     `jq -c --rawfile b blocked.txt '($b | split("\n")) as $x | .blocked = (("auth0|" + ._id["$oid"]) as $i | $x | index($i) != null)' export.json > users.json`
    - ほか：下の形に直す
 3. 書き込まずに確かめる：`iam users import -config iam.yaml -format keycloak -dry-run export/<realm>-users-*.json`
 4. 取り込む：`-dry-run` を外し、`-out map.jsonl` を付ける。`map.jsonl` に前の ID（`external_id`）と iam の ID（`user_id`）の対応が入る。
    連携先のアプリが前の ID で人を覚えていれば、これで付け替える
 5. 終わったら、書き出したファイルを消し、`iam features disable -config iam.yaml user_import` で止める（取り込んだ人はそのままログインできる）
 
-途中で止まったら、同じファイルをもう一度流す。取り込み済みの人は `email_exists` になるだけで、変わらない。`-out` には新しい名前を付ける。
+途中で止まったら、同じファイルをもう一度流す。取り込み済みの人は `email_exists` になるだけで変わらず、`user_id` は結果に出るので、対応は
+揃う。`-out` には新しい名前を付ける。フラグはファイルより前に書く。
 
 `-format jsonl`（既定）は 1 行に 1 人：
 
@@ -181,7 +185,7 @@ Django の `pbkdf2_sha256$<回数>$<ソルト>$<ハッシュ>` は、ソルト�
 |---|---|
 | `email_not_verified`・`user_disabled` | 前の基盤でメールの確認が済んでいない・止められている。取り込まない |
 | `password_hash_unsupported` | 知らない形式か、パラメータが範囲の外。`password_hash` を外せば、パスワードなしで登録できる（本人はメールのコードで入る） |
-| `email_exists` | もういる。触れない |
+| `email_exists` | もういる。触れない（`user_id` は既にいる人のもの） |
 | `invalid_email`・`invalid_external_id` | 形の誤り（ユーザー名だけでメールの無い人も含む） |
 | `unavailable` | 一時的な失敗。もう一度流す |
 

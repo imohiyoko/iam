@@ -42,6 +42,15 @@ func usersCmd(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	if fs.NArg() == 0 {
 		return errors.New(use)
 	}
+	// flag は最初のファイルの後ろのフラグを読まない。後ろに -dry-run と書いた人の取り込みを、本当に行わない。
+	for _, name := range fs.Args() {
+		if strings.HasPrefix(name, "-") {
+			return fmt.Errorf("%s: put flags before the files\n%s", name, use)
+		}
+		if _, err := os.Stat(name); err != nil { // #nosec G703 -- 運営者が指定するファイル
+			return err
+		}
+	}
 	if !slices.Contains(userimport.Formats, *format) {
 		return fmt.Errorf("unknown -format %q\n%s", *format, use)
 	}
@@ -65,6 +74,9 @@ func usersCmd(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 			}
 		}
 		load = a.ImportUsers
+	}
+	if *format == userimport.FormatAuth0 {
+		fmt.Fprintln(stderr, "warning: the Auth0 password export does not say who is blocked. Mark them with \"blocked\": true first (docs/operations.md, section 9), or they will be able to sign in")
 	}
 	im := &importer{load: load, stdout: stdout, failed: map[string]int{}, notes: map[string]int{}}
 	if *out != "" {
@@ -104,13 +116,18 @@ func (im *importer) file(ctx context.Context, format, name string) error {
 		return err
 	}
 	defer f.Close()
+	var ferr error // 取り込みか結果の書き出しの失敗。残りは流さない
 	perr := userimport.Parse(format, f, func(it userimport.Item) error {
 		im.batch = append(im.batch, it)
 		if len(im.batch) < userimport.MaxBatch {
 			return nil
 		}
-		return im.flush(ctx, name)
+		ferr = im.flush(ctx, name)
+		return ferr
 	})
+	if ferr != nil {
+		return ferr
+	}
 	// 途中で壊れていても、読めたところまでは取り込む（もう一度流せば email_exists になるだけなので、続きから進む）。
 	if err := im.flush(ctx, name); err != nil {
 		return err
@@ -122,17 +139,18 @@ func (im *importer) flush(ctx context.Context, name string) error {
 	if len(im.batch) == 0 {
 		return nil
 	}
-	es := make([]userimport.Entry, len(im.batch))
-	for i, it := range im.batch {
+	batch := im.batch
+	im.batch = nil
+	es := make([]userimport.Entry, len(batch))
+	for i, it := range batch {
 		es[i] = it.Entry
 	}
 	rs, err := im.load(ctx, es)
 	if err != nil {
-		im.batch = nil
 		return err
 	}
 	for i, r := range rs {
-		it := im.batch[i]
+		it := batch[i]
 		im.total++
 		if r.Error == "" {
 			im.ok++
@@ -145,11 +163,10 @@ func (im *importer) flush(ctx context.Context, name string) error {
 		}
 		if im.out != nil {
 			if err := im.out.Encode(importResult{File: name, Position: it.Position, Result: r, Notes: it.Notes}); err != nil {
-				return err
+				return fmt.Errorf("write results (run the same files again to get every user_id): %w", err)
 			}
 		}
 	}
-	im.batch = im.batch[:0]
 	return ctx.Err()
 }
 

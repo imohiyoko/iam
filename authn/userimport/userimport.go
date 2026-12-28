@@ -58,8 +58,9 @@ type Entry struct {
 // Result は 1 人の結果。Error が空なら取り込んだ（Check では取り込める）。
 type Result struct {
 	ExternalID string `json:"external_id,omitempty"`
-	UserID     string `json:"user_id,omitempty"` // 公開 ID
-	Error      string `json:"error,omitempty"`
+	// UserID は公開 ID。CodeEmailExists なら、そのアドレスの既にいるユーザー（途中で止まった取り込みの続きで、対応を失わないため）。
+	UserID string `json:"user_id,omitempty"`
+	Error  string `json:"error,omitempty"`
 }
 
 // Service は利用者を取り込む。
@@ -137,18 +138,37 @@ func (s *Service) one(ctx context.Context, realmID string, e Entry, actor audit.
 		}
 		return s.setPassword(ctx, tx, realmID, c.User, e.PasswordHash, algorithm, actor, requestID)
 	})
-	switch {
-	case err == nil:
+	if err == nil {
 		return r
-	case errors.Is(err, errs.Conflict):
+	}
+	r.UserID = ""
+	if errors.Is(err, errs.Conflict) {
 		r.Error = CodeEmailExists
-	default:
+		r.UserID, err = s.existing(ctx, realmID, e.Email)
+	}
+	if err != nil {
 		// 1 人の失敗で要求の全体を失敗にすると、それまでに作った人の ID を返せない。
 		s.Log.ErrorContext(ctx, "user import failed", "error", err)
 		r.Error = CodeUnavailable
 	}
-	r.UserID = ""
 	return r
+}
+
+// existing は email の持ち主の公開 ID を返す。
+func (s *Service) existing(ctx context.Context, realmID, email string) (publicID string, err error) {
+	if email, err = account.NormalizeEmail(email); err != nil {
+		return "", err
+	}
+	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		m, err := s.Accounts.FindByEmail(ctx, tx, realmID, email)
+		if err != nil {
+			return err
+		}
+		u, err := tx.Users().Get(ctx, realmID, m.UserID)
+		publicID = u.PublicID
+		return err
+	})
+	return publicID, err
 }
 
 // setPassword は作ったばかりのユーザーに、取り込んだハッシュのパスワードを置く。

@@ -76,12 +76,13 @@ func parseAuth0(r io.Reader, fn func(Item) error) error {
 			} `json:"_id"`
 			Email         string `json:"email"`
 			EmailVerified bool   `json:"email_verified"`
+			Blocked       bool   `json:"blocked"` // 書き出しには無い。運営者が足したもの（operations.md 9 章）
 			PasswordHash  string `json:"passwordHash"`
 		}
 		if json.Unmarshal(line, &u) != nil {
 			return errJSON("line", n)
 		}
-		e := Entry{Email: u.Email, EmailVerified: u.EmailVerified, PasswordHash: u.PasswordHash}
+		e := Entry{Email: u.Email, EmailVerified: u.EmailVerified, Disabled: u.Blocked, PasswordHash: u.PasswordHash}
 		if u.ID.OID != "" {
 			e.ExternalID = "auth0|" + u.ID.OID // Auth0 の user_id（トークンの sub）の形
 		}

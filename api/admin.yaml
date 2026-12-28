@@ -124,7 +124,8 @@ paths:
       summary: 他の認証基盤の利用者を、パスワードのハッシュごと取り込む（ADR 0154）
       description: |
         権限 `users:import`。1 回に 100 人まで。1 人ずつ別に取り込み、`results` を `users` と同じ順に返す（失敗した人がいても `200`。
-        ほかの人には影響しない）。既にいるユーザーには触れない（`email_exists`）ので、同じ内容で呼び直してもよい。
+        ほかの人には影響しない）。既にいるユーザーには触れず、`email_exists` とその人の `user_id` を返すので、応答を受け取れなければ
+        同じ内容で呼び直してよい。
         取り込んだパスワードは、本人が初めてログインしたときに argon2id で作り直す。
         `password_hash` に使えるのは、bcrypt（`$2a$`・`$2b$`・`$2y$`、コスト 14 まで）と、PHC 文字列の `argon2id`・`argon2i`・
         `pbkdf2-sha1`・`pbkdf2-sha256`・`pbkdf2-sha512`・`scrypt`。
@@ -5153,7 +5154,7 @@ components:
         password_hash: { type: string, maxLength: 1024, description: 省けばパスワードなしで登録する }
     ImportUserResult:
       type: object
-      description: 取り込んだら `user_id`、取り込めなければ `error`
+      description: 取り込んだら `user_id`、取り込めなければ `error`（`email_exists` なら既にいる人の `user_id` も）
       properties:
         external_id: { type: string }
         user_id: { type: string, description: 公開のユーザー ID }

@@ -3,11 +3,16 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/imohiyoko/iam/authn/userimport"
 )
 
 // `iam users import` が Keycloak の書き出しを読み、対応表を書き、もう一度流しても壊れない（ADR 0154）。
@@ -68,9 +73,46 @@ features: [password, user_import]
 		!strings.Contains(out, "realm-users-1.json:1: email_not_verified") {
 		t.Fatalf("again: %v\n%s", err, out)
 	}
+	// 途中で止まっても、流し直せば対応が揃う。
+	if _, err = iam(args("-out", path("again.jsonl"), good)...); err == nil {
+		t.Fatal("second import succeeded")
+	}
+	again, _ := os.ReadFile(path("again.jsonl"))
+	if got := bytes.ReplaceAll(again, []byte(`,"error":"email_exists"`), nil); !bytes.Equal(got, m) {
+		t.Fatalf("map after a rerun differs:\n%s", again)
+	}
+	// ファイルの後ろのフラグは、取り込む前に断る。
+	late := write("late.json", `{"users":[{"id":"late","email":"late@example.com","emailVerified":true}]}`)
+	if _, err := iam(args(late, "-dry-run")...); err == nil {
+		t.Fatal("flag after the file accepted")
+	}
+	if out, err := iam(args(late)...); err != nil || !strings.Contains(out, "1 of 1 users imported") {
+		t.Fatalf("late user was already imported: %v\n%s", err, out)
+	}
 	for _, a := range [][]string{{"users"}, args(), {"users", "import", "-config", cfg, "-format", "csv", good}, args("-out", path("map.jsonl"), good), args(path("none"))} {
 		if _, err := iam(a...); err == nil {
 			t.Errorf("%v succeeded", a)
 		}
+	}
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
+
+// 結果を書けなければそこで止まり、同じ人をもう一度取り込みに出さない。
+func TestUsersImportResultWriteFails(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "users.jsonl")
+	if err := os.WriteFile(name, []byte(strings.Repeat(`{"email":"a@example.com","email_verified":true}`+"\n", 250)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	im := &importer{stdout: io.Discard, out: json.NewEncoder(failingWriter{}), failed: map[string]int{}, notes: map[string]int{},
+		load: func(_ context.Context, es []userimport.Entry) ([]userimport.Result, error) {
+			calls++
+			return make([]userimport.Result, len(es)), nil
+		}}
+	if err := im.file(context.Background(), userimport.FormatJSONL, name); err == nil || calls != 1 {
+		t.Fatalf("calls = %d, %v", calls, err)
 	}
 }

@@ -100,12 +100,22 @@ func TestForeignHashOfUnnormalizedPassword(t *testing.T) {
 
 // bcrypt は先頭の 72 バイトだけを見る。前の基盤で通っていた長いパスワードが、誤り（ErrPasswordTooLong など）にならない。
 func TestBcryptLongPassword(t *testing.T) {
-	_, login := foreignEnv(t, "$2b$04$QGYXyDmRZjMy6e63t05KduVSiDqndjLT/vmhQseMbG0u8t7Qesz0m")
+	s, login := foreignEnv(t, "$2b$04$QGYXyDmRZjMy6e63t05KduVSiDqndjLT/vmhQseMbG0u8t7Qesz0m")
 	if err := login(strings.Repeat("x", 71)); !errors.Is(err, errs.AuthenticationFailed) {
 		t.Fatalf("71 bytes = %v", err)
 	}
 	if err := login(strings.Repeat("x", 80)); err != nil {
 		t.Fatalf("80 bytes = %v", err)
+	}
+	// 73 バイト目からは確かめていないので、その入力で作り直さない（打ち間違いが正しいパスワードにならない）。
+	if h, _ := password.HashOf(s.Creds[0]); !strings.HasPrefix(h, "$2b$") {
+		t.Fatalf("rehashed from a truncated input: %s", h)
+	}
+	if err := login(strings.Repeat("x", 72)); err != nil {
+		t.Fatalf("72 bytes = %v", err)
+	}
+	if h, _ := password.HashOf(s.Creds[0]); !strings.HasPrefix(h, "$argon2id$") {
+		t.Fatalf("not rehashed: %s", h)
 	}
 }
 
