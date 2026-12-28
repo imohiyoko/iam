@@ -41,6 +41,7 @@ export const api = createClient(base + "/v1", {
       "この操作には、そのログインより前から持っていた認証手段（passkey など）でログインし直す必要があります。",
     own_session: "今使っているブラウザのログインは「自分ではない」にできません。",
     already_answered: "この知らせにはもう答えています。",
+    rate_limited: "回数の上限に達しました。しばらくしてからもう一度試してください。",
     terms_not_current: "新しい版が出ています。今の版を読み直してください。",
     superseded: "同じサービスからもっと新しい知らせが届いています。新しい方に答えてください。",
   },
@@ -51,6 +52,8 @@ export const api = createClient(base + "/v1", {
 export interface Me {
   id: string;
   primary_email?: { email: string };
+  /** データの書き出しを使えるか（ADR 0160）。 */
+  data_export?: boolean;
 }
 
 /** GET /v1/me/access-history の 1 行（api/public.yaml の AccessHistoryEntry）。 */
@@ -121,6 +124,14 @@ export interface TermsAcceptance {
 export interface TermsStatus {
   documents: TermsDocument[];
   acceptances: TermsAcceptance[];
+}
+
+/** POST /v1/me/data-export の応答（api/public.yaml の DataExport）。画面はそのまま保存するので、中身は見ない。 */
+export interface DataExport {
+  format: string;
+  generated_at: string;
+  user_id: string;
+  sections: Record<string, unknown>;
 }
 
 /** フィーチャーが動いていない（404）かを返す。 */

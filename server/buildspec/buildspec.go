@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/imohiyoko/iam/account/export"
 	"github.com/imohiyoko/iam/account/terms"
 	"go/format"
 	"slices"
@@ -154,6 +155,8 @@ var featureCatalog = map[string]struct {
 	feature.AdminConsole: {console.Feature, module + "/features/adminconsole"},
 	// ADR 0158。
 	feature.Terms: {terms.Feature, module + "/features/terms"},
+	// ADR 0160。
+	feature.DataExport: {export.Feature, module + "/features/dataexport"},
 }
 
 // entitlementsStores は、フィーチャー entitlements を含めたときに、選んだ Storage のアダプタに合わせて含める

@@ -1109,6 +1109,19 @@ type CreatePersonalAccessToken struct {
 	Scopes []string `json:"scopes"`
 }
 
+// DataExport defines model for DataExport.
+type DataExport struct {
+	// Format 形の名前と版（`iam-data-export/1`）
+	Format      string    `json:"format"`
+	GeneratedAt time.Time `json:"generated_at"`
+
+	// Sections 項目の名前と中身：`profile`・`attributes`・`methods`・`sessions`・`devices`・`device_blocks`・`device_postures`・
+	// `networks`・`orgs`・`groups`・`role_bindings`・`terms`・`offline_access`・`personal_access_tokens`・
+	// `verifiable_credentials`・`impersonation_requests`・`access_history`・`activity`
+	Sections map[string]interface{} `json:"sections"`
+	UserId   string                 `json:"user_id"`
+}
+
 // DeviceBlock defines model for DeviceBlock.
 type DeviceBlock struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -1324,6 +1337,9 @@ type LoginResultNext string
 type Me struct {
 	ActiveOrg *MeActiveOrg `json:"active_org,omitempty"`
 	CreatedAt time.Time    `json:"created_at"`
+
+	// DataExport データの書き出し（`POST /v1/me/data-export`）を使えるか。フィーチャー data_export が動いていなければ無い（ADR 0160）
+	DataExport *bool `json:"data_export,omitempty"`
 
 	// DeletionScheduledAt アカウントの削除の予定（4.10）。予定が無ければ無い
 	DeletionScheduledAt *time.Time `json:"deletion_scheduled_at,omitempty"`
@@ -3103,6 +3119,9 @@ type ServerInterface interface {
 	// CompleteEnrollCredential 認証方式のプラグインの認証情報の登録を完了する
 	// (POST /v1/me/credentials/{method}:enroll-complete)
 	CompleteEnrollCredential(w http.ResponseWriter, r *http.Request, method string)
+	// ExportMyData 本人のデータを 1 つの JSON で書き出す（フィーチャー data_export。ADR 0160）
+	// (POST /v1/me/data-export)
+	ExportMyData(w http.ResponseWriter, r *http.Request)
 	// ListMyDeviceBlocks 本人が締め出した端末の一覧（期限の切れていないもの。フィーチャー takeover_response。ADR 0133）
 	// (GET /v1/me/device-blocks)
 	ListMyDeviceBlocks(w http.ResponseWriter, r *http.Request)
@@ -4467,6 +4486,20 @@ func (siw *ServerInterfaceWrapper) CompleteEnrollCredential(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CompleteEnrollCredential(w, r, method)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportMyData operation middleware
+func (siw *ServerInterfaceWrapper) ExportMyData(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportMyData(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7999,6 +8032,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/security-review:revert", wrapper.RevertMySecurityReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/terms", wrapper.GetMyTerms)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/terms/{id}:accept", wrapper.AcceptMyTerms)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/data-export", wrapper.ExportMyData)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/device-blocks", wrapper.ListMyDeviceBlocks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/me/device-blocks/{id}:remove", wrapper.RemoveMyDeviceBlock)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/me/devices", wrapper.ListMyDevices)
@@ -10885,6 +10919,78 @@ func (response CompleteEnrollCredential409JSONResponse) VisitCompleteEnrollCrede
 type CompleteEnrollCredential429JSONResponse struct{ RateLimitedJSONResponse }
 
 func (response CompleteEnrollCredential429JSONResponse) VisitCompleteEnrollCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Retry-After", fmt.Sprint(response.Headers.RetryAfter))
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMyDataRequestObject struct {
+}
+
+type ExportMyDataResponseObject interface {
+	VisitExportMyDataResponse(w http.ResponseWriter) error
+}
+
+type ExportMyData200ResponseHeaders struct {
+	ContentDisposition string
+}
+
+type ExportMyData200JSONResponse struct {
+	Body    DataExport
+	Headers ExportMyData200ResponseHeaders
+}
+
+func (response ExportMyData200JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", fmt.Sprint(response.Headers.ContentDisposition))
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMyData401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ExportMyData401JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMyData404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ExportMyData404JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMyData429JSONResponse struct{ RateLimitedJSONResponse }
+
+func (response ExportMyData429JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response.Body); err != nil {
@@ -19617,6 +19723,9 @@ type StrictServerInterface interface {
 	// CompleteEnrollCredential 認証方式のプラグインの認証情報の登録を完了する
 	// (POST /v1/me/credentials/{method}:enroll-complete)
 	CompleteEnrollCredential(ctx context.Context, request CompleteEnrollCredentialRequestObject) (CompleteEnrollCredentialResponseObject, error)
+	// ExportMyData 本人のデータを 1 つの JSON で書き出す（フィーチャー data_export。ADR 0160）
+	// (POST /v1/me/data-export)
+	ExportMyData(ctx context.Context, request ExportMyDataRequestObject) (ExportMyDataResponseObject, error)
 	// ListMyDeviceBlocks 本人が締め出した端末の一覧（期限の切れていないもの。フィーチャー takeover_response。ADR 0133）
 	// (GET /v1/me/device-blocks)
 	ListMyDeviceBlocks(ctx context.Context, request ListMyDeviceBlocksRequestObject) (ListMyDeviceBlocksResponseObject, error)
@@ -21232,6 +21341,30 @@ func (sh *strictHandler) CompleteEnrollCredential(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CompleteEnrollCredentialResponseObject); ok {
 		if err := validResponse.VisitCompleteEnrollCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportMyData operation middleware
+func (sh *strictHandler) ExportMyData(w http.ResponseWriter, r *http.Request) {
+	var request ExportMyDataRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ExportMyData(ctx, request.(ExportMyDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportMyData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportMyDataResponseObject); ok {
+		if err := validResponse.VisitExportMyDataResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
