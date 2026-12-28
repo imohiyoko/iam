@@ -38,6 +38,7 @@ func TestAccountUIFiles(t *testing.T) {
 		"index.html":             {Data: []byte(`<!doctype html><title>アカウント</title>`)},
 		"assets/index-abc.js":    {Data: []byte("console.log(1)")},
 		"assets/display-init.js": {Data: []byte("(()=>{})()")},
+		"assets/licenses.txt":    {Data: []byte("# Licenses")},
 		".gitkeep":               {},
 	})
 	w := l.do(t, u, "GET", "/account/", nil)
@@ -48,8 +49,10 @@ func TestAccountUIFiles(t *testing.T) {
 	if w := l.do(t, u, "GET", "/account/assets/index-abc.js", nil); w.Code != 200 || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
 		t.Fatalf("asset: %d %v", w.Code, w.Header())
 	}
-	if w := l.do(t, u, "GET", "/account/assets/display-init.js", nil); w.Code != 200 || w.Header().Get("Cache-Control") != "public, max-age=300" {
-		t.Fatalf("display-init: %d %v", w.Code, w.Header())
+	for _, f := range []string{"display-init.js", "licenses.txt"} {
+		if w := l.do(t, u, "GET", "/account/assets/"+f, nil); w.Code != 200 || w.Header().Get("Cache-Control") != "public, max-age=300" {
+			t.Fatalf("%s: %d %v", f, w.Code, w.Header())
+		}
 	}
 	for _, p := range []string{"/account/.gitkeep", "/account/index.html", "/account/assets/nope.js", "/account/assets/../index.html",
 		"/account/assets/a/b.js", "/account/assets/", "/account/other"} {

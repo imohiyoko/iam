@@ -10,6 +10,8 @@ export default defineConfig({
     // .gitkeep を残すため、消すのは scripts/clean.mjs に任せる
     emptyOutDir: false,
     assetsDir: "assets",
+    // 束ねた依存のライセンス文。画面と一緒に assets/licenses.txt で配り、scripts/licenses が配布物の一覧にも入れる
+    license: { fileName: "assets/licenses.txt" },
     // CSP（script-src 'self'）に合わせ、小さなファイルも data: に埋め込まない
     assetsInlineLimit: 0,
     // React と React Aria で 500 kB を少し超える。1 画面なので分けない

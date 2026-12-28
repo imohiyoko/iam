@@ -171,6 +171,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | --- | --- | --- | --- |
 | PostgreSQL・Redis・複数インスタンス | P C | ✅ | |
 | 署名付きイメージ、SBOM | C | ✅ | |
+| 依存先のライセンス文の同梱 | C | ✅ | イメージとリリースの `THIRD_PARTY_LICENSES.txt`（design.md 13.8） |
 | HSM・クラウド KMS の KeyStore（AWS、GCP、Vault、PKCS#11） | C P | ❌ | |
 | MySQL の Storage | P | ❌ | |
 | メトリクス・トレース | P C | ❌ | |

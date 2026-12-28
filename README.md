@@ -53,6 +53,14 @@ cd ../..
 docker build --build-arg BUILD_SPEC=build/minimal.yaml -t iam:minimal .   # リポジトリの直下で
 ```
 
+自分でビルドしたバイナリを人に配るときは、依存先のライセンス文も一緒に渡します。公式イメージ（`/usr/share/iam/`）とリリースには `THIRD_PARTY_LICENSES.txt` として入っています。
+
+```sh
+# 画面をビルドしていなければ -web は要りません
+go run ./scripts/licenses -o THIRD_PARTY_LICENSES.txt \
+  -web server/app/accountweb/assets/licenses.txt -web server/app/consoleweb/assets/licenses.txt cmd/iam/iam
+```
+
 ## テスト
 
 アダプタは別の Go モジュールなので、モジュールごとに実行します。

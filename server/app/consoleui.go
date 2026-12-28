@@ -57,7 +57,7 @@ func (f consoleFiles) serve(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	if file == "display-init.js" {
+	if unhashedAsset(file) {
 		w.Header().Set("Cache-Control", "public, max-age=300")
 	} else {
 		// ビルドしたファイルの名前には中身のハッシュが入る

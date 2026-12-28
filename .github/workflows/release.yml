@@ -113,7 +113,11 @@ jobs:
             if [ "${t%/*}" = windows ]; then out=$out.exe; fi
             (cd cmd/iam-cli && GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -ldflags "-X main.version=${GITHUB_REF_NAME}" -o ../../dist/$out .)
           done
-          (cd dist && sha256sum iam-* > SHA256SUMS)
+          # 依存先のライセンス文。全部のバイナリの分を 1 つにまとめる
+          go run ./scripts/licenses -o dist/THIRD_PARTY_LICENSES.txt \
+            -web server/app/accountweb/assets/licenses.txt -web server/app/consoleweb/assets/licenses.txt dist/iam-*
+          cp LICENSE dist/LICENSE
+          (cd dist && sha256sum iam-* LICENSE THIRD_PARTY_LICENSES.txt > SHA256SUMS)
       - uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
         with:
           path: .
