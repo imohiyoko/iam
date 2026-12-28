@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export GOWORK=off
 status=0
-for m in . adapters/ephemeral/redis adapters/storage/postgres adapters/storage/sqlite cmd/iam cmd/iam-cli spikes; do
+for m in . adapters/ephemeral/redis adapters/keystore/awskms adapters/keystore/gcpkms adapters/storage/postgres adapters/storage/sqlite cmd/iam cmd/iam-cli spikes; do
   echo "::group::$m: $*"
   (cd "$m" && "$@") || status=1
   echo "::endgroup::"

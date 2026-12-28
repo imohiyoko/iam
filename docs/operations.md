@@ -50,7 +50,7 @@ passkey を失ったら、ほかの運営者が `/v1/admin/users/{id}:login_link
 
 ## 2. 鍵のバックアップ
 
-KeyStore（`file` または `env`）には次の鍵がある。**鍵を失うと、メールアドレスなどの個人情報と監査ログの全文は復元できない**（9.5）。
+KeyStore（`file`・`env`、または KMS で包む `awskms`・`gcpkms`・`vault`）には次の鍵がある。**鍵を失うと、メールアドレスなどの個人情報と監査ログの全文は復元できない**（9.5）。
 
 | 鍵 | 用途 | 失ったとき |
 |---|---|---|
@@ -67,6 +67,41 @@ OIDC の署名鍵と、監査ログの日ごとの鍵は Storage にあり、マ
 3. DB のバックアップと鍵のバックアップは別々に保管する（片方だけが漏れても読めないように）。DB だけを戻すときは、そのバックアップを取った時点の鍵が要る
 4. マスター鍵を入れ替えるときは、新しい鍵を `master_keys` に足して `current_master_key` を変える。古い鍵は消さない（既存のデータ鍵の復号に要る）。インデックス鍵の入れ替え（全件の再計算）はまだ無い
 5. 監査の鍵は `iam keys generate` で作る鍵の組に入る。前からある keys.json には、32 バイトの乱数（base64）を `audit_keys` に足して `current_audit_key` にその ID（`ak_…`）を書けば、その後の監査ログから鍵付きになる。入れ替えも同じ手順で、古い鍵は監査ログの保持期間（`realm.audit_retention`）が過ぎるまで消さない。一度鍵付きにしたら `current_audit_key` を外さない（鍵なしに戻ったレコードは改ざんとみなされる）。鍵を足す前からの監査ログがあれば、鍵を足す前の最後の seq を `audit_unkeyed_until` に書く（書くまで `storage import` の検証は鍵なしのレコードで止まる。新しく `iam keys generate` で作った構成では要らない）
+
+KMS で包んでいるときは、4 と 5 の編集を `iam keys unwrap` で平文に戻して行い、`iam keys wrap` で包み直す（下の節）。
+
+### 鍵を KMS で包む
+
+`file` と `env` では、平文の鍵が設定の置き場所（ディスク、秘密の管理）に残る。`awskms`・`gcpkms`・`vault` なら、置くのは KMS の鍵で
+包んだファイルだけで、KMS で復号できる主体だけが起動できる（ADR 0155）。設定の例は iam.example.yaml にある。
+
+| driver | KMS の鍵 | サーバーの権限 | 包む人に足す権限 |
+|---|---|---|---|
+| `awskms` | 対称鍵（`SYMMETRIC_DEFAULT`） | `kms:Decrypt` | `kms:Encrypt` |
+| `gcpkms` | `ENCRYPT_DECRYPT` の鍵 | `roles/cloudkms.cryptoKeyDecrypter` | `roles/cloudkms.cryptoKeyEncrypter` |
+| `vault` | Transit の `aes256-gcm96` など | `transit/decrypt/<key>` の `update` | `transit/encrypt/<key>` の `update` |
+
+包む人には両方の権限が要る（包んだ後に、ほどけることまで確かめるため）。包んだファイルは、サーバーの主体から書き込めない場所に置く。
+復号の権限と書き込みの両方を持つ人は、暗号化の権限が無くても、今のファイルの 1 回限りの鍵を取り出して中身を差し替えられる。
+
+鍵を使った記録は、AWS では CloudTrail に残る。Google Cloud は Cloud KMS のデータアクセス監査ログを、Vault は audit device を有効にする
+（どちらも既定では残らない）。
+
+- 新しく始める：設定の `keystore` を書いてから `iam keys generate -config iam.yaml -out keys.wrapped.json`。平文はディスクに置かれない
+- `file` から移す：設定の `keystore` を KMS に替えてから `iam keys wrap -config iam.yaml -in keys.json -out keys.wrapped.json`。鍵は変わらないので
+  データの移行は無く、`file` のインスタンスと同時に動いてよい。全台が替わったら keys.json をサーバーから消す（オフラインの控えは残す）
+- `env` から移す：環境変数の JSON を権限 0600 のファイルに書き、同じ手順で包む
+- 鍵を足す・入れ替える、別の KMS に移す：`iam keys unwrap -config iam.yaml -out keys.json` で平文に戻し、編集し、（移すなら新しい設定で）
+  `iam keys wrap` で別の名前に包み、差し替えて全台を再起動する。作業が終わったら平文を消す
+- **KMS の鍵を消す・使えなくすると、包んだファイルは二度とほどけない。** `iam keys unwrap` で作った平文の控えをオフラインの媒体に置くか、
+  別の KMS の鍵でも包んだものを持つ。KMS の鍵の削除の保護と待ち期間（AWS は 7〜30 日）も使う
+- KMS の側の自動ローテーションでは包み直しは要らない（古い版が残る限りほどける）。Vault で `min_decryption_version` を上げるときは、
+  先に鍵をローテーションして包み直す
+- AWS の `key` にはエイリアスより ARN を勧める。エイリアスを別の鍵に向けると、前の鍵で包んだファイルはほどけず、次の再起動で止まる。
+  鍵を替えるときは、`key` を新しい鍵の ARN にした設定で包み直し、ファイルと設定を一緒に配る。前の鍵は全台が替わるまで消さない
+- KMS を呼ぶのは起動（と `iam` の CLI）のときの 1 回だけ。動いている間に KMS が止まっても影響は無いが、その間の再起動はできない。
+  復号の権限を取り上げても、動いているインスタンスは再起動まで止まらない
+- 守れるのは、設定のファイル・ディスク・バックアップからの漏洩。動いているプロセスのメモリを読める人からは守れない
 
 削除したユーザーのデータ鍵は消える（crypto-shredding）が、DB のバックアップには残る。バックアップの保持期間を決め、期間を過ぎたものは消す。
 
@@ -130,7 +165,7 @@ dump.jsonl には暗号化した個人情報が入る。移行が終わったら
 | SIEM にイベントが届かない | EventSink の送り先の障害 | 送り先を復旧する。outbox に溜まり、復旧後に送られる（少なくとも1回。イベント ID で重複を除く） |
 | 通知が届かない | Notifier の送り先の障害 | 同上（outbox から再送する）。`smtp` では、アプリケーションログの `notifier smtp:` の行（接続・TLS・認証の失敗と応答の番号）と、監査ログの `notification.undeliverable` の `reason` を見る。復旧すると 1 分以内に送り直す。期限の過ぎたコードとリンクは送らない |
 | 起動を拒否する（ledger does not match binary） | 台帳とバイナリの構成が合わない | 前のバイナリに戻すか、`iam features plan` で手順を確かめる |
-| 起動を拒否する（鍵） | KeyStore を読めない | 鍵のファイルの権限（0600）と環境変数を確かめ、バックアップから戻す |
+| 起動を拒否する（鍵） | KeyStore を読めない | 鍵のファイルの権限（0600）と環境変数を確かめ、バックアップから戻す。KMS で包んでいれば、KMS に届くか、復号の権限があるか、設定の `key` が包んだ鍵と同じかを確かめる（2章） |
 | `storage import` が監査ログの検証で失敗する | 監査ログの改ざん、書き出しの破損、または移行先の KeyStore に監査の鍵（`audit_keys`）・`audit_unkeyed_until` が無い | 監査の鍵が無いなら、移行元と同じ `audit_keys`・`current_audit_key`・`audit_unkeyed_until` を移行先に置き、移行先の Storage を空に戻して `storage import` をやり直す（取り込みは空の Storage にしかできない）。破損なら書き出しをやり直す。改ざんならインシデントとして扱い、SIEM の記録と照らし合わせる |
 | 運営者のアカウントの乗っ取りが疑われる | ― | 別の owner が管理 API で停止（`security_risk`）し、全認証情報と全セッションを無効化する（`POST /v1/admin/users/{id}/credentials:revoke-all`）。運営者がいなければ `iam operator create` で作り直す |
 | 署名鍵の漏洩が疑われる | ― | 運営者のトークンで `POST /v1/admin/signing-keys:rotate`（`Authorization: Bearer …`、`Content-Type: application/json`、本文 `{"alg": "ES256"}` か `{"alg": "ML-DSA-65"}`、フィーチャー `rs256` を使っていれば `{"alg": "RS256"}`）を実行し、漏れた鍵のアルゴリズムを新しい鍵に切り替える。古い鍵は `oidc.retired_key_ttl`（既定 7 日）の間 JWKS に残り、その間は漏れた鍵で署名した ID トークンと JWT のアクセストークンが RP・リソースサーバーの検証を通りうる。個別に失効させる API は無いので、`oidc.retired_key_ttl` を `oidc.id_token_ttl` と `oidc.access_token_ttl`（JWT のアクセストークン。ADR 0123）を少し超える値に一時的に下げて全台を再起動し、残る期間を縮める。この短縮は漏れた鍵だけでなく、ほかの退役した鍵も JWKS から早く消すため、トークンの寿命を最近縮めていて 3 章の待ち時間が過ぎていなければ、古い寿命で発行されたまだ有効なトークンも検証できなくなり、利用者に再認証が要ることがある。影響の範囲を記録し、RP と、JWT のアクセストークンを JWKS で確かめるリソースサーバーに、古い `kid` を信頼しないよう伝える |

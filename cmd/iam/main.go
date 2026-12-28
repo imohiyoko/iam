@@ -18,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/imohiyoko/iam/adapters/keystore/keyfile"
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/server/app"
@@ -50,7 +49,12 @@ commands:
   storage import -config iam.yaml -in dump.jsonl
                                     Storage の中身を書き出す・空の Storage に読み込む（移行用）
   version   [-manifest]             バージョン（とバイナリの構成）を表示する
-  keys generate -out keys.json      KeyStore（file）用の鍵を作る
+  keys generate -out keys.json [-config iam.yaml]
+                                    KeyStore の鍵を作る。-config を付ければ、設定の KMS（awskms / gcpkms / vault）で包んで書く
+  keys wrap -config iam.yaml -in keys.json -out keys.wrapped.json
+                                    今ある keys.json を設定の KMS で包む
+  keys unwrap -config iam.yaml -out keys.json
+                                    設定の KMS で包んだ鍵を平文に戻す（鍵の入れ替え・控え・KMS の引っ越し用）
   operator create -config iam.yaml -email <address> [-role realm:owner] [-ttl 15m] [-realm slug]
                                     運営者を作り、1回限りのログイン用リンクのトークンを表示する
   service-account create -config iam.yaml -name <name> [-role system:notification_delivery]
@@ -77,7 +81,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	case "version":
 		return printVersion(args[1:], stdout, stderr)
 	case "keys":
-		return keys(args[1:], stdout, stderr)
+		return keysCmd(ctx, args[1:], stdout, stderr)
 	case "operator":
 		return operator(ctx, args[1:], stdout, stderr)
 	case "features":
@@ -551,26 +555,4 @@ func printVersion(args []string, stdout, stderr io.Writer) error {
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(m)
-}
-
-func keys(args []string, stdout, stderr io.Writer) error {
-	if len(args) == 0 || args[0] != "generate" {
-		return errors.New("usage: iam keys generate -out keys.json")
-	}
-	fs := flag.NewFlagSet("keys generate", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	out := fs.String("out", "keys.json", "書き出す先（既にあれば上書きしない）")
-	if err := fs.Parse(args[1:]); err != nil {
-		return err
-	}
-	k, err := keyfile.Generate()
-	if err != nil {
-		return err
-	}
-	if err := keyfile.Write(*out, k); err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "wrote %s (master key %s, index key %s). Back it up: data cannot be recovered without it.\n",
-		*out, k.CurrentMasterKey, k.CurrentIndexKey)
-	return nil
 }

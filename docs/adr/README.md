@@ -164,5 +164,6 @@
 | [0151](0151-user-cli.md) | 利用者の CLI は既存のログイン API と認可コードフローだけを使い、秘密は OS の保管庫に置く。ワンタイムコードの鍵は預からない | 承認 |
 | [0152](0152-operator-passkey.md) | 運営者の操作（管理 API・運営者の画面・運営者の権限の PAT の発行）には、この iam に登録した passkey での認証を求める。既定でオン | 承認 |
 | [0153](0153-org-sso-auto-require.md) | Org が最初の SSO をつないだら、active なメンバー全員が SSO で入れると確かめられた時点で require_sso を自動でオンにする。Org がオフにしたら戻さない | 承認 |
+| [0155](0155-kms-wrapped-keys.md) | KeyStore の鍵の組は KMS（AWS KMS・Google Cloud KMS・Vault の Transit）の鍵で包んで置けるようにし、KMS は起動のときだけ呼ぶ | 承認 |
 | [0156](0156-smtp-notifier.md) | 通知のメールを iam から直接送る SMTP の Notifier を、選べるアダプタとして足す。既定は 0031 のまま | 承認 |
 | [0157](0157-metrics.md) | 障害に気付くためのメトリクスを、専用の待ち受けに Prometheus の形式で出す。ラベルにはコードで決まる値だけを使い、集めるときに保存先へ問い合わせない | 承認 |
