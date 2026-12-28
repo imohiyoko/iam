@@ -1,6 +1,7 @@
 import { AppShell, ErrorNotice, Notice, hashHref, useHashRoute } from "@imohiyoko/ui";
 import { useCallback, useEffect, useState } from "react";
 import { AccessHistory } from "./AccessHistory";
+import { DataExport } from "./DataExport";
 import { Terms, TermsError } from "./Terms";
 import { api, base, isOff, type Me, type TermsStatus } from "./api";
 
@@ -46,9 +47,10 @@ export function App() {
   const nav = [
     ...(historyOn ? [{ href: hashHref("activity"), label: "アクセス履歴" }] : []),
     ...(termsOn ? [{ href: hashHref("terms"), label: pending ? `規約（未同意 ${pending} 件）` : "規約" }] : []),
+    ...(me?.data_export ? [{ href: hashHref("data"), label: "データの書き出し" }] : []),
   ];
   const ready = me && historyOn !== null && termsOn !== null;
-  const page = route.page || (historyOn ? "activity" : "terms");
+  const page = route.page || (historyOn ? "activity" : termsOn ? "terms" : "data");
   // 失敗したら移らずに理由を出す（セッションが残ったまま、ログアウトしたと思わせない）
   async function logout() {
     try {
@@ -77,6 +79,8 @@ export function App() {
         <TermsError error={termsError} onRetry={loadTerms} />
       ) : page === "terms" && terms ? (
         <Terms status={terms} onChange={loadTerms} />
+      ) : page === "data" && me.data_export ? (
+        <DataExport />
       ) : (
         <Notice title="見つかりませんでした">
           {nav[0] && <a href={nav[0].href}>{nav[0].label}へ戻る</a>}

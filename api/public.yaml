@@ -1176,6 +1176,35 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
 
+  /v1/me/data-export:
+    post:
+      operationId: exportMyData
+      summary: 本人のデータを 1 つの JSON で書き出す（フィーチャー data_export。ADR 0160）
+      description: |
+        直近の本人確認が要る（`max_auth_age` と名前空間 `me` の要件 `me:data_export`。満たさなければ `401 reauthentication_required`）。
+        `sections` の中身は同じ内容の `GET /v1/me/…` の応答と同じ形で、動いていないフィーチャーの項目は無い。アクセス履歴
+        （`access_history`、10,000 件まで）と本人の操作の記録（`activity`、5,000 件まで）は新しい順で、上限で切ったら
+        `truncated` が真になる。復号できずに飛ばした履歴があれば、その数が `unreadable` に入る。`impersonation_requests` は
+        `GET /v1/me/impersonation-requests` と同じく新しい 50 件まで。秘密（パスワード・鍵・トークン）、ほかの人の情報、運営者の操作と停止の理由は入れない。
+        書き出しを `user.data_exported` として監査ログに残す。回数の上限はログインの `rate_limit.per_account` と同じ。
+        動いていなければ 404。
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      responses:
+        "200":
+          description: 本人のデータ（ファイルとして保存させる）
+          headers:
+            Content-Disposition:
+              required: true
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DataExport" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+
   /v1/me/device-blocks:
     get:
       operationId: listMyDeviceBlocks
@@ -4516,6 +4545,20 @@ components:
         consented_at: { type: string, format: date-time }
         denied_at: { type: string, format: date-time }
         revoked_at: { type: string, format: date-time }
+    DataExport:
+      type: object
+      required: [format, generated_at, user_id, sections]
+      properties:
+        format: { type: string, description: 形の名前と版（`iam-data-export/1`） }
+        generated_at: { type: string, format: date-time }
+        user_id: { type: string }
+        sections:
+          type: object
+          additionalProperties: true
+          description: |
+            項目の名前と中身：`profile`・`attributes`・`methods`・`sessions`・`devices`・`device_blocks`・`device_postures`・
+            `networks`・`orgs`・`groups`・`role_bindings`・`terms`・`offline_access`・`personal_access_tokens`・
+            `verifiable_credentials`・`impersonation_requests`・`access_history`・`activity`
     TermsStatus:
       type: object
       required: [documents, acceptances]
@@ -4646,6 +4689,7 @@ components:
           description: primary のメール。メールを持たないユーザーには無い
         managed_by_org_id: { type: string, description: 管理する Org の公開 ID（Org 管理ユーザーのときだけ。ADR 0076） }
         deletion_scheduled_at: { type: string, format: date-time, description: アカウントの削除の予定（4.10）。予定が無ければ無い }
+        data_export: { type: boolean, description: データの書き出し（`POST /v1/me/data-export`）を使えるか。フィーチャー data_export が動いていなければ無い（ADR 0160） }
         active_org:
           $ref: "#/components/schemas/MeActiveOrg"
           description: このセッションの active な Org（フィーチャー org が動いていなければ無い）

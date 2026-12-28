@@ -23,6 +23,9 @@ func (s publicServer) GetMe(ctx context.Context, _ publicapi.GetMeRequestObject)
 			return err
 		}
 		out.Id, out.CreatedAt, out.DeletionScheduledAt = u.PublicID, u.CreatedAt, u.DeletionScheduledAt
+		if s.a.exportLimit != nil {
+			out.DataExport = new(true)
+		}
 		if u.ManagedOrgID != "" {
 			o, err := tx.Orgs().Get(ctx, s.a.realm.ID, u.ManagedOrgID)
 			if err != nil {

@@ -137,6 +137,8 @@ const (
 	ActionMeImpersonation = "me:impersonation"
 	// ActionMeOrgServiceAccounts は Org のサービスアカウントの変更（フィーチャー org_service_accounts。ADR 0141）。
 	ActionMeOrgServiceAccounts = "me:org_service_accounts"
+	// ActionMeDataExport は本人のデータの書き出し（フィーチャー data_export。ADR 0160）。
+	ActionMeDataExport = "me:data_export"
 )
 
 // SuspensionPerm は停止の種別ごとの停止・解除の権限（`suspensions:<category>`。4.11）。

@@ -114,6 +114,8 @@ const (
 	AdminConsole = "admin_console"
 	// Terms は規約・プライバシーポリシーなどの版と、本人の同意の記録（ADR 0158）。
 	Terms = "terms"
+	// DataExport は本人のデータの書き出し（ADR 0160）。
+	DataExport = "data_export"
 )
 
 // Feature はバイナリに含まれるフィーチャーの宣言。

@@ -13,7 +13,7 @@ import (
 // 本人の画面（ADR 0144）。web/account を imohiyoko-ui でビルドしたものを accountweb に置き、ここで配る。
 // 画面は公開 API（/v1/me/…）を同じオリジンから Cookie で呼ぶだけで、ログインと本人の判定は API がする。
 //
-//	GET /account/             画面（index.html）。見せるもの（access_history・terms）がどれも動いていなければ 404
+//	GET /account/             画面（index.html）。見せるもの（access_history・terms・data_export）がどれも動いていなければ 404
 //	GET /account/assets/{f}   ビルドした JS・CSS
 //	GET /auth/login?return_to=…  画面がログイン切れ（401）で送る先（imohiyoko-ui の決まり）。ホスト型のログイン画面に回す
 //
@@ -89,7 +89,7 @@ func (u *accountUI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, to, http.StatusSeeOther)
 		return
 	}
-	if u.a.accessHistory == nil && u.a.terms == nil {
+	if u.a.accessHistory == nil && u.a.terms == nil && u.a.exportLimit == nil {
 		http.NotFound(w, r)
 		return
 	}

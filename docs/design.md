@@ -1014,6 +1014,16 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 - 同意していない人のログインは止めない。同意を条件にする連携先は `GET /v1/admin/users/{id}/terms`（`users:read`）を読む
 - 監査ログは `terms.version_created`・`terms.version_retired`・`terms.accepted`。同意の記録はアカウントの消去で消え、統合では早いほうを残す
 
+#### 9.6.2 本人のデータの書き出し（ADR 0160）
+
+フィーチャー `data_export`（既定オフ）。本人が `POST /v1/me/data-export`（本人の画面では「データの書き出し」）で、自分の情報を 1 つの JSON
+（`iam-data-export/1`）として受け取る。
+
+- 直近の本人確認（`me:data_export`）を求め、人ごとに回数を限る（`rate_limit.per_account`）。監査ログは `user.data_exported`
+- 中身は `GET /v1/me/…` の応答と同じもの（プロフィール・属性・認証手段・セッション・端末・Org・規約への同意・許した連携先・アクセス履歴など）と、
+  本人への付与・所属する Org の Group・端末の準拠状態・普段の接続元・本人の操作の記録
+- 秘密、ほかの人の情報、運営者の操作と停止の理由は入れない。書き出したものはサーバーに置かない
+
 ## 10. 認証の警告
 
 全認証経路で共通の仕組みで警告を出す（ADR 0007）。
@@ -1102,6 +1112,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 | アクセスの棚卸し（4.11、ADR 0139） | オフ | Org | `/v1/me/orgs/{id}/access-reviews` は 404。期限が来ても付与に触れない。無効化で棚卸しの記録を消して完了。付与・所属・監査ログは残る |
 | Org の管理者によるサービスアカウントの管理（11.2、ADR 0141） | オフ | Org、サービスアカウント | `/v1/me/orgs/{id}/service-accounts` と `service-account-resources` は 404。持つデータは無い。作ったサービスアカウントは残り、運営者が管理 API で扱う |
 | 規約の版と同意の記録（9.6.1、ADR 0158） | オフ | ― | `/v1/me/terms` は 404、管理 API は `404 terms_disabled`。無効化で版と同意の記録を消して完了（監査ログは残る） |
+| 本人のデータの書き出し（9.6.2、ADR 0160） | オフ | ― | `POST /v1/me/data-export` は 404。持つデータは無い |
 | 課金のプラン・利用権・シート（11.20、ADR 0131） | オフ | Org | プラン・利用権・シートの管理と判定なし。entitlements の Storage を開かない。オンなら `entitlements.storage`（省略すると `storage` と同じ DB の `entitlements_` の表）を開き、開けなければ起動しない。無効化でデータは消さない（表は IAM の Storage の外で、再び有効にすれば戻る） |
 | 利用者の取り込み（11.21、ADR 0154） | オフ | パスワード | `/v1/admin/users:import` は `404 user_import_disabled`、`iam users import` は失敗する。持つデータは無い。取り込んだパスワードは止めた後も使える |
 
