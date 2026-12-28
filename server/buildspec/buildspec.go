@@ -43,6 +43,7 @@ import (
 	"github.com/imohiyoko/iam/authn/sessionbinding"
 	"github.com/imohiyoko/iam/authn/ssf"
 	"github.com/imohiyoko/iam/authn/takeover"
+	"github.com/imohiyoko/iam/authn/userimport"
 	"github.com/imohiyoko/iam/authn/vci"
 	"github.com/imohiyoko/iam/authn/warning"
 	"github.com/imohiyoko/iam/authn/workloadidentity"
@@ -126,6 +127,8 @@ var featureCatalog = map[string]struct {
 	feature.JWTAccessTokens: {provider.JWTAccessFeature, module + "/features/jwtaccesstokens"},
 	// ADR 0124。
 	feature.FormPost: {provider.FormPostFeature, module + "/features/formpost"},
+	// ADR 0154。
+	feature.UserImport: {userimport.Feature, module + "/features/userimport"},
 	// ADR 0126。
 	feature.OfflineAccess:  {provider.OfflineAccessFeature, module + "/features/offlineaccess"},
 	feature.StandardClaims: {attribute.StandardClaimsFeature, module + "/features/standardclaims"},

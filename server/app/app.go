@@ -57,6 +57,7 @@ import (
 	"github.com/imohiyoko/iam/authn/sessionbinding"
 	"github.com/imohiyoko/iam/authn/ssf"
 	"github.com/imohiyoko/iam/authn/takeover"
+	"github.com/imohiyoko/iam/authn/userimport"
 	"github.com/imohiyoko/iam/authn/vci"
 	"github.com/imohiyoko/iam/authn/warning"
 	"github.com/imohiyoko/iam/authn/workloadidentity"
@@ -168,6 +169,8 @@ type App struct {
 	fapi2 bool
 	// formPost はフィーチャー form_post が動いているか（response_mode=form_post を受ける。ADR 0124）。
 	formPost bool
+	// userImport は他の認証基盤の利用者の取り込み（フィーチャー user_import。ADR 0154）。動いていなければ nil。
+	userImport *userimport.Service
 	// resources は自前の API（リソースサーバー）の登録（RFC 8707。ADR 0112）。フィーチャー resource_indicators が
 	// 動いていなければ nil。
 	resources *provider.Resources
@@ -529,6 +532,10 @@ func (a *App) assemble(ctx context.Context, realm port.Realm, rs realmSettings, 
 	a.methods, a.sessions.Methods = methods, methods
 	a.accounts = &account.Service{Crypter: a.pii, Clock: d.Clock, VerifiedVia: via, ExtraCategories: cfg.Security.SuspensionCategories,
 		DeletionGrace: rs.userDeletionGrace(), IndexOnly: rs.EmailStorage == "index_only", Roles: authzRoles{}, Methods: methods}
+	a.userImport = nil
+	if pw, ok := methods.Get(pwm.Name); ok && plan.IsActive(feature.UserImport) {
+		a.userImport = &userimport.Service{Storage: d.Storage, Accounts: a.accounts, Crypter: a.pii, Clock: d.Clock, Method: pw.Info(), Log: d.Logger}
+	}
 	a.notify = &notify.Service{Cache: d.Ephemeral, Crypter: a.pii, Clock: d.Clock}
 	if plan.IsActive(feature.Org) {
 		a.orgs = &org.Service{Clock: d.Clock, Crypter: a.pii, Accounts: a.accounts, Notify: a.notify, Policy: org.CreationPolicy(rs.OrgCreation),

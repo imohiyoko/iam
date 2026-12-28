@@ -289,7 +289,7 @@ Group に入れるのは、その Org の active な Membership を持つユー�
 | Verifiable Credentials（OpenID4VP 1.0、SD-JWT VC） | 不要（発行者の鍵は設定） | 1要素目・2要素目。フィーチャー（`openid4vp`。ADR 0108）。ウォレットの応答は方式のエンドポイント（direct_post）で受け、本人が登録した結び付けで引く |
 | OAuth / SSO | 不要 | 識別は `(connection, provider_subject)` |
 | メールのコード・マジックリンク | 必要（Notifier） | 所有確認、パスワードなしのログイン、復旧 |
-| メール + パスワード | 不要 | フィーチャー（`password`。認証方式のプラグインの方式 `password`。ADR 0101） |
+| メール + パスワード | 不要 | フィーチャー（`password`。認証方式のプラグインの方式 `password`。ADR 0101）。他の認証基盤のハッシュも取り込める（11.21、ADR 0154） |
 | SMS・音声の OTP | 必要（SMSSender。番号とコードを事業者に渡す） | 2要素目。フィーチャー（`sms_otp`。ADR 0104）。SP 800-63B の制限付きの認証器 |
 | プッシュの承認（番号の照合付き） | 必要（PushSender。端末の宛先を中継に渡す） | 2要素目。フィーチャー（`push_auth`。ADR 0104） |
 | Kerberos / SPNEGO（HTTP の Negotiate） | 不要（keytab で確かめる。`ldap` の結び付けではディレクトリを引く） | 1要素目。フィーチャー（`kerberos`。ADR 0107）。`Authorization: Negotiate` は汎用のログインの完了と登録のパスでだけ読む。プリンシパルは本人の登録・確認済みのメール・LDAP の connection でユーザーに結び付ける |
@@ -563,6 +563,7 @@ POST   /v1/admin/orgs/{id}/quota-grants | PUT …/quota-grants/external/{ref} | 
 POST   /v1/admin/notifications/{id}:claim
 POST   /v1/me/sessions/{id}:revoke | /v1/me/credentials/{id}:revoke
 GET    /v1/admin/users?email=&connection=&subject=&status=&org_id=&created_from=&created_before=&after=&limit=
+POST   /v1/admin/users:import                                                 {users: [{external_id, email, email_verified, disabled, password_hash}]}
 GET    /v1/admin/users/{id}[?include_pii=true] | …/sessions | …/memberships | …/role-bindings | …/groups
 POST   /v1/admin/users/{id}/sessions:revoke-all
 POST   /v1/admin/users/{id}/emails | …/emails/{email_id}:remove | …/emails/{email_id}:make-primary
@@ -1073,6 +1074,7 @@ JWT をサービスアカウントのアクセストークン（11.2）に替え
 | アクセスの棚卸し（4.11、ADR 0139） | オフ | Org | `/v1/me/orgs/{id}/access-reviews` は 404。期限が来ても付与に触れない。無効化で棚卸しの記録を消して完了。付与・所属・監査ログは残る |
 | Org の管理者によるサービスアカウントの管理（11.2、ADR 0141） | オフ | Org、サービスアカウント | `/v1/me/orgs/{id}/service-accounts` と `service-account-resources` は 404。持つデータは無い。作ったサービスアカウントは残り、運営者が管理 API で扱う |
 | 課金のプラン・利用権・シート（11.20、ADR 0131） | オフ | Org | プラン・利用権・シートの管理と判定なし。entitlements の Storage を開かない。オンなら `entitlements.storage`（省略すると `storage` と同じ DB の `entitlements_` の表）を開き、開けなければ起動しない。無効化でデータは消さない（表は IAM の Storage の外で、再び有効にすれば戻る） |
+| 利用者の取り込み（11.21、ADR 0154） | オフ | パスワード | `/v1/admin/users:import` は `404 user_import_disabled`、`iam users import` は失敗する。持つデータは無い。取り込んだパスワードは止めた後も使える |
 
 ### 11.1 複数 realm
 
@@ -1406,6 +1408,15 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 - 監査ログは entitlements の変更をコミットした後で IAM の Storage に書く（`entitlement_plan.created`・`entitlement.granted`・
   `entitlement.suspended`・`entitlement.resumed`・`entitlement.ended`・`entitlement.seats_changed`・`entitlement_seat.assigned`・
   `entitlement_seat.released`）。書けなければ 500 を返すが、変更は残る
+
+### 11.21 利用者の取り込み
+
+フィーチャー `user_import`（既定オフ、`password` に依存。ADR 0154）。他の認証基盤の利用者を、パスワードのハッシュごと登録する。
+
+- 管理 API `POST /v1/admin/users:import`（権限 `users:import`、1 回 100 人まで）と CLI `iam users import`（Keycloak・Auth0 の書き出しと
+  JSON Lines を読む）。1 人ずつ別に取り込み、結果を 1 人ずつ返す。手順は [operations.md](operations.md) 9 章
+- 取り込むのは、前の基盤でメールの確認が済み、止められていない人だけ。既にいるユーザーには触れない
+- ハッシュは bcrypt・argon2id・argon2i・PBKDF2・scrypt。元の形式は照合だけに使い、本人が初めてログインしたときに argon2id で作り直す
 
 ## 12. テスト
 

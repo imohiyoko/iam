@@ -130,7 +130,7 @@ func disableWithData(t *testing.T, l *loginEnv, name string, remaining int) {
 }
 
 func TestDisablePasswordWithData(t *testing.T) {
-	l := allFeaturesEnv(t)
+	l := allFeaturesEnvWithout(t, feature.Password)
 	_, cookie := l.login(t, "pat@example.com")
 	if status, res := l.mePost(t, cookie, "/v1/me/password:set", map[string]string{"password": "a long and memorable passphrase"}); status != 204 {
 		t.Fatalf("set: %d %v", status, res)
@@ -138,7 +138,7 @@ func TestDisablePasswordWithData(t *testing.T) {
 	disableWithData(t, l, feature.Password, 1)
 	// メールでのログインは続けられる。もう一度有効にすれば、パスワードを設定し直せる。
 	_, cookie = l.login(t, "pat@example.com")
-	all := feature.Registered()
+	all := dependentsRemoved(feature.Password)
 	if _, err := l.restart(t, names(all), all); err != nil {
 		t.Fatal(err)
 	}

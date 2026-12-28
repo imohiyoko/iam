@@ -144,3 +144,51 @@ ADR 0151。サーバー側に専用のフィーチャーは無い。使うログ
    この制限はログインと Org の切り替えのときだけ効き、受け取ったトークンは期限まで外からも使える。API の利用も社内に限るなら、API の側でも接続元を制限する
 
 端末を失くしたときは、本人の画面のセッションの一覧か、運営者の無効化で失効させる。CLI の `logout` もサーバーの側を失効させる。
+
+## 9. 他の認証基盤からの乗り換え
+
+Keycloak や Auth0 の利用者を、パスワードのハッシュごと移す（フィーチャー `user_import`。ADR 0154）。利用者は前のパスワードのまま
+ログインでき、初めてのログインで iam の形式（argon2id）に作り直される。
+
+1. `features` に `password` と `user_import` を足し、`realm.verified_via` に `admin` があることを確かめて起動し直す（動いている台帳には `iam features enable`。4 章）
+2. 前の基盤から書き出す
+   - Keycloak：`kc.sh export --dir export --realm <realm> --users different_files`（`realm-users-*.json` ができる）。管理画面の書き出しにはハッシュが入らない
+   - Auth0：サポートにパスワードのハッシュの書き出しを頼む（JSON Lines）
+   - ほか：下の形に直す
+3. 書き込まずに確かめる：`iam users import -config iam.yaml -format keycloak -dry-run export/<realm>-users-*.json`
+4. 取り込む：`-dry-run` を外し、`-out map.jsonl` を付ける。`map.jsonl` に前の ID（`external_id`）と iam の ID（`user_id`）の対応が入る。
+   連携先のアプリが前の ID で人を覚えていれば、これで付け替える
+5. 終わったら、書き出したファイルを消し、`iam features disable -config iam.yaml user_import` で止める（取り込んだ人はそのままログインできる）
+
+途中で止まったら、同じファイルをもう一度流す。取り込み済みの人は `email_exists` になるだけで、変わらない。`-out` には新しい名前を付ける。
+
+`-format jsonl`（既定）は 1 行に 1 人：
+
+```json
+{"external_id": "42", "email": "a@example.com", "email_verified": true, "password_hash": "$2b$12$…"}
+```
+
+| 前のハッシュ | `password_hash` |
+|---|---|
+| bcrypt（コスト 14 まで） | そのまま（`$2a$`・`$2b$`・`$2y$`） |
+| argon2id・argon2i | そのまま（PHC 文字列） |
+| PBKDF2 | `$pbkdf2-sha256$i=<回数>$<ソルトの base64>$<ハッシュの base64>`（`sha1`・`sha512` も同じ形） |
+| scrypt | `$scrypt$ln=<log2 N>,r=<r>,p=<p>$<ソルトの base64>$<ハッシュの base64>` |
+
+Django の `pbkdf2_sha256$<回数>$<ソルト>$<ハッシュ>` は、ソルトの文字列を base64 にしてこの形に直す。
+
+| 結果の `error` | 意味 |
+|---|---|
+| `email_not_verified`・`user_disabled` | 前の基盤でメールの確認が済んでいない・止められている。取り込まない |
+| `password_hash_unsupported` | 知らない形式か、パラメータが範囲の外。`password_hash` を外せば、パスワードなしで登録できる（本人はメールのコードで入る） |
+| `email_exists` | もういる。触れない |
+| `invalid_email`・`invalid_external_id` | 形の誤り（ユーザー名だけでメールの無い人も含む） |
+| `unavailable` | 一時的な失敗。もう一度流す |
+
+気を付けること：
+
+- 2 要素目（TOTP・passkey）は移らない。持っていた人は `-out` の `notes` に `second_factor_not_imported` と出るので、登録し直してもらう
+- ソーシャルログインなど外部の IdP との結び付きも移らない
+- bcrypt のコスト 13 以上のように照合が 300ms を超えるハッシュを移すときは、移行の間 `security.login.min_response_time` を照合の時間より長くする
+  （短いと、応答時間からアカウントの有無を読まれうる）
+- まだログインしていない人がいる間は、`user_import` の無い前のバージョンに戻さない（その人のパスワードのログインが失敗する）
