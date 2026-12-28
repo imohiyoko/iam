@@ -59,7 +59,7 @@ func TestHostedLoginPage(t *testing.T) {
 	pk := newPasskeyEnv(t)
 	if w := pk.do(t, pk.a.PublicHandler(), "GET", "/login/link", nil); !strings.Contains(w.Body.String(), `data-passkey="1"`) ||
 		!strings.Contains(w.Body.String(), `id="passkey-login"`) || !strings.Contains(w.Body.String(), `id="passkey-register"`) ||
-		!strings.Contains(w.Body.String(), `id="passkey-confirm"`) {
+		!strings.Contains(w.Body.String(), `id="passkey-confirm"`) || !strings.Contains(w.Body.String(), `id="passkey-use-totp"`) {
 		t.Fatalf("passkey controls missing:\n%s", w.Body)
 	}
 	if w := pk.do(t, pk.a.PublicHandler(), "GET", "/login/assets/login.js", nil); !strings.Contains(w.Body.String(), "/v1/login/passkey:start") ||

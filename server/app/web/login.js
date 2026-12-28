@@ -73,20 +73,28 @@
     if (!r.ok) return fail(r);
     // 2要素目を求められたら、認証器アプリのコードを聞く（passkey の2要素目と登録は公開 API で行う。ADR 0050）。
     if (r.data.next === "second_factor") {
+      const methods = r.data.second_factor_methods || [];
       const confirm = document.getElementById("passkey-confirm");
-      if ((r.data.second_factor_methods || []).includes("passkey") && window.PublicKeyCredential && confirm) {
-        // 2要素目の passkey（ブラウザが求めるので、押してもらってから呼ぶ）。
-        say("", false);
-        show("passkey2");
-        confirm.onclick = () => passkeySecondFactor();
-        return;
-      }
-      if ((r.data.second_factor_methods || []).includes("totp") && document.getElementById("totp-form")) {
+      const canTOTP = methods.includes("totp") && document.getElementById("totp-form");
+      const showTOTP = () => {
         say("", false);
         show("totp");
         document.getElementById("totp").focus();
+      };
+      if (methods.includes("passkey") && window.PublicKeyCredential && confirm) {
+        // 2要素目の passkey（ブラウザが求めるので、押してもらってから呼ぶ）。登録した認証器が手元に無いこともあるので、
+        // 認証アプリのコードも使えるなら切り替えられるようにする。
+        say("", false);
+        show("passkey2");
+        confirm.onclick = () => passkeySecondFactor();
+        const useTOTP = document.getElementById("passkey-use-totp");
+        if (useTOTP) {
+          useTOTP.hidden = !canTOTP;
+          useTOTP.onclick = showTOTP;
+        }
         return;
       }
+      if (canTOTP) return showTOTP();
       show("done");
       return say("second_factor_unsupported", true);
     }
@@ -159,8 +167,14 @@
     done(f);
   }
 
+  // passkeySecondFactor は2要素目を passkey で確かめる。押すたびに開始 API からやり直し、使い終えたかもしれない flow_id を使い回さない。
   async function passkeySecondFactor() {
-    const r = await post("/v1/login/second-factor/passkey:start", {});
+    let r;
+    try {
+      r = await post("/v1/login/second-factor/passkey:start", {});
+    } catch (_) {
+      return say("error", true);
+    }
     if (!r.ok) return fail(r);
     let cred;
     try {
@@ -169,8 +183,19 @@
       return say("passkey_failed", true);
     }
     show("pending");
-    const f = await post("/v1/login/second-factor:verify", { flow_id: r.data.flow_id, credential: credentialJSON(cred) });
-    if (!f.ok) show("email");
+    let f;
+    try {
+      f = await post("/v1/login/second-factor:verify", { flow_id: r.data.flow_id, credential: credentialJSON(cred) });
+    } catch (_) {
+      // 届いたかどうか分からない。2要素目の画面に戻し、もう一度押せばやり直せるようにする（セッションが切れていれば開始 API が断る）。
+      show("passkey2");
+      return say("error", true);
+    }
+    if (!f.ok) {
+      // 回数の制限ならセッションは残っているので、2要素目の画面のまま待ってもらう。ほかの失敗は最初からやり直す。
+      show(f.status === 429 ? "passkey2" : "email");
+      return fail(f);
+    }
     done(f);
   }
 

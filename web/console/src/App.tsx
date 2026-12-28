@@ -54,6 +54,7 @@ export function App() {
           <p>管理の操作には、この iam に登録した passkey でのログインが要ります。今は passkey 以外の方法でログインしています。</p>
           <p>passkey をまだ登録していなければ、ほかの運営者から受け取ったログイン用リンクを開き、その画面で登録してください。</p>
           <a href={passkeyLoginHref()}>passkey でログインし直す</a>
+          {error ? <ErrorNotice error={error} /> : null}
         </Notice>
       ) : error ? (
         <ErrorNotice error={error} />
