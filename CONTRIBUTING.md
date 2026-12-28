@@ -27,15 +27,20 @@ scripts/modules.sh go test -race ./...
 gofmt -l .   # 何も出なければよい
 ```
 
+`-race` には cgo と C コンパイラ（gcc か clang）が要ります。
+
 PostgreSQL と Redis のアダプタの契約テストは、接続先を渡したときだけ動きます（無ければ飛ばします）。アダプタを変えたら、設定してからテストを動かしてください。
 
 ```sh
+docker run -d --name iam-test-pg -e POSTGRES_USER=iam -e POSTGRES_PASSWORD=iam -e POSTGRES_DB=iam -p 5432:5432 postgres:16
+docker run -d --name iam-test-redis -p 6379:6379 redis:7
+until docker exec iam-test-pg pg_isready -h localhost -U iam; do sleep 1; done   # 起動を待つ
 export IAM_TEST_POSTGRES='postgres://iam:iam@127.0.0.1:5432/iam?sslmode=disable'
 export IAM_TEST_REDIS='redis://127.0.0.1:6379/0'
 scripts/modules.sh go test -race ./...
 ```
 
-画面（`web/account`・`web/console`）を変えたら、Node 22 以上で `npm ci && npm run build` が通ることも確かめてください。CI ではほかに、staticcheck・gosec・govulncheck、生成コードの一致、最小構成のビルド、ベンチマークを確かめます。
+画面（`web/account`・`web/console`）を変えたら、Node 22.12 以上で `npm ci && npm run build` が通ることも確かめてください。CI ではほかに、staticcheck・gosec・govulncheck、生成コードの一致、最小構成のビルド、ベンチマークを確かめます。
 
 ## このリポジトリの決まり
 

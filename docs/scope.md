@@ -69,7 +69,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 段階的なプロフィール収集 | P | ❌ | |
 | 本人の Personal Access Token | P | ✅ | フィーチャー `personal_access_tokens`（ADR 0109） |
 | 利用者の CLI（端末からのログイン） | P | ✅ | `iam-cli`（ADR 0151）。メール + パスワード + ワンタイムコードと、ブラウザでのログイン。ROPC は使わない |
-| 本人が許可した連携先の一覧と取り消し | P | △ | `offline_access` を許した連携先だけ（ADR 0126）。同意画面が無いので、ほかの連携先の分は無い（ADR 0026） |
+| 本人が許可した連携先の一覧と取り消し | P | △ | 本人が一覧・取り消しできるのは、運営者が `offline_access` を許した連携先の認可だけ（ADR 0126）。連携先への同意の画面は無い（ADR 0026） |
 
 ## 4. IdP として
 
@@ -80,7 +80,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | Back-Channel Logout | S | ✅ | |
 | RP-Initiated Logout、Front-Channel Logout | S | ✅ | ADR 0094（`oidc_logout`） |
 | Session Management | S | ❌ | |
-| `profile`・`address`・`phone` スコープ、`claims` パラメーター | S | △ | スコープはフィーチャー `standard_claims`（カスタム属性に対応付ける。ADR 0127）。`claims` パラメーターは `id_token` の `acr` だけを読む（ADR 0093） |
+| `profile`・`address`・`phone` スコープ、`claims` パラメーター | S | △ | スコープはフィーチャー `standard_claims`（カスタム属性に対応付ける。ADR 0127）。`claims` パラメーターは、フィーチャー `acr` が有効なときに `id_token` の `acr` だけを読む（ADR 0093） |
 | `form_post`・`fragment`、JAR（RFC 9101） | S | △ | `form_post` はフィーチャー `form_post`（ADR 0124）。`fragment`（`code` 以外の `response_type`）と JAR は無い |
 | PAR（RFC 9126） | S | ✅ | フィーチャー `par`（ADR 0112）。連携先か realm の単位で必須にできる |
 | RS256 | S | ✅ | フィーチャー `rs256`（ADR 0122、0125）。OIDC の ID トークン・Logout Token・JWT のアクセストークン、SAML の IdP・WS-Federation の RSA-SHA256 |
@@ -173,7 +173,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 署名付きイメージ、SBOM | C | ✅ | |
 | HSM・クラウド KMS の KeyStore（AWS、GCP、Vault、PKCS#11） | C P | ❌ | |
 | MySQL の Storage | P | ❌ | |
-| メトリクス・トレース | P C | ❌ | 要求の trace-id は監査ログ・アプリケーションログ・外への呼び出しに載る（ADR 0140）。メトリクスとトレース（span）の出力は無い |
+| メトリクス・トレース | P C | ❌ | 要求の trace-id は監査ログ・アプリケーションログと、運営者・Org・連携先が登録した宛先への呼び出しに載る（ADR 0140）。メトリクスとトレース（span）の出力は無い |
 | Helm チャート、Kubernetes Operator | P | ❌ | |
 | 役割ごとのプロセス（ADR 0091） | P | ❌ | |
 
