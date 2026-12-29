@@ -34,11 +34,12 @@ type Operator struct {
 // 確かめたものとし（経路 admin）、ロールを付与し、1回限りのログイン用リンクを発行する。
 // アドレスが登録済みなら、そのユーザーにロールを足す（自動リンクではなく、運営者による明示的な操作）。
 func (a *App) CreateOperator(ctx context.Context, email, roleName string, ttl time.Duration) (Operator, error) {
-	return a.createOperator(ctx, email, roleName, ttl, audit.Actor{Type: "operator_cli"}, "")
+	return a.createOperator(ctx, email, roleName, ttl, audit.Actor{Type: "operator_cli"}, "", nil)
 }
 
 // createOperator は CreateOperator の本体。actor と requestID は監査ログに残す。
-func (a *App) createOperator(ctx context.Context, email, roleName string, ttl time.Duration, actor audit.Actor, requestID string) (Operator, error) {
+func (a *App) createOperator(ctx context.Context, email, roleName string, ttl time.Duration, actor audit.Actor, requestID string,
+	guard func(ctx context.Context, tx port.Tx, u port.User) error) (Operator, error) {
 	if !role.Known(roleName) || roleName == role.NotificationDelivery {
 		return Operator{}, errs.New(errs.KindInvalid, "unknown operator role %q", roleName)
 	}
@@ -63,6 +64,11 @@ func (a *App) createOperator(ctx context.Context, email, roleName string, ttl ti
 			}
 		default:
 			return err
+		}
+		if guard != nil {
+			if err := guard(ctx, tx, u); err != nil {
+				return err
+			}
 		}
 		has, err := hasRole(ctx, tx, a.realm.ID, u.ID, roleName, now)
 		if err != nil {

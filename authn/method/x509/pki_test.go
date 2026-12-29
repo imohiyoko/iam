@@ -153,6 +153,8 @@ type responder struct {
 	down     bool
 	requests int
 	crlNext  time.Time
+	// ocspNoNext が空でなければ、この時刻に作った nextUpdate の無い応答を返す。
+	ocspNoNext time.Time
 }
 
 func newResponder(t *testing.T, issuer *ca) (*responder, *httptest.Server) {
@@ -194,6 +196,9 @@ func (r *responder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	tmpl := ocsp.Response{SerialNumber: oreq.SerialNumber, Status: ocsp.Good, ThisUpdate: t0.Add(-time.Minute), NextUpdate: t0.Add(time.Hour)}
 	if r.revoked[oreq.SerialNumber.String()] {
 		tmpl.Status, tmpl.RevokedAt = ocsp.Revoked, t0.Add(-time.Hour)
+	}
+	if !r.ocspNoNext.IsZero() {
+		tmpl.ThisUpdate, tmpl.NextUpdate = r.ocspNoNext, time.Time{}
 	}
 	if r.unknown {
 		tmpl.Status = ocsp.Unknown

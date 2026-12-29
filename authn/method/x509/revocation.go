@@ -35,6 +35,9 @@ var errUnknown = errors.New("revocation status unavailable")
 // clockSkew は応答の thisUpdate・nextUpdate に許す時刻のずれ。
 const clockSkew = 5 * time.Minute
 
+// maxOCSPAge は、nextUpdate の無い OCSP の応答（いつでも新しいものを出せるという意味。RFC 6960 2.4）を受ける、作られてからの時間。
+const maxOCSPAge = 24 * time.Hour
+
 // maxOCSPBytes は OCSP の応答の大きさの上限。
 const maxOCSPBytes = 64 << 10
 
@@ -208,6 +211,11 @@ func (r *revoker) checkOCSP(ctx context.Context, cert, issuer *x509.Certificate,
 		// 別の証明書の鍵で作った応答（経路を書き換えた攻撃者の Good）を通さない。有効期間は応答を作った時刻で見る。
 		if err := ocspSignerAuthorized(resp, issuer); err != nil {
 			last = err
+			continue
+		}
+		// NextUpdate の無い応答は期限が分からない。昔の Good を使い回されないように、作られてからの時間に上限を置く。
+		if resp.NextUpdate.IsZero() && now.After(resp.ThisUpdate.Add(maxOCSPAge+clockSkew)) {
+			last = errors.New("OCSP response without nextUpdate is too old")
 			continue
 		}
 		if resp.ThisUpdate.After(now.Add(clockSkew)) || (!resp.NextUpdate.IsZero() && now.After(resp.NextUpdate.Add(clockSkew))) {

@@ -110,6 +110,8 @@ iam は次の 2 つの役を持つ。
   `subject_connection` を置いた送信側は、その connection の外部 ID の `iss_sub` でだけ結び付ける（email と自分の issuer の `iss_sub` では
   引かない。追記：別の IdP を送信側にしたとき、その鍵が漏れても connection の外の利用者を止められないように）
   結び付かなければ動かさない（`unknown_subject`。応答は 202 で、ユーザーがいるかどうかを送信側に見せない）
+- 登録と置き換えでは、許す動作のうち `revoke_sessions`・`revoke_password`・`suspend_user` に当たる権限（`sessions:revoke`・`credentials:revoke`・
+  `suspensions:security_risk`）を登録する人も持つことを求める（追記：`ssf:manage` だけの独自のロールが、送信側を通して自分ではできない操作をしないように）
 - 動作（`allowed_actions` に無いものは行わない）：
 
 | イベント | 動作 |

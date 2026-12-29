@@ -71,6 +71,7 @@ OAuth 2.0 の 2 つのフロー（事前に認可したコードの Pre-Authoriz
 - token エンドポイントの `grant_type=urn:ietf:params:oauth:grant-type:pre-authorized_code` は `op.Server` の前で受ける（CIBA と同じ。0114）。
   ウォレットの認証は求めない（`pre-authorized_grant_anonymous_access_supported: true`）。`client_id` があれば記録し、proof の `iss` と比べる
   - 知らない・期限切れ・使用済みのコード、誤った tx_code は `invalid_grant`。tx_code が要るのに無い・要らないのにあるは `invalid_request`
+  - tx_code の試行は比べる前に数え、5 回を超えた分は比べない（追記：並べて送っても上限を超えて試せない）
   - アクセストークンは `vci_` で始まる不透明な値（256 bit）。EphemeralStore に封をして置き、期限は `oidc.access_token_ttl`。`token_type` は `Bearer`。
     DPoP への結び付けは後続（このトークンは credential エンドポイントにしか使えず、発行する資格情報は proof の鍵に結び付く）
 - 発行のときに、申し出を作ったセッションの系列がまだ使えること（ログアウト・停止・有効期間の終わり・削除で止まる。5.3）を確かめる

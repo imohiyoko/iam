@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
 	"time"
 
 	"github.com/imohiyoko/iam/authn/loginlink"
+	"github.com/imohiyoko/iam/authz/check"
+	"github.com/imohiyoko/iam/authz/manage"
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/server/adminapi"
 	"github.com/imohiyoko/iam/shared/audit"
@@ -177,8 +180,9 @@ func applySettings(rs realmSettings, in *adminapi.RealmSettings) realmSettings {
 	return rs
 }
 
-// checkHosts はホスト名を確かめ、小文字にして返す。
-func checkHosts(in *[]string) ([]string, error) {
+// checkHosts はホスト名を確かめ、小文字にして返す。既定の realm のホスト（server.public_url と運営者の画面）は受けない：
+// 要求の realm はホスト名で先に決まるので、既定の realm への要求をすべて奪い、管理 API にも戻れなくなる。
+func (a *App) checkHosts(in *[]string) ([]string, error) {
 	if in == nil {
 		return nil, nil
 	}
@@ -193,6 +197,11 @@ func checkHosts(in *[]string) ([]string, error) {
 		}
 		if slices.Contains(out, h) {
 			return nil, errs.WithCode(errs.KindInvalid, "invalid_hosts", "repeated host")
+		}
+		for _, own := range []string{a.cfg.Server.PublicURL, a.cfg.Server.AdminConsoleURL} {
+			if u, err := url.Parse(own); err == nil && u.Host != "" && normalizeHost(u.Host) == h {
+				return nil, errs.WithCode(errs.KindInvalid, "invalid_hosts", "host belongs to the default realm")
+			}
 		}
 		out = append(out, h)
 	}
@@ -269,7 +278,7 @@ func (s adminServer) createRealm(ctx context.Context, p adminPrincipal, body *ad
 	if body == nil || !realmSlugRE.MatchString(body.Slug) {
 		return errs.WithCode(errs.KindInvalid, "invalid_slug", "invalid realm slug")
 	}
-	hosts, err := checkHosts(body.Hosts)
+	hosts, err := s.a.checkHosts(body.Hosts)
 	if err != nil {
 		return err
 	}
@@ -379,7 +388,7 @@ func (s adminServer) updateRealm(ctx context.Context, p adminPrincipal, realmID 
 	if realmID == s.a.realm.ID {
 		return errs.WithCode(errs.KindFailedPrecondition, "default_realm", "the default realm is configured in the config file")
 	}
-	hosts, err := checkHosts(body.Hosts)
+	hosts, err := s.a.checkHosts(body.Hosts)
 	if err != nil {
 		return err
 	}
@@ -473,7 +482,23 @@ func (s adminServer) createRealmOperator(ctx context.Context, p adminPrincipal, 
 			return errs.WithCode(errs.KindInvalid, "invalid_ttl", "ttl_seconds must be within [60, 86400]")
 		}
 	}
-	op, err := ra.createOperator(ctx, body.Email, roleName, ttl, p.Actor, requestID(ctx))
+	var guard func(context.Context, port.Tx, port.User) error
+	if realmID == s.a.realm.ID {
+		// 既定の realm は呼び出し側自身の realm。realms:manage だけの独自のロールが、自分の持たない権限のロールを配ったり、
+		// 上回られている人のログイン用リンクを得たりできないようにする（ロールの付与・ログイン用リンクの発行と同じ確かめ）。
+		guard = func(ctx context.Context, tx port.Tx, u port.User) error {
+			bi, _ := role.Lookup(roleName)
+			ok, err := s.a.authz.Holds(ctx, tx, realmID, check.Principal{Type: p.Type, ID: p.ID}, "", bi.Permissions, p.Context)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return manage.ErrNotHeld
+			}
+			return s.a.outranks(ctx, tx, p, u.ID)
+		}
+	}
+	op, err := ra.createOperator(ctx, body.Email, roleName, ttl, p.Actor, requestID(ctx), guard)
 	if err != nil {
 		return err
 	}

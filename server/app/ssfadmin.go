@@ -8,6 +8,8 @@ import (
 	"net/url"
 
 	"github.com/imohiyoko/iam/authn/ssf"
+	"github.com/imohiyoko/iam/authz/check"
+	"github.com/imohiyoko/iam/authz/manage"
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/server/adminapi"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -42,6 +44,32 @@ func (s adminServer) rxOp(ctx context.Context, fn func(ctx context.Context, tx p
 
 func (s adminServer) txOp(ctx context.Context, fn func(ctx context.Context, tx port.Tx, p adminPrincipal) error) (outcome, error) {
 	return s.ssfOp(ctx, s.a.ssfTx != nil && s.a.issuer != "", "ssf_transmitter_disabled", fn)
+}
+
+// ssfActionPerms は送信側に許す動作と、その動作を運営者が自分で行うときの権限。
+var ssfActionPerms = map[string]string{
+	ssf.ActionRevokeSessions: role.PermSessionsRevoke,
+	ssf.ActionRevokePassword: role.PermCredentialsRevoke,
+	ssf.ActionSuspendUser:    role.SuspensionPerm("security_risk"),
+}
+
+// guardSSFActions は、呼び出し側が自分ではできない動作を、送信側を通して行えるようにすることを断る（ssf:manage だけの独自の
+// ロールが、自分の鍵の送信側を登録して利用者を止められないように。組み込みの owner と security はすべて持つ）。
+func (s adminServer) guardSSFActions(ctx context.Context, tx port.Tx, p adminPrincipal, actions []string) error {
+	var perms []string
+	for _, a := range actions {
+		if perm, ok := ssfActionPerms[a]; ok {
+			perms = append(perms, perm)
+		}
+	}
+	if len(perms) == 0 {
+		return nil
+	}
+	ok, err := s.a.authz.Holds(ctx, tx, s.a.realm.ID, check.Principal{Type: p.Type, ID: p.ID}, "", perms, p.Context)
+	if err == nil && !ok {
+		err = manage.ErrNotHeld
+	}
+	return err
 }
 
 func (s adminServer) ssfTransmitterOut(t port.SSFTransmitter, token string) adminapi.SSFTransmitter {
@@ -146,6 +174,9 @@ func (s adminServer) CreateSSFTransmitter(ctx context.Context, req adminapi.Crea
 		if err != nil {
 			return err
 		}
+		if err := s.guardSSFActions(ctx, tx, p, in.AllowedActions); err != nil {
+			return err
+		}
 		t, tok, err := s.a.ssfRx.CreateTransmitter(ctx, tx, s.a.realm.ID, in, p.Actor, requestID(ctx))
 		out = s.ssfTransmitterOut(t, tok)
 		return err
@@ -199,6 +230,9 @@ func (s adminServer) UpdateSSFTransmitter(ctx context.Context, req adminapi.Upda
 		}
 		in, err := ssfTransmitterIn(req.Body)
 		if err != nil {
+			return err
+		}
+		if err := s.guardSSFActions(ctx, tx, p, in.AllowedActions); err != nil {
 			return err
 		}
 		rotate := req.Body.RotatePushToken != nil && *req.Body.RotatePushToken

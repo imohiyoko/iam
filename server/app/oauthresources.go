@@ -96,6 +96,9 @@ func (s adminServer) CreateOAuthResource(ctx context.Context, req adminapi.Creat
 		if req.Body == nil {
 			return errs.WithCode(errs.KindInvalid, "invalid_resource", "body is required")
 		}
+		if s.a.reservedResource(req.Body.Uri) {
+			return errReservedClient
+		}
 		x, err := s.a.resources.Create(ctx, tx, s.a.realm.ID, oauthResourceIn(req.Body), p.Actor, requestID(ctx))
 		out = oauthResourceOut(x)
 		return err
@@ -151,7 +154,7 @@ func (s adminServer) UpdateOAuthResource(ctx context.Context, req adminapi.Updat
 		if err != nil {
 			return err
 		}
-		if s.a.reservedResource(x.URI) {
+		if s.a.reservedResource(x.URI) || s.a.reservedResource(req.Body.Uri) {
 			return errReservedClient
 		}
 		x, err = s.a.resources.Update(ctx, tx, x, oauthResourceIn(req.Body), p.Actor, requestID(ctx))

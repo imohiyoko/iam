@@ -358,6 +358,31 @@ func TestGroups(t *testing.T) {
 		return e.s.AddMember(ctx, tx, e.realm(), actor("admin"), rg, target("admin"), port.Period{})
 	})
 	wantCode(t, err, errs.CodePermissionDenied)
+	// 外すのも同じ：admin は owner を Owners から外せない（owner は外せる）。外のディレクトリからの反映では外せる。
+	add := func(who string) {
+		t.Helper()
+		if err := e.run(func(ctx context.Context, tx port.Tx) error {
+			return e.s.AddMember(ctx, tx, e.realm(), actor("owner"), rg, target(who), port.Period{})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("bob")
+	err = e.run(func(ctx context.Context, tx port.Tx) error {
+		return e.s.RemoveMember(ctx, tx, e.realm(), actor("admin"), rg, target("bob"))
+	})
+	wantCode(t, err, errs.CodePermissionDenied)
+	if err := e.run(func(ctx context.Context, tx port.Tx) error {
+		return e.s.RemoveMember(ctx, tx, e.realm(), actor("owner"), rg, target("bob"))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	add("bob")
+	if err := e.run(func(ctx context.Context, tx port.Tx) error {
+		return e.s.RemoveProvisionedMember(ctx, tx, e.realm(), actor("admin"), rg, target("bob"))
+	}); err != nil {
+		t.Fatal(err)
+	}
 	err = e.run(func(ctx context.Context, tx port.Tx) error {
 		return e.s.DeleteGroup(ctx, tx, e.realm(), actor("admin"), rg)
 	})

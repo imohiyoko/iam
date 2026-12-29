@@ -538,3 +538,17 @@ func TestRevocationPrivateAddresses(t *testing.T) {
 		t.Fatalf("configured private responder = %v", err)
 	}
 }
+
+// nextUpdate の無い OCSP の応答は、作られてから 24 時間までのものだけを受ける（昔の Good の使い回しを拒む）。
+func TestRevocationOCSPWithoutNextUpdate(t *testing.T) {
+	f := newFixture(t)
+	m := f.method(t, func(rc *RealmConfig) { rc.Revocation.Mode = RevocationOCSP; rc.Revocation.LeafOnly = true })
+	f.resp.ocspNoNext = t0.Add(-time.Hour)
+	if err := preflight(m, chainOf(f.leaf(t, leafOpts{}), f.inter.cert)); err != nil {
+		t.Fatalf("recent = %v", err)
+	}
+	f.resp.ocspNoNext = t0.Add(-25 * time.Hour)
+	if err := preflight(m, chainOf(f.leaf(t, leafOpts{}), f.inter.cert)); !failed(err) {
+		t.Fatalf("old = %v", err)
+	}
+}

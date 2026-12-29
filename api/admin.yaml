@@ -302,7 +302,8 @@ paths:
       operationId: unlockUser
       summary: ユーザーのロック・待ち時間・失敗の回数を消す（フィーチャー account_lockout。ADR 0105）
       description: |
-        権限 `credentials:revoke`。ユーザーのすべてのメールアドレスのパスワードと、2 要素目のコードの状態を消す。
+        権限 `credentials:revoke` と、対象のロールの権限をすべて持つこと（足りなければ `403`）。ユーザーのすべてのメールアドレスの
+        パスワードと、2 要素目のコードの状態を消す。
         監査ログ `account.unlocked`。消す前の状態を返す。
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
@@ -1812,7 +1813,7 @@ paths:
       operationId: removeGroupMember
       summary: Group から主体を外す
       description: |
-        権限 `groups:manage`。`group.member_removed` を監査ログに残す。
+        権限 `groups:manage` と、Group から効く IAM 自身の権限をすべて持つこと（足りなければ `403`）。`group.member_removed` を監査ログに残す。
       parameters:
         - { name: group_id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -3052,6 +3053,7 @@ paths:
       description: |
         権限 `realms:manage`（既定の realm の管理 API だけ）。`iam operator create` と同じく、メールで realm のユーザーを作り（あれば
         そのユーザー）、運営者のロールを付けて、1回限りのログイン用リンクのトークンを返す。トークンは本人にだけ渡す。
+        `realm_id` が既定の realm なら、付けるロールと対象のロールの権限をすべて持つことも求める（足りなければ `403`）。
       parameters:
         - { name: realm_id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -4599,7 +4601,8 @@ paths:
         権限 `ssf:manage`。送信側は SET（RFC 8417）を `push_endpoint`（RFC 8935）に POST する。署名は `jwks_uri`（https。公開のアドレスに限る）か
         `jwks`（公開鍵だけ）で確かめ、`iss` は `issuer` と完全一致、`aud` は `audience` のどれかと一致、`jti` は1度だけ動かす。
         送信側は `Authorization: Bearer <push_token>` を付ける（`push_token` はこの応答と作り直しの応答で1度だけ返す）。
-        `allowed_actions` に無い動作は行わない（受けて記録するだけ）。`set_risk` は CAEP の `risk-level-change` の `current_level` を
+        `allowed_actions` に無い動作は行わない（受けて記録するだけ）。`revoke_sessions`・`revoke_password`・`suspend_user` を許すには、
+        自分も `sessions:revoke`・`credentials:revoke`・`suspensions:security_risk` を持つこと（足りなければ `403`。置き換えも同じ）。`set_risk` は CAEP の `risk-level-change` の `current_level` を
         `risk_scores` で点数にし、本人の終わっていないセッションの `risk_type` に入れる（ADR 0147）。内容が正しくなければ `400 invalid_transmitter`、
         `issuer` が重複すれば `409 transmitter_exists`。`ssf.transmitter_created` を監査ログに残す。
       requestBody:
@@ -5690,7 +5693,10 @@ components:
         access_token:
           type: string
           maxLength: 4096
-          description: 主体のアクセストークン。`sid` と同じく IAM が文脈を組み立てる（`sid` より優先）。使えないか主体のものでなければ文脈なし
+          description: |
+            主体のアクセストークン。`sid` と同じく IAM が文脈を組み立てる（`sid` より優先）。使えないか主体のものでなければ文脈なし。
+            DPoP の鍵かクライアント証明書に結び付いたトークンも、ここでは証明を確かめられないので文脈なし（ADR 0113）。証明を確かめた
+            リソースサーバーは `sid` を渡す
         context: { $ref: "#/components/schemas/DeclaredContext" }
     BatchCheckRequest:
       type: object
@@ -6078,7 +6084,7 @@ components:
           type: array
           maxItems: 10
           items: { type: string }
-          description: この realm を指すホスト名（ポートなし）。最初のものが issuer と passkey の RP になる
+          description: この realm を指すホスト名（ポートなし）。最初のものが issuer と passkey の RP になる。既定の realm のホスト（`server.public_url`・運営者の画面）は付けられない（`400 invalid_hosts`）
         settings: { $ref: "#/components/schemas/RealmSettings" }
     RealmUpdate:
       type: object

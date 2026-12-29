@@ -1,6 +1,6 @@
 module github.com/imohiyoko/iam/adapters/ephemeral/redis
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/imohiyoko/iam v0.0.0
@@ -9,8 +9,9 @@ require (
 
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/stretchr/testify v1.12.1 // indirect
 	go.uber.org/atomic v1.11.0 // indirect
-	golang.org/x/sys v0.49.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 )
 
 replace github.com/imohiyoko/iam => ../../..

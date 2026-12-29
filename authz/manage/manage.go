@@ -588,6 +588,22 @@ func (s *Service) RemoveMember(ctx context.Context, tx port.Tx, sc Scope, a Acto
 	if g.OrgID != sc.OrgID {
 		return errs.New(errs.KindNotFound, "group")
 	}
+	perms, err := s.effectiveGroupPermissions(ctx, tx, sc.RealmID, g)
+	if err != nil {
+		return err
+	}
+	if err := s.authorize(ctx, tx, sc, a, role.PermGroupsManage, role.PermOrgGroups, perms); err != nil {
+		return err
+	}
+	return s.removeMember(ctx, tx, sc, a, g, t, nil)
+}
+
+// RemoveProvisionedMember は、外のディレクトリが正になる所属（SCIM。ADR 0137）を外す。元の側で外れた人に権限が残らないように、
+// Group から効く権限を持っていることは求めない。
+func (s *Service) RemoveProvisionedMember(ctx context.Context, tx port.Tx, sc Scope, a Actor, g port.Group, t Target) error {
+	if g.OrgID != sc.OrgID {
+		return errs.New(errs.KindNotFound, "group")
+	}
 	if err := s.authorize(ctx, tx, sc, a, role.PermGroupsManage, role.PermOrgGroups, nil); err != nil {
 		return err
 	}

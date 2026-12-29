@@ -248,6 +248,30 @@ func TestMultiRealm(t *testing.T) {
 		t.Fatal("acme login link redeemed in the default realm")
 	}
 
+	// 既定の realm のホストは、ほかの realm に付けられない（既定の realm への要求を奪うので）。
+	if code, out := l.adminDo(t, "POST", owner, "/v1/admin/realms", map[string]any{"slug": "thief", "hosts": []string{strings.TrimPrefix(multiRealmURL, "https://")}}); code != 400 || out["error"] != "invalid_hosts" {
+		t.Fatalf("host of the default realm: %d %v", code, out)
+	}
+	// realms:manage だけの独自のロールは、既定の realm に owner を作れず、上回られている人のログイン用リンクも得られない。
+	if code, r := l.adminDo(t, "POST", owner, "/v1/admin/roles", map[string]any{"name": "realm-maker", "permissions": []string{role.PermRealmsManage}}); code != 201 {
+		t.Fatalf("role: %d %v", code, r)
+	} else {
+		makerID, maker := l.operator(t, "maker@example.com", role.RealmSupport)
+		if code, out := l.adminDo(t, "POST", owner, "/v1/admin/role-bindings", map[string]any{"role": r["id"], "principal_type": "user", "principal_id": makerID}); code != 201 {
+			t.Fatalf("bind: %d %v", code, out)
+		}
+		path := "/v1/admin/realms/" + l.a.realm.ID + "/operators"
+		if code, out := l.adminDo(t, "POST", maker, path, map[string]any{"email": "evil@example.com"}); code != 403 {
+			t.Fatalf("owner by realms:manage alone: %d %v", code, out)
+		}
+		if code, out := l.adminDo(t, "POST", maker, path, map[string]any{"email": "root@example.com", "role": role.RealmSupport}); code != 403 {
+			t.Fatalf("login link of the owner: %d %v", code, out)
+		}
+		if code, out := l.adminDo(t, "POST", owner, path, map[string]any{"email": "second@example.com"}); code != 201 {
+			t.Fatalf("owner creates another: %d %v", code, out)
+		}
+	}
+
 	// 一覧・変更・重複。
 	code, list := l.adminDo(t, "GET", owner, "/v1/admin/realms", nil)
 	if code != 200 || len(list["realms"].([]any)) != 3 {

@@ -1,6 +1,6 @@
 module github.com/imohiyoko/iam/adapters/keystore/gcpkms
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/imohiyoko/iam v0.0.0

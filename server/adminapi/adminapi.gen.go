@@ -1901,7 +1901,9 @@ type BenefitRules struct {
 
 // CheckRequest defines model for CheckRequest.
 type CheckRequest struct {
-	// AccessToken 主体のアクセストークン。`sid` と同じく IAM が文脈を組み立てる（`sid` より優先）。使えないか主体のものでなければ文脈なし
+	// AccessToken 主体のアクセストークン。`sid` と同じく IAM が文脈を組み立てる（`sid` より優先）。使えないか主体のものでなければ文脈なし。
+	// DPoP の鍵かクライアント証明書に結び付いたトークンも、ここでは証明を確かめられないので文脈なし（ADR 0113）。証明を確かめた
+	// リソースサーバーは `sid` を渡す
 	AccessToken *string `json:"access_token,omitempty"`
 
 	// Action `<リソース>:<操作>`
@@ -3146,7 +3148,7 @@ type Realm struct {
 
 // RealmInput defines model for RealmInput.
 type RealmInput struct {
-	// Hosts この realm を指すホスト名（ポートなし）。最初のものが issuer と passkey の RP になる
+	// Hosts この realm を指すホスト名（ポートなし）。最初のものが issuer と passkey の RP になる。既定の realm のホスト（`server.public_url`・運営者の画面）は付けられない（`400 invalid_hosts`）
 	Hosts *[]string `json:"hosts,omitempty"`
 
 	// Settings realm ごとの設定（ADR 0083）。省いた項目は設定ファイルの `realm` の値

@@ -399,6 +399,16 @@ func (s *Service) verify(ctx context.Context, realmID string, in Verify) (Verifi
 				return err
 			}
 		}
+		if st.Purpose == purposeLogin {
+			// コードを送ってから確かめるまでの間に外されたメールでは、ログインさせない。
+			es, err := tx.Emails().ListByUser(ctx, realmID, userID)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(es, func(e port.UserEmail) bool { return e.ID == emailID }) {
+				return errs.New(errs.KindNotFound, "email removed")
+			}
+		}
 		u, err := tx.Users().Get(ctx, realmID, userID)
 		if err != nil {
 			return err

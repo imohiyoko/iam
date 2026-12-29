@@ -244,6 +244,13 @@ func (s *Service) decide(ctx context.Context, tx port.Tx, sc Scope, a Actor, r p
 			i.State = port.ReviewGone
 		case !keep:
 			i.State = port.ReviewRemoved
+			perms, err := s.effectiveGroupPermissions(ctx, tx, sc.RealmID, g)
+			if err != nil {
+				return i, err
+			}
+			if err := s.authorize(ctx, tx, sc, a, "", role.PermOrgGroups, perms); err != nil {
+				return i, err
+			}
 			if err := s.removeMember(ctx, tx, sc, a, g, t, extra); err != nil {
 				return i, err
 			}

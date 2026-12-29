@@ -226,6 +226,17 @@ func TestSSFReceiver(t *testing.T) {
 		out["error"] != "invalid_transmitter" {
 		t.Fatalf("no keys: %d %v", code, out)
 	}
+	// ssf:manage だけの独自のロールは、自分ではできない動作を送信側に許せない。
+	code, custom := l.admin(t, "/v1/admin/roles", owner, map[string]any{"name": "ssf-only", "permissions": []string{role.PermSSFManage}})
+	if code != 201 {
+		t.Fatalf("role: %d %v", code, custom)
+	}
+	if code, out := l.admin(t, "/v1/admin/role-bindings", owner, map[string]any{"role": custom["id"], "principal_type": "user", "principal_id": l.userID(t, "help@example.com")}); code != 201 {
+		t.Fatalf("bind: %d %v", code, out)
+	}
+	if code, out := l.admin(t, "/v1/admin/ssf/transmitters", support, body); code != 403 {
+		t.Fatalf("allowed actions beyond the caller: %d %v", code, out)
+	}
 	code, tr := l.admin(t, "/v1/admin/ssf/transmitters", owner, body)
 	if code != 201 || tr["push_token"] == nil || tr["push_endpoint"] != testIssuer+ssfReceiverPrefix+tr["id"].(string) {
 		t.Fatalf("create transmitter: %d %v", code, tr)

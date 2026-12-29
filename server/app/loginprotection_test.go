@@ -118,6 +118,11 @@ func TestAccountLockoutPassword(t *testing.T) {
 	if code, _ := l.adminDo(t, "POST", support, "/v1/admin/users/"+patID+":unlock", nil); code != 403 {
 		t.Fatalf("unlock by support: %d", code)
 	}
+	// 上回られている相手のロックは解除できない。
+	_, security := l.operator(t, "sec@example.com", role.RealmSecurity)
+	if code, _ := l.adminDo(t, "POST", security, "/v1/admin/users/"+l.userID(t, "root@example.com")+":unlock", nil); code != 403 {
+		t.Fatalf("security unlocks the owner: %d", code)
+	}
 	if code, out := l.adminDo(t, "POST", owner, "/v1/admin/users/"+patID+":unlock", nil); code != 200 || out["locked"] != true {
 		t.Fatalf("unlock: %d %v", code, out)
 	}
