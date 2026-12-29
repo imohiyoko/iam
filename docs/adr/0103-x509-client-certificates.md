@@ -62,6 +62,7 @@ X.509 をその上に載せるには、次を決める必要がある。
   （`leaf_only` なら本人だけ）を確かめる
   - OCSP は証明書の AIA か設定の `ocsp_url`。応答の署名（発行者か、委ねられた署名者）、対象の serial、`thisUpdate`・`nextUpdate`
     （ずれは 5 分まで）を確かめる。`golang.org/x/crypto/ocsp` を使う
+  - `nextUpdate` の無い OCSP の応答は、作られてから 24 時間までのものだけを受ける（追記：昔の Good を使い回されないように）
   - CRL は証明書の配布点と設定の `crl_urls`。発行者の名前と署名が合うものだけを使い、`nextUpdate` の無い・過ぎたものは使わない
   - 結果は `nextUpdate` と `cache_max`（既定 1 時間）の早い方まで、プロセスの中に持つ（数に上限）。取得は 5 秒まで、リダイレクトを
     追わない、大きさに上限（OCSP 64 KiB、CRL 16 MiB）

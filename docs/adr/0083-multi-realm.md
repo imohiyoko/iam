@@ -39,6 +39,7 @@ design.md 11.1 は「互いに独立したユーザー集合を1インスタン�
 - realm の表は、変更したインスタンスではすぐに、他のインスタンスでは `validity_max_delay` の間隔で読み直す。読み直すときは
   更新時刻の変わった realm の App だけを作り直す。まだ表に無い realm の予約の出来事は次の回に回す
 - ホスト名は小文字の DNS 名（ポートなし）で、realm をまたいで重複しない（`authn_realm_hosts` の主キー）
+  - 既定の realm のホスト（`server.public_url` と運営者の画面）はほかの realm に付けられない（追記：入口はホスト名を先に見るので、既定の realm への要求をすべて奪い、管理 API にも戻れなくなる）
 - 監査ログに `realm.created`・`realm.updated` を、その realm の出来事として残す（行った運営者の realm を詳細に残す）
 - realm の削除はまだ無い。既定以外の realm があるうちは `multi_realm` を無効にできない
 

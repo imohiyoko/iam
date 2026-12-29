@@ -451,6 +451,10 @@ func (s scimServer) deleteUser(ctx context.Context, tx port.Tx, c scimCall, r *h
 	if err != nil {
 		return scimResult{}, err
 	}
+	// 消すと管理ユーザーはログインできなくなる。止めるとき（setActive）と同じく、realm の運営者の権限を持つ人は消さない。
+	if err := s.a.guardManagedOperator(ctx, tx, c.actor.Principal, c.actor.Context, c.org, p.User.ID); err != nil {
+		return scimResult{}, err
+	}
 	return scimResult{status: http.StatusNoContent, users: []string{p.User.ID}}, s.a.orgs.Deprovision(ctx, tx, c.org, p, c.actor.Audit, c.actor.RequestID)
 }
 
@@ -652,7 +656,7 @@ func (s scimServer) setMembers(ctx context.Context, tx port.Tx, c scimCall, g sc
 			continue
 		}
 		id := g.members[publicID]
-		if err := s.a.manage.RemoveMember(ctx, tx, c.scope(), c.actor, g.Group, target(publicID, id)); err != nil {
+		if err := s.a.manage.RemoveProvisionedMember(ctx, tx, c.scope(), c.actor, g.Group, target(publicID, id)); err != nil {
 			return nil, err
 		}
 		delete(g.members, publicID)

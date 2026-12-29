@@ -148,7 +148,8 @@ func lockoutStateOut(sts []lockout.Status) adminapi.LockoutState {
 }
 
 // userLockout はユーザーのロックアウトの状態を返す。unlock なら消す（消す前の状態を返す）。
-func (s adminServer) userLockout(ctx context.Context, publicID string, unlock bool, actor audit.Actor) (adminapi.UserLockout, *outcome, error) {
+// 解除は、当てようとしている側に試行を戻すことなので、対象を上回ること（outranks）も求める。
+func (s adminServer) userLockout(ctx context.Context, publicID string, unlock bool, p adminPrincipal) (adminapi.UserLockout, *outcome, error) {
 	var out adminapi.UserLockout
 	if s.a.lockout == nil {
 		o := failed(http.StatusNotFound, "not_found")
@@ -161,6 +162,11 @@ func (s adminServer) userLockout(ctx context.Context, publicID string, unlock bo
 		if u, err = tx.Users().GetByPublicID(ctx, s.a.realm.ID, publicID); err != nil {
 			return err
 		}
+		if unlock {
+			if err := s.a.outranks(ctx, tx, p, u.ID); err != nil {
+				return err
+			}
+		}
 		subjects, err = s.a.lockoutSubjects(ctx, tx, u)
 		return err
 	})
@@ -168,8 +174,8 @@ func (s adminServer) userLockout(ctx context.Context, publicID string, unlock bo
 		o := failed(http.StatusNotFound, "not_found")
 		return out, &o, nil
 	}
-	if err != nil {
-		return out, nil, err
+	if o, ok, err := outcomeOf(nil, err); !ok {
+		return out, &o, err
 	}
 	op := s.a.lockout.Status
 	if unlock {
@@ -193,7 +199,7 @@ func (s adminServer) userLockout(ctx context.Context, publicID string, unlock bo
 		c := s.a.clientOf(ctx)
 		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 			_, err := eventlog.Record(ctx, tx, s.a.deps.Clock, audit.Event{Type: lockout.EventUnlocked, Result: audit.ResultSuccess, RealmID: s.a.realm.ID,
-				Actor: actor, IP: c.IP, UserAgent: c.UserAgent, RequestID: c.RequestID,
+				Actor: p.Actor, IP: c.IP, UserAgent: c.UserAgent, RequestID: c.RequestID,
 				Details: map[string]any{"user_id": u.PublicID, "was_locked": out.Locked}})
 			return err
 		})
@@ -211,7 +217,7 @@ func (s adminServer) GetUserLockout(ctx context.Context, req adminapi.GetUserLoc
 	case d != nil:
 		return adminapi.GetUserLockout403JSONResponse(d.Body), nil
 	}
-	out, o, err := s.userLockout(ctx, req.Id, false, audit.Actor{})
+	out, o, err := s.userLockout(ctx, req.Id, false, adminPrincipal{})
 	switch {
 	case err != nil:
 		return nil, err
@@ -231,10 +237,12 @@ func (s adminServer) UnlockUser(ctx context.Context, req adminapi.UnlockUserRequ
 	case d != nil:
 		return adminapi.UnlockUser403JSONResponse(d.Body), nil
 	}
-	out, o, err := s.userLockout(ctx, req.Id, true, p.Actor)
+	out, o, err := s.userLockout(ctx, req.Id, true, p)
 	switch {
 	case err != nil:
 		return nil, err
+	case o != nil && o.status == http.StatusForbidden:
+		return adminapi.UnlockUser403JSONResponse(o.body), nil
 	case o != nil:
 		return adminapi.UnlockUser404JSONResponse(o.body), nil
 	}

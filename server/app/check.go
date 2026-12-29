@@ -388,6 +388,11 @@ func (s adminServer) checkContext(ctx context.Context, tx port.Tx, caller adminP
 		if err != nil {
 			return nil, err
 		}
+		// DPoP の鍵かクライアント証明書に結び付けたトークンは、ここでは証明を確かめられないので文脈にしない（サービスアカウントの
+		// トークンと同じ。盗んだ文字列だけで attested の条件を満たさせない）。リソースサーバーは、証明を確かめた後に sid で問う。
+		if acc.Token.JKT != "" || acc.Token.X5T != "" {
+			return nil, nil
+		}
 		risk, err := s.a.tokens.LineageRisk(ctx, tx, s.a.realm.ID, acc.Grant.SID)
 		if err != nil {
 			return nil, err

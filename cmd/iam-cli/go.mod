@@ -1,6 +1,6 @@
 module github.com/imohiyoko/iam/cmd/iam-cli
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/imohiyoko/iam v0.0.0
@@ -12,6 +12,7 @@ require (
 require (
 	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
+	github.com/stretchr/testify v1.12.1 // indirect
 )
 
 replace github.com/imohiyoko/iam => ../..

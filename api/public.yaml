@@ -4012,7 +4012,7 @@ paths:
       operationId: removeMyOrgGroupMember
       summary: Group から主体を外す
       description: |
-        権限 `org:groups`。`group.member_removed` を監査ログに残す。
+        権限 `org:groups` と、Group から効く IAM 自身の権限をすべて持つこと（足りなければ `403`）。`group.member_removed` を監査ログに残す。
       security:
         - cookieAuth: []
         - bearerAuth: []

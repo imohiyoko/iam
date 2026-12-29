@@ -276,3 +276,25 @@ func TestClaimOnce(t *testing.T) {
 		t.Fatalf("second claim: %v", err)
 	}
 }
+
+// コードを送った後に外されたメールのコードでは、ログインできない。
+func TestLoginAfterEmailRemoved(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	st, _, sec := e.start(t, "dan@example.com")
+	v, err := e.svc.Verify(ctx, e.k.RealmID, emailflow.Verify{FlowID: st.FlowID, Code: sec.Code})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _, sec = e.start(t, "dan@example.com")
+	e.k.Tx(t, func(ctx context.Context, tx port.Tx) error {
+		es, err := tx.Emails().ListByUser(ctx, e.k.RealmID, v.Session.Session.PrincipalID)
+		if err != nil {
+			return err
+		}
+		return tx.Emails().Delete(ctx, e.k.RealmID, es[0].ID)
+	})
+	if _, err := e.svc.Verify(ctx, e.k.RealmID, emailflow.Verify{FlowID: st.FlowID, Code: sec.Code}); !errors.Is(err, emailflow.ErrAuthFailed) {
+		t.Fatalf("login with a removed address: %v", err)
+	}
+}

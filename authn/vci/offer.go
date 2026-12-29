@@ -300,13 +300,18 @@ func (s *Service) Redeem(ctx context.Context, r TokenRequest) (Token, error) {
 	case p.TxCode != "" && !r.HasTxCode:
 		s.tokenRejected(ctx, r.RealmID, p.UserID, "missing_tx_code", r.RequestID)
 		return Token{}, vciError(CodeInvalidRequest, "tx_code is required")
-	case p.TxCode != "" && subtle.ConstantTimeCompare([]byte(p.TxCode), []byte(r.TxCode)) != 1:
+	case p.TxCode != "":
+		// 比べる前に数える（並べて送られた試行も、上限を超えた分は比べない）。
 		n, err := s.Cache.Incr(ctx, hashKey(attemptPrefix, r.Code), OfferTTL)
 		if err != nil {
 			return Token{}, err
 		}
-		if n >= MaxTxCodeAttempts {
-			// 上限に達したら申し出を消す（コードを総当たりの対象にしない）。
+		if n <= MaxTxCodeAttempts && subtle.ConstantTimeCompare([]byte(p.TxCode), []byte(r.TxCode)) == 1 {
+			break
+		}
+		if n == MaxTxCodeAttempts {
+			// 最後の 1 回も違えば申し出を消す（コードを総当たりの対象にしない）。上限を超えた要求は断るだけにする
+			// （並んで処理している最後の 1 回が正しいとき、その引き換えを取り消さない）。
 			if _, _, err := s.Cache.Take(ctx, key); err != nil {
 				return Token{}, err
 			}
@@ -423,7 +428,8 @@ func (s *Service) useNonce(ctx context.Context, realmID, nonce string) error {
 	if v.RealmID != realmID || now.Unix() >= v.ExpiresAt {
 		return vciError(CodeInvalidNonce, "expired")
 	}
-	n, err := s.Cache.Incr(ctx, hashKey(noncePrefix, nonce), time.Unix(v.ExpiresAt, 0).Sub(now)+time.Minute)
+	// 使用済みの印は、受け取った文字列でなく中身に付ける（base64 の末尾の余りのビットを変えた別の綴りで使い回せないように）。
+	n, err := s.Cache.Incr(ctx, hashKey(noncePrefix, string(sealed)), time.Unix(v.ExpiresAt, 0).Sub(now)+time.Minute)
 	if err != nil {
 		return err
 	}

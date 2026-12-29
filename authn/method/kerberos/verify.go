@@ -113,7 +113,12 @@ func (m *Method) verify(ctx context.Context, env port.MethodEnv) (principal, err
 	if types.IsFlagSet(&enc.Flags, flags.Invalid) {
 		return principal{}, rejected("ticket is invalid")
 	}
-	p, err := m.principalOf(ap.Authenticator.CName, ap.Authenticator.CRealm)
+	// 本人は KDC が封をしたチケットの中身で決める。認証子はチケットを持つクライアントが自分で作るもので、gokrb5 は名前しか
+	// 比べないので、realm も同じことを確かめる（別の realm の同じ名前の人になりすませないように。RFC 4120 3.2.3）。
+	if ap.Authenticator.CRealm != enc.CRealm {
+		return principal{}, rejected("authenticator realm does not match the ticket")
+	}
+	p, err := m.principalOf(enc.CName, enc.CRealm)
 	if err != nil {
 		return principal{}, rejected(err.Error())
 	}

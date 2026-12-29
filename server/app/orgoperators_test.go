@@ -35,6 +35,9 @@ func TestOrgCannotLockOutManagedOperator(t *testing.T) {
 	if out := acme.must(t, 409, "PATCH", "/Users/"+pat, scimPatch(map[string]any{"op": "replace", "path": "active", "value": false})); out["detail"] != "target_is_operator" {
 		t.Fatalf("scim deactivate operator: %v", out)
 	}
+	if out := acme.must(t, 409, "DELETE", "/Users/"+pat, nil); out["detail"] != "target_is_operator" {
+		t.Fatalf("scim delete operator: %v", out)
+	}
 	// 停止の一覧は見られる。
 	if code, _ := e.meDo(t, "GET", acme.owner, member+"/suspensions", nil); code != 200 {
 		t.Fatalf("list suspensions: %d", code)

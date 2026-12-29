@@ -121,6 +121,32 @@ func TestDPoPTokenUserInfoRefresh(t *testing.T) {
 	}
 	at, rt := tok["access_token"].(string), tok["refresh_token"].(string)
 
+	// 鍵に結び付いたトークンは、判定の問いでは証明を確かめられないので文脈にしない（条件付きの付与は効かない）。
+	code2, r := l.admin(t, "/v1/admin/roles", owner, map[string]any{"name": "approver", "permissions": []string{"app.payment:approve"}})
+	if code2 != 201 {
+		t.Fatalf("role: %d %v", code2, r)
+	}
+	alice := l.userID(t, "alice@example.com")
+	if code, out := l.admin(t, "/v1/admin/role-bindings", owner, map[string]any{"role": r["id"], "principal_type": "user", "principal_id": alice,
+		"condition": map[string]any{"attested": true}}); code != 201 {
+		t.Fatalf("bind: %d %v", code, out)
+	}
+	allowed := func(token any) any {
+		t.Helper()
+		code, out := l.admin(t, "/v1/admin/authz:check", owner, map[string]any{"principal_id": alice, "action": "app.payment:approve", "access_token": token})
+		if code != 200 {
+			t.Fatalf("check: %d %v", code, out)
+		}
+		return out["allowed"]
+	}
+	if allowed(at) != false {
+		t.Fatal("a DPoP-bound token attested the context without a proof")
+	}
+	plainCode, _ := pub.login(t, "alice@example.com", nil)
+	if w, plain := l.form(t, h, "POST", oidcToken, pub.codeForm(plainCode), nil); w.Code != 200 || allowed(plain["access_token"]) != true {
+		t.Fatalf("bearer token: %d %v", w.Code, plain)
+	}
+
 	// イントロスペクションに cnf.jkt。リフレッシュトークン（公開クライアント）も結び付く。
 	if in := rs.introspect(t, at); in["active"] != true || in["cnf"].(map[string]any)["jkt"] != k.JKT() {
 		t.Fatalf("introspect access: %v", in)
