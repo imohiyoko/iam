@@ -185,6 +185,15 @@ type OIDC struct {
 	DPoP DPoP `yaml:"dpop"`
 	// MTLS は OAuth の mTLS の連携先の認証（フィーチャー mtls_client_auth。ADR 0113）。
 	MTLS OAuthMTLS `yaml:"mtls"`
+	// BackchannelLogout は Back-Channel Logout の送り方（ADR 0161）。
+	BackchannelLogout BackchannelLogout `yaml:"backchannel_logout"`
+}
+
+// BackchannelLogout は連携先の backchannel_logout_uri への送信の設定。
+type BackchannelLogout struct {
+	// AllowPrivateNetworks は公開でないアドレス（社内・ループバックなど）にも送るか。既定は false（実際につなぐアドレスで断り、
+	// プロキシは使わない）。true ならアドレスを確かめず、プロキシの環境変数に従う。
+	AllowPrivateNetworks bool `yaml:"allow_private_networks"`
 }
 
 // DPoP は DPoP（RFC 9449）の設定。

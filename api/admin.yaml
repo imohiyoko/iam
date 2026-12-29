@@ -5804,7 +5804,11 @@ components:
           type: string
           enum: [ES256, ML-DSA-65, RS256]
           description: ID トークンと Logout Token の署名。`RS256` はフィーチャー `rs256` が動いているときだけ選べる（ADR 0122）
-        backchannel_logout_uri: { type: string }
+        backchannel_logout_uri:
+          type: string
+          description: |
+            Back-Channel Logout の送り先。公開でないアドレス（社内など）には、設定 `oidc.backchannel_logout.allow_private_networks`
+            が true のときだけ送る（ADR 0161）
         frontchannel_logout_uri:
           type: string
           description: |

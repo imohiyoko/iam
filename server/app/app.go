@@ -405,7 +405,8 @@ func New(ctx context.Context, cfg config.Config, d Deps, binary []feature.Featur
 	// ここから下は全 realm で共有する（ADR 0083）。realm ごとの処理は、出来事の realm の App で行う。
 	a.logout = &eventlog.Relay{
 		Storage: d.Storage, Topic: provider.LogoutTopic, Clock: d.Clock, Interval: cfg.Outbox.Interval.D(), Batch: cfg.Outbox.Batch, Log: d.Logger,
-		Deliver: (&provider.LogoutDeliverer{Storage: d.Storage, Keys: a.keys, Clock: d.Clock, Issuer: a.issuer, IssuerOf: a.issuerOf, Log: d.Logger}).Deliver,
+		Deliver: (&provider.LogoutDeliverer{Storage: d.Storage, Keys: a.keys, Clock: d.Clock, Issuer: a.issuer, IssuerOf: a.issuerOf,
+			HTTP: logoutHTTP(cfg), Log: d.Logger}).Deliver,
 	}
 	// 開発用の Notifier には、秘密の取り出し方を渡す（配信用のアプリ無しでメールのログインを試せるように）。
 	if dc, ok := d.Notifier.(devClaimer); ok && cfg.Dev {
@@ -1200,4 +1201,13 @@ func lifetimes(ss config.SessionRules, crypter *pii.Crypter) *lifetime.Resolver 
 		return nil
 	}
 	return &lifetime.Resolver{Policy: p, Crypter: crypter}
+}
+
+// logoutHTTP は Back-Channel Logout の送信に使うクライアント（ADR 0161）。既定では公開のアドレスにだけつなぐ。
+// 社内のアドレスを許す設定と開発では nil（provider の既定のクライアント。アドレスを確かめず、プロキシの環境変数に従う）。
+func logoutHTTP(cfg config.Config) *http.Client {
+	if cfg.Dev || cfg.OIDC.BackchannelLogout.AllowPrivateNetworks {
+		return nil
+	}
+	return eventsub.PublicClient(false)
 }

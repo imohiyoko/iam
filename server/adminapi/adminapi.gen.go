@@ -2027,7 +2027,10 @@ type ClientTrustLevel string
 type ClientInput struct {
 	// BackchannelClientNotificationEndpoint ping の通知先（https。`backchannel_token_delivery_mode` が ping のときだけ、必須）
 	BackchannelClientNotificationEndpoint *string `json:"backchannel_client_notification_endpoint,omitempty"`
-	BackchannelLogoutUri                  *string `json:"backchannel_logout_uri,omitempty"`
+
+	// BackchannelLogoutUri Back-Channel Logout の送り先。公開でないアドレス（社内など）には、設定 `oidc.backchannel_logout.allow_private_networks`
+	// が true のときだけ送る（ADR 0161）
+	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
 
 	// BackchannelTokenDeliveryMode CIBA のトークンの受け取り方（OpenID CIBA Core 4。フィーチャー `ciba`。ADR 0114）。機密の連携先だけ。無ければ CIBA を
 	// 使えない。フィーチャーが動いていなければ付けられない（`invalid_client_metadata`）。CIBA だけの連携先は `redirect_uris` が空でよい
