@@ -227,7 +227,11 @@ func (r *revoker) checkOCSP(ctx context.Context, cert, issuer *x509.Certificate,
 			continue
 		}
 		if resp.Status != ocsp.Unknown {
-			r.cacheOCSP(key, ocspEntry{status: resp.Status, expires: r.expiry(resp.NextUpdate, now)}, now)
+			next := resp.NextUpdate
+			if next.IsZero() { // 上の上限を、持っておいた結果にも効かせる
+				next = resp.ThisUpdate.Add(maxOCSPAge + clockSkew)
+			}
+			r.cacheOCSP(key, ocspEntry{status: resp.Status, expires: r.expiry(next, now)}, now)
 		}
 		return ocspResult(resp.Status)
 	}

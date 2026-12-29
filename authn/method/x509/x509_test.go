@@ -552,3 +552,25 @@ func TestRevocationOCSPWithoutNextUpdate(t *testing.T) {
 		t.Fatalf("old = %v", err)
 	}
 }
+
+// 持っておいた結果も、nextUpdate が無ければ作られてから 24 時間（と時計のずれ）を過ぎると使わない。
+func TestRevocationOCSPWithoutNextUpdateCache(t *testing.T) {
+	f := newFixture(t)
+	m := f.method(t, func(rc *RealmConfig) { rc.Revocation.Mode = RevocationOCSP; rc.Revocation.LeafOnly = true })
+	leaf := chainOf(f.leaf(t, leafOpts{notAfter: t0.Add(48 * time.Hour)}), f.inter.cert)
+	at := func(now time.Time) error {
+		_, err := m.check(context.Background(), port.MethodEnv{Now: now, ClientCertificates: leaf})
+		return err
+	}
+	f.resp.ocspNoNext = t0.Add(-maxOCSPAge + 10*time.Minute)
+	if err := at(t0); err != nil {
+		t.Fatalf("recent = %v", err)
+	}
+	f.resp.down = true
+	if err := at(t0.Add(5 * time.Minute)); err != nil {
+		t.Fatalf("cached = %v", err)
+	}
+	if err := at(t0.Add(10*time.Minute + clockSkew + time.Second)); !failed(err) {
+		t.Fatalf("cached beyond the limit = %v", err)
+	}
+}

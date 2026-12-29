@@ -309,8 +309,9 @@ func (s *Service) Redeem(ctx context.Context, r TokenRequest) (Token, error) {
 		if n <= MaxTxCodeAttempts && subtle.ConstantTimeCompare([]byte(p.TxCode), []byte(r.TxCode)) == 1 {
 			break
 		}
-		if n >= MaxTxCodeAttempts {
-			// 上限に達したら申し出を消す（コードを総当たりの対象にしない）。
+		if n == MaxTxCodeAttempts {
+			// 最後の 1 回も違えば申し出を消す（コードを総当たりの対象にしない）。上限を超えた要求は断るだけにする
+			// （並んで処理している最後の 1 回が正しいとき、その引き換えを取り消さない）。
 			if _, _, err := s.Cache.Take(ctx, key); err != nil {
 				return Token{}, err
 			}
