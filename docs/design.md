@@ -628,7 +628,8 @@ GET・POST /v1/admin/terms-versions | POST …/{id}:retire | GET /v1/admin/users
 - ID の入れ替え：ログイン成功時、step-up 時、Org 切り替え時、一定時間ごと
 - OIDC の `sid` はログインの系列の ID（最初のセッションの ID）。ID を入れ替えても変わらず、連携先のトークンは系列の今のセッションが使える間だけ使える（ADR 0066）
 - 失効の契機：ログアウト、本人・管理者による失効、パスワード・認証手段の変更時（他のセッションを一括失効）
-- 失効は Storage に書いてからキャッシュを消す。ログインの系列が終われば Back-Channel Logout で `sid` を通知する（ADR 0066）
+- 失効は Storage に書いてからキャッシュを消す。ログインの系列が終われば Back-Channel Logout で `sid` を通知する（ADR 0066）。
+  送り先は既定で公開のアドレスに限り、社内のアドレスは `oidc.backchannel_logout.allow_private_networks` で許す（ADR 0161）
 - 系列の終わりは、ログアウト・失効・寿命・無操作のどれでも `session.ended` を 1 回だけ監査ログに残す。停止・有効期間の外ではセッションが失効せず、解ければ同じ系列が続くので、終わりとしては残さない（ADR 0136）
 - 連携先からのログアウト（RP-Initiated Logout）と、ブラウザでの通知（Front-Channel Logout）は 5.6
 - 将来：端末に結び付けたセッション（Device Bound Session Credentials など）

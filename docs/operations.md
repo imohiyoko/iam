@@ -120,6 +120,7 @@ KMS で包んでいるときは、4 と 5 の編集を `iam keys unwrap` で平�
 バージョンごとの注意:
 
 - JWT のアクセストークン（ADR 0123）を入れた版から、`oidc.retired_key_ttl` は `oidc.id_token_ttl` に加えて `oidc.access_token_ttl` より長くなければ起動を拒む（フィーチャーを使うかどうかに関わらない）。既定値（7 日・1 時間・10 分）のままなら影響はない。`access_token_ttl` を長くしている構成は、入れ替えの前に `retired_key_ttl` を両方より長くする
+- Back-Channel Logout の送り先を確かめる版（ADR 0161）から、公開でないアドレスの `backchannel_logout_uri` には既定で送らず、送信にプロキシを使わない。連携先が社内のアドレスにあるか、外への通信にプロキシが要る構成は、入れ替えの前に `oidc.backchannel_logout.allow_private_networks: true` にする
 
 `oidc.access_token_ttl`・`oidc.id_token_ttl` と `oidc.retired_key_ttl` を変えるときの順序:
 
@@ -211,7 +212,7 @@ server:
 | Redis に届かない | `iam_ephemeral_operations_total{outcome="error"}` が増える | 7 章の「Redis に届かない」 |
 | 5xx や遅い応答 | `iam_http_requests_total` と `iam_http_request_duration_seconds`（`listener`・`route` ごと） | 同じ時刻のアプリケーションログを見る |
 | 監査ログ・通知が外に出ない | `iam_outbox_oldest_pending_age_seconds{topic="audit"}`・`{topic="notification"}` が伸びる | 7 章の「SIEM にイベントが届かない」「通知が届かない」 |
-| 連携先へのログアウトの知らせが届かない | `iam_outbox_messages_total{topic="backchannel_logout",outcome="undelivered"}` が増える（失敗すると積み直すので、経過時間は伸びない） | 連携先の Back-Channel Logout の URL を確かめる |
+| 連携先へのログアウトの知らせが届かない | `iam_outbox_messages_total{topic="backchannel_logout",outcome="undelivered"}` が増える（失敗すると積み直すので、経過時間は伸びない） | 連携先の Back-Channel Logout の URL を確かめる。ログの理由が `destination is not a public address` なら社内のアドレスなので、送ってよければ `oidc.backchannel_logout.allow_private_networks: true` にする（ADR 0161）。外への通信にプロキシが要る環境でも同じ設定が要る |
 | 定期の処理が止まった | `iam_job_last_success_timestamp_seconds` が `iam_job_interval_seconds` の何倍も古い | `iam_job_runs_total{outcome="failure"}` とログで理由を見る |
 | ログインできない・総当たり | `iam_events_total` の `login.failed` と `login.succeeded` の割合、`rate_limit.triggered` | 外部の IdP の障害か、攻撃かを監査ログで見分ける |
 

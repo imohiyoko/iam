@@ -267,3 +267,32 @@ func TestOIDCBackchannelLogoutAfterGrantExpiry(t *testing.T) {
 		t.Fatalf("logout tokens after grant expiry: %d", len(got))
 	}
 }
+
+// TestLogoutHTTP は、既定では公開でないアドレスにログアウトを送らず、設定か開発のときだけ送ることを確かめる（ADR 0161）。
+func TestLogoutHTTP(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits++ }))
+	defer srv.Close()
+
+	var cfg config.Config
+	c := logoutHTTP(cfg)
+	if c == nil {
+		t.Fatal("the default client must check the destination address")
+	}
+	resp, err := c.Post(srv.URL, "application/x-www-form-urlencoded", strings.NewReader(""))
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("a loopback destination must be refused by default")
+	}
+	if hits != 0 || !strings.Contains(err.Error(), "not a public address") {
+		t.Fatalf("hits = %d, err = %v", hits, err)
+	}
+
+	cfg.OIDC.BackchannelLogout.AllowPrivateNetworks = true
+	if logoutHTTP(cfg) != nil {
+		t.Fatal("allow_private_networks must use the default client")
+	}
+	if logoutHTTP(config.Config{Dev: true}) != nil {
+		t.Fatal("dev must use the default client")
+	}
+}

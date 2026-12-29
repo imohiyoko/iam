@@ -283,6 +283,8 @@ oidc:
   #   trust_anchors: [/etc/iam/client-ca.pem]  # tls_client_auth の連携先の証明書の CA
   #   intermediates: []
   #   endpoint_url: https://mtls.id.example.com  # mTLS の専用の待ち受けの外のオリジン（Discovery の mtls_endpoint_aliases）
+  backchannel_logout:  # 連携先の backchannel_logout_uri へのログアウトの知らせ（ADR 0161）
+    allow_private_networks: false  # true なら社内のアドレスにも送り、プロキシの環境変数に従う。既定は公開のアドレスにだけ直接送る
   ciba_ttl: 5m  # CIBA の auth_req_id の期限の上限（30秒から10分。フィーチャー ciba。ADR 0114）
   ciba_poll_interval: 5s  # CIBA の連携先のポーリングの最短の間隔（1秒から1分）
 
