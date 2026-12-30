@@ -201,7 +201,7 @@ func (c *adminConsole) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// session は画面のセッションの持ち主（ID トークンの sub・email・auth_time）を返す。トークンは返さない。
+// session は画面のセッションの持ち主（ID トークンの sub・email・auth_time）と、アプリの側の設定に使う issuer を返す。トークンは返さない。
 func (c *adminConsole) session(w http.ResponseWriter, r *http.Request) {
 	s, err := c.sessions.Session(r)
 	if err != nil {
@@ -212,7 +212,8 @@ func (c *adminConsole) session(w http.ResponseWriter, r *http.Request) {
 		Email string `json:"email"`
 	}
 	_ = json.Unmarshal(s.Claims, &claims)
-	writeJSON(w, http.StatusOK, map[string]any{"sub": s.Subject, "email": claims.Email, "auth_time": s.AuthTime.UTC().Format(time.RFC3339)})
+	writeJSON(w, http.StatusOK, map[string]any{"sub": s.Subject, "email": claims.Email, "auth_time": s.AuthTime.UTC().Format(time.RFC3339),
+		"issuer": c.a.issuer})
 }
 
 // 中継する要求と応答のヘッダー。Cookie・Authorization・DPoP はブラウザから受けない。
