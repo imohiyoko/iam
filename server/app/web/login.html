@@ -9,7 +9,7 @@
 <script src="{{.Base}}/login/assets/login.js" defer></script>
 </head>
 <body>
-<main id="app" data-page="{{.Page}}"{{if .Passkey}} data-passkey="1"{{end}} data-return-to="{{.ReturnTo}}"{{if .Reason}} data-reason="{{.Reason}}"{{end}} data-base="{{.Base}}"{{if .SAMLResponse}} data-saml-response="{{.SAMLResponse}}" data-relay-state="{{.RelayState}}"{{end}}>
+<main id="app" data-page="{{.Page}}"{{if .Passkey}} data-passkey="1"{{end}} data-return-to="{{.ReturnTo}}"{{if .Reason}} data-reason="{{.Reason}}"{{end}} data-base="{{.Base}}"{{if .Account}} data-account="1"{{end}}{{if .SAMLResponse}} data-saml-response="{{.SAMLResponse}}" data-relay-state="{{.RelayState}}"{{end}}>
   <h1>{{.T.Title}}</h1>
   <p id="message" role="status" aria-live="polite"></p>
 
@@ -82,6 +82,8 @@
   </section>
 
   <section data-step="done" hidden></section>
+
+  {{if .Recover}}<p id="recover" class="recover" hidden><a href="{{.Base}}/account/#/recover">{{.T.Recover}}</a></p>{{end}}
 
   <script type="application/json" id="messages">{{.Messages}}</script>
 </main>

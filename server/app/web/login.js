@@ -9,8 +9,12 @@
   // realm を /realms/{slug} で指すときの接頭辞（ADR 0083）。API と戻り先に付ける。
   const base = app.dataset.base || "";
 
+  // 復旧への入口（ADR 0163）は、本人が何かを入れる段でだけ出す。
+  const recover = document.getElementById("recover");
+
   function show(step) {
     for (const s of document.querySelectorAll("[data-step]")) s.hidden = s.dataset.step !== step;
+    if (recover) recover.hidden = !["email", "password", "totp", "passkey2"].includes(step);
   }
 
   function say(code, isError) {
@@ -99,6 +103,8 @@
       return say("second_factor_unsupported", true);
     }
     if (r.data.next === "enroll") {
+      // 登録の続きは本人の画面でする。戻り先は sessionStorage に預けてあり、終えたらそこへ戻る（ADR 0163）。
+      if (app.dataset.account) return window.location.assign(base + "/account/#/enroll");
       show("done");
       return say("enroll_required", true);
     }

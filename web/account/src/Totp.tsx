@@ -1,7 +1,7 @@
 import { Button, ConfirmDialog, Dialog, ErrorNotice, Panel, Status, TextField, at, formatDayTime, useToast } from "@imohiyoko/ui";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState } from "react";
-import { RecoveryCodeList, useReloadOnClose } from "./RecoveryCodes";
+import { EnrollBody } from "./RecoveryCodes";
 import { StepForm } from "./StepForm";
 import { api, type Methods } from "./api";
 
@@ -11,13 +11,12 @@ interface Enrollment {
   uri: string;
 }
 
-function Setup({ close, onChange }: { close: () => void; onChange: () => void }) {
+/** 認証アプリを登録する。最初の強い認証手段なら、onDone にリカバリーコードを渡す。 */
+export function TotpForm({ onCancel, onDone }: { onCancel?: () => void; onDone: (codes?: string[]) => void }) {
   const toast = useToast();
   const [enrollment, setEnrollment] = useState<Enrollment | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [code, setCode] = useState("");
-  const [codes, setCodes] = useState<string[] | null>(null);
-  const changed = useReloadOnClose(onChange);
 
   useEffect(() => {
     api<Enrollment>("POST", "/me/totp:start").then(setEnrollment, setError);
@@ -27,24 +26,23 @@ function Setup({ close, onChange }: { close: () => void; onChange: () => void })
     return (
       <>
         <ErrorNotice error={error} />
-        <div className="iam-actions">
-          <Button onPress={close}>閉じる</Button>
-        </div>
+        {onCancel && (
+          <div className="iam-actions">
+            <Button onPress={onCancel}>閉じる</Button>
+          </div>
+        )}
       </>
     );
   }
-  if (codes) return <RecoveryCodeList codes={codes} close={close} />;
   if (!enrollment) return <p>準備しています…</p>;
   return (
     <StepForm
       submitLabel="登録する"
-      onCancel={close}
+      onCancel={onCancel}
       onSubmit={async () => {
         const r = await api<{ recovery_codes?: string[] }>("POST", "/me/totp:confirm", { flow_id: enrollment.flow_id, code });
-        changed();
         toast("認証アプリを登録しました。");
-        if (r.recovery_codes?.length) setCodes(r.recovery_codes);
-        else close();
+        onDone(r.recovery_codes);
       }}
     >
       <p>認証アプリ（Google Authenticator など）でこの QR コードを読み取り、表示された 6 桁のコードを入れてください。</p>
@@ -99,7 +97,11 @@ export function Totp({ totp, available, onChange }: { totp: Methods["totp"]; ava
             title="認証アプリを登録する"
             isDismissable={false}
           >
-            {(close) => <Setup close={close} onChange={onChange} />}
+            {(close) => (
+              <EnrollBody close={close} onChange={onChange}>
+                {(done) => <TotpForm onCancel={close} onDone={done} />}
+              </EnrollBody>
+            )}
           </Dialog>
         )
       }
