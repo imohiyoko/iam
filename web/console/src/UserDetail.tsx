@@ -1,14 +1,15 @@
 import { ApiError, Button, DataTable, ErrorNotice, FormDialog, Panel, Status, Tag, at, formatDayTime, hashHref, useToast } from "@imohiyoko/ui";
 import type { DataColumn, FormField, FormValues } from "@imohiyoko/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, listSuspensionCategories, type AdminSession, type Suspension, type SuspensionCategory, type UserDetail as Detail } from "./api";
+import { api, listRoles, listSuspensionCategories, type AdminSession, type Role, type RoleBinding, type Suspension, type SuspensionCategory, type UserDetail as Detail } from "./api";
+import { BindingPeriod, BindingScope, GrantDialog, RevokeDialog, roleLabel } from "./Roles";
 import { TIMES, endOfDay, fromLocalInput } from "./time";
 import { UserState } from "./Users";
 
 const VERIFIED_VIA: Record<string, string> = {
   code: "コード",
   oauth_provider: "外部のログイン",
-  sso: "Org の SSO",
+  sso: "会社の SSO",
   invitation: "招待",
   admin: "運営者",
 };
@@ -234,8 +235,10 @@ export function UserDetail({ id }: { id: string }) {
           )}
           {user.managed_by_org_id && (
             <>
-              <dt>管理する Org</dt>
-              <dd>{user.managed_by_org_id}</dd>
+              <dt>管理する会社</dt>
+              <dd>
+                <a href={hashHref("org", user.managed_by_org_id)}>{user.managed_by_org_id}</a>
+              </dd>
             </>
           )}
           <dt>登録</dt>
@@ -313,18 +316,72 @@ export function UserDetail({ id }: { id: string }) {
         />
       </Panel>
 
+      <Grants id={user.id} />
+
       {user.memberships && (
-        <Panel title="Org の所属">
+        <Panel title="会社の所属">
           <ul className="iam-list">
             {user.memberships.length === 0 && <li>ありません。</li>}
             {user.memberships.map((m) => (
               <li key={m.id}>
-                {m.org_id} <Tag>{m.role}</Tag> {m.status === "active" ? <Status kind="ok">所属中</Status> : <Tag>{m.status === "invited" ? "招待中" : "終了"}</Tag>}
+                <a href={hashHref("org", m.org_id)}>{m.org_id}</a> <Tag>{m.role}</Tag> {m.status === "active" ? <Status kind="ok">所属中</Status> : <Tag>{m.status === "invited" ? "招待中" : "終了"}</Tag>}
               </li>
             ))}
           </ul>
         </Panel>
       )}
     </>
+  );
+}
+
+/**
+ * ユーザーに効く権限（管理 API の GET /v1/admin/users/{id}/role-bindings。ADR 0097）。渡す・外すのは roles:manage を持つ人だけなので、
+ * ロールの一覧を読めなければ、見るだけにする。会社の範囲の付与とグループを通した付与は、ここでは外せない。
+ */
+function Grants({ id }: { id: string }) {
+  const [bindings, setBindings] = useState<RoleBinding[] | null>(null);
+  const [roles, setRoles] = useState<Role[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [revoking, setRevoking] = useState<RoleBinding | null>(null);
+  const load = useCallback(() => {
+    setError(null);
+    // 表は同じ行を描き直さないので、行の中で使うロールの名前と一緒に入れる
+    Promise.all([listRoles().catch(() => null), api<{ bindings: RoleBinding[] }>("GET", at("/users", id, "/role-bindings"))]).then(
+      ([roles, r]) => {
+        setRoles(roles);
+        setBindings(r.bindings);
+      },
+      setError,
+    );
+  }, [id]);
+  useEffect(load, [load]);
+  const columns: DataColumn<RoleBinding>[] = [
+    { id: "role", name: "ロール", isRowHeader: true, render: (b) => roleLabel(b.role, roles ?? []) },
+    { id: "scope", name: "範囲", render: (b) => <BindingScope b={b} /> },
+    { id: "period", name: "期間", render: (b) => <BindingPeriod b={b} /> },
+    {
+      id: "actions",
+      name: "操作",
+      render: (b) =>
+        b.via_group_id ? (
+          <Tag>{"グループ " + b.via_group_id}</Tag>
+        ) : roles && !b.org_id ? (
+          <Button variant="quiet" onPress={() => setRevoking(b)}>
+            外す
+          </Button>
+        ) : (
+          ""
+        ),
+    },
+  ];
+  return (
+    <Panel title="権限" action={roles && <GrantDialog roles={roles} user={id} onDone={load} />}>
+      {error ? (
+        <ErrorNotice error={error} onRetry={load} />
+      ) : (
+        <DataTable label="権限" columns={columns} rows={bindings ?? []} emptyText={bindings ? "ありません。" : "読み込んでいます…"} />
+      )}
+      <RevokeDialog target={revoking} roles={roles ?? []} onClose={() => setRevoking(null)} onDone={load} />
+    </Panel>
   );
 }

@@ -2,13 +2,22 @@ import { AppShell, ErrorNotice, Notice, hashHref, useHashRoute } from "@imohiyok
 import { useEffect, useState } from "react";
 import { consoleBase, getSession, logout, onPasskeyRequired, passkeyLoginHref, type ConsoleSession } from "./api";
 import { Audit, AuditDetail } from "./Audit";
+import { AppDetail, Apps } from "./Apps";
+import { OrgDetail, Orgs } from "./Orgs";
+import { Roles } from "./Roles";
 import { UserDetail } from "./UserDetail";
 import { Users } from "./Users";
 
 const nav = [
   { href: hashHref("users"), label: "ユーザー" },
+  { href: hashHref("orgs"), label: "会社" },
+  { href: hashHref("apps"), label: "アプリ" },
+  { href: hashHref("roles"), label: "権限" },
   { href: hashHref("audit"), label: "監査ログ" },
 ];
+
+/** 詳細の画面を開いている間、メニューで印を付ける一覧。 */
+const LISTS: Record<string, string> = { user: "users", org: "orgs", app: "apps" };
 
 export function App() {
   const route = useHashRoute();
@@ -39,7 +48,7 @@ export function App() {
   return (
     <AppShell
       nav={nav}
-      currentHref={hashHref(page === "user" ? "users" : page)}
+      currentHref={hashHref(LISTS[page] ?? page)}
       user={me ? me.email || me.sub : undefined}
       onLogout={me ? onLogout : undefined}
       routeKey={route.key}
@@ -64,6 +73,16 @@ export function App() {
         <Users />
       ) : page === "user" && route.id ? (
         <UserDetail id={route.id} />
+      ) : page === "orgs" ? (
+        <Orgs />
+      ) : page === "org" && route.id ? (
+        <OrgDetail key={route.id} id={route.id} />
+      ) : page === "apps" ? (
+        <Apps issuer={me.issuer} />
+      ) : page === "app" && route.id ? (
+        <AppDetail key={route.id} id={route.id} issuer={me.issuer} />
+      ) : page === "roles" ? (
+        <Roles />
       ) : page === "audit" && route.id ? (
         <AuditDetail id={route.id} />
       ) : page === "audit" ? (

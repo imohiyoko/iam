@@ -1,6 +1,6 @@
 // 管理 API の呼び出し（運営者の画面。ADR 0144、0145）。画面は BFF の /console/api/v1/admin/… を同じオリジンから呼ぶだけで、
 // トークンはサーバーの側にある。ログインと権限の判定は IAM（BFF と管理 API）がする。
-import { createClient, type Page } from "@imohiyoko/ui";
+import { ApiError, at, createClient, query, type Page } from "@imohiyoko/ui";
 
 /** 画面の置き場所（/console/）。BFF の道はここからの相対で指す。 */
 export const consoleBase = location.pathname.replace(/\/console\/.*$/, "/console");
@@ -58,27 +58,55 @@ async function iamFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
   });
 }
 
+const REASONS: Record<string, string> = {
+  permission_denied: "この操作の権限がありません。",
+  not_found: "見つかりませんでした。",
+  reserved: "運営者の画面のための設定は、ここからは変えられません。",
+  invalid_request: "入力を確かめてください。",
+  invalid_period: "終わりは、始まりと今より後にしてください。",
+  start_in_past: "始まりの日時が過ぎています。今すぐ止めるなら、始まる日を空にしてください。",
+  unknown_category: "この分類は使えません。画面を読み込み直してください。",
+  last_owner: "最後の realm:owner は、停止することも、権限を外すこともできません。",
+  invalid_client_metadata:
+    "アプリの内容を確かめてください。URL は https（手元の開発では http://localhost など）で、# を含められません。選んだ機能がこのサーバーで動いていないときも、登録できません。",
+  no_client_secret: "このアプリは秘密の値を使いません。",
+  invalid_app_access: "使える相手を確かめてください。無い相手は選べません。合わせて 200 までです。",
+  org_disabled: "このサーバーでは、会社の機能（org）が動いていません。",
+  invalid_org_name: "会社の名前を確かめてください。",
+  personal_org: "個人用の会社には、この操作はできません。",
+  org_deleted: "この会社は削除されています。",
+  deletion_not_scheduled: "削除の予定はありません。",
+  invalid_email: "メールアドレスを確かめてください。",
+  user_not_found: "その相手は見つかりませんでした。",
+  ambiguous_email: "確認の済んでいないメールアドレスを持つユーザーです。取り違えないように、ユーザー ID で指定してください。",
+  invalid_principal: "渡す相手が見つからないか、この相手には渡せません。",
+  unknown_role: "このロールは渡せません。画面を読み込み直してください。",
+  role_exists: "同じ名前のロールがあります。",
+  binding_exists: "同じ権限を、もう渡してあります。",
+  invalid_name: "名前を確かめてください。realm:・org:・system: で始まる名前は使えません。",
+  invalid_permission: "権限の形を確かめてください。users:read のように、対象と操作を : でつなぎます。",
+  unknown_permission: "登録されていない権限が入っています。",
+  invalid_validity: "期限は、今より後にしてください。",
+  invalid_json: "公開鍵を JSON として読めませんでした。",
+  passkey_required: "管理の操作には、この iam に登録した passkey でのログインが要ります。",
+};
+
 export const api = createClient(consoleBase + "/api/v1/admin", {
-  reasons: {
-    permission_denied: "この操作の権限がありません。",
-    not_found: "見つかりませんでした。",
-    reserved: "運営者の画面のための設定は、ここからは変えられません。",
-    invalid_request: "入力を確かめてください。",
-    invalid_period: "終わりは、始まりと今より後にしてください。",
-    start_in_past: "始まりの日時が過ぎています。今すぐ止めるなら、始まる日を空にしてください。",
-    unknown_category: "この分類は使えません。画面を読み込み直してください。",
-    last_owner: "最後の realm:owner は停止できません。",
-    passkey_required: "管理の操作には、この iam に登録した passkey でのログインが要ります。",
-  },
+  reasons: REASONS,
   onUnauthorized: toLogin,
   fetch: iamFetch,
 });
+
+/** 画面の側で見つけた入力の誤り。code は REASONS の理由。 */
+export const inputError = (code: string) => new ApiError(400, { reasons: [code] }, { reasons: REASONS });
 
 /** 画面のセッションの持ち主（BFF の /console/session）。 */
 export interface ConsoleSession {
   sub: string;
   email?: string;
   auth_time: string;
+  /** iam の公開の URL（OIDC の issuer）。アプリの側の設定に使う。 */
+  issuer: string;
 }
 
 export async function getSession(): Promise<ConsoleSession> {
@@ -195,3 +223,114 @@ export async function listAuditEvents(params: string): Promise<Page<AuditEvent>>
   const r = await api<{ events: AuditEvent[]; next_cursor?: string }>("GET", "/audit-events" + params);
   return { items: r.events, next_cursor: r.next_cursor };
 }
+
+/** 連携先（api/admin.yaml の Client）。画面で名前を付けて扱う項目だけ。ほかの項目も、変えるときに落とさないよう持っておく。 */
+export interface Client {
+  client_id: string;
+  name: string;
+  redirect_uris: string[];
+  post_logout_redirect_uris: string[];
+  token_endpoint_auth_method: string;
+  id_token_signed_response_alg: string;
+  jwks?: Record<string, unknown>;
+  backchannel_logout_uri?: string;
+  client_secret?: string;
+  created_at: string;
+  updated_at: string;
+  [key: string]: unknown;
+}
+
+/** 組み込みの連携先（この画面そのもの）。API が変更を断る。 */
+export const CONSOLE_CLIENT_ID = "iam-admin-console";
+
+/** 連携先を使える相手（api/admin.yaml の AppAccess）。 */
+export interface AppAccess {
+  restricted: boolean;
+  orgs: string[];
+  groups: string[];
+  users: string[];
+}
+
+/** 会社（api/admin.yaml の Org）。 */
+export interface Org {
+  id: string;
+  kind: "personal" | "shared";
+  name?: string;
+  personal_owner_id?: string;
+  parent_id?: string;
+  valid_from?: string;
+  valid_until?: string;
+  deletion_scheduled_at?: string;
+  deleted_at?: string;
+  created_at: string;
+}
+
+export async function listOrgs(params: string): Promise<Page<Org>> {
+  const r = await api<{ orgs: Org[]; next_cursor?: string }>("GET", "/orgs" + params);
+  return { items: r.orgs, next_cursor: r.next_cursor };
+}
+
+/** 会社の所属（api/admin.yaml の Membership）。 */
+export interface Membership {
+  id: string;
+  user_id: string;
+  status: "invited" | "active" | "ended";
+  role: string;
+  valid_until?: string;
+  created_at: string;
+}
+
+export async function listMemberships(orgId: string, params: string): Promise<Page<Membership>> {
+  const r = await api<{ memberships: Membership[]; next_cursor?: string }>("GET", at("/orgs", orgId, "/memberships") + params);
+  return { items: r.memberships, next_cursor: r.next_cursor };
+}
+
+/** ロール（api/admin.yaml の Role）。組み込みは id が名前。 */
+export interface Role {
+  id: string;
+  name: string;
+  permissions: string[];
+  builtin: boolean;
+  assignable: boolean;
+}
+
+export async function listRoles(): Promise<Role[]> {
+  return (await api<{ roles: Role[] }>("GET", "/roles")).roles;
+}
+
+/** ロールの付与（api/admin.yaml の RoleBinding・EffectiveRoleBinding）。 */
+export interface RoleBinding {
+  id: string;
+  role: string;
+  principal_type: string;
+  principal_id: string;
+  org_id?: string;
+  via_group_id?: string;
+  resource_type?: string;
+  resource_id?: string;
+  condition?: Record<string, unknown>;
+  valid_from?: string;
+  valid_until?: string;
+  created_at: string;
+}
+
+/**
+ * メールアドレスかユーザー ID を、ユーザー ID にする。メールアドレスは確認の前のものでも引けるので、確認の済んでいない
+ * アドレスを持つユーザーは断る（ほかの人のアドレスを入れただけのユーザーに、権限を渡さないため）。
+ */
+export async function resolveUser(v: string): Promise<string> {
+  const s = v.trim();
+  if (!s.includes("@")) return s;
+  const found = (await listUsers(query({ email: s, limit: 1 }))).items[0];
+  if (!found) throw inputError("user_not_found");
+  const { emails } = await api<UserDetail>("GET", at("/users", found.id));
+  if (emails.some((e) => !e.verified)) throw inputError("ambiguous_email");
+  return found.id;
+}
+
+/** 1 行に 1 つの入力を配列にする。 */
+export const lines = (v: unknown): string[] =>
+  String(v ?? "")
+    .split(/\s*\n\s*/)
+    .map((x) => x.trim())
+    .filter(Boolean);

@@ -42,7 +42,7 @@ const columns: DataColumn<UserSummary>[] = [
     ),
   },
   { id: "state", name: "状態", render: (u) => <UserState u={u} /> },
-  { id: "org", name: "管理する Org", render: (u) => u.managed_by_org_id ?? "" },
+  { id: "org", name: "管理する会社", render: (u) => u.managed_by_org_id ?? "" },
   { id: "created_at", name: "登録", render: (u) => formatDayTime(u.created_at) },
 ];
 
