@@ -7,6 +7,7 @@
 - 読むだけの処理（イントロスペクション、UserInfo、認可の判定、一覧など）が、書き込みの順番を待たずに同時に進むようにした。インスタンスを足すと読み取りが速くなる。書き込みも、PostgreSQL との往復を減らして速くした（ADR 0166）
 - **変更**：メトリクス `iam_storage_transaction_wait_seconds`・`iam_storage_transaction_duration_seconds`・`iam_storage_transactions_in_flight` に、ラベル `kind`（`write`・`read`）を足した。アラートは [docs/prometheus-alerts.yaml](docs/prometheus-alerts.yaml) のものに替える
 - **変更**：保存先のポート（`port.Storage`・`entitlements.Store`）に、読むだけのトランザクション `View` を足した。アダプタを自分で作っているなら実装が要る
+- 設定の例（`iam.example.yaml`）の、監査ログの出力先・SMS・プッシュの書き方を直した。書いてあったとおりに `options:` の下に置くと、起動しなかった
 
 ## v0.1.1（2026-12-30）
 
