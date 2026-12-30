@@ -4924,7 +4924,8 @@ components:
       type: object
       description: >-
         Org のログインポリシー（フィーチャー org_login_policy）。ログインと Org の切り替えで判定し、満たさなければその Org に入れない
-        （理由は policy.<種類>）。空の項目は判定しない
+        （理由は policy.<種類>）。空の項目は判定しない。`require_passkey`・`min_aal`・`deny_restricted_authenticators` は使っている間も
+        確かめ、足りないセッションと発行済みのトークンではその Org を使えない（ADR 0165）
       properties:
         require_passkey: { type: boolean, description: passkey で本人確認したセッションだけを入れる }
         membership_email_domains:
@@ -5760,7 +5761,8 @@ components:
           description: |
             条件で拒んだときの、満たさなかった条件の理由のコード（`condition.amr`・`condition.factors`・`condition.auth_age`・
             `condition.risk.<種類>`・`condition.attested`・`condition.aal`。ADR 0084、0093）。付与の条件だけで拒み、その付与が
-            条件を満たせば許されたときに限って返す。連携先はこれを見て step-up を促せる
+            条件を満たせば許されたときに限って返す。連携先はこれを見て step-up を促せる。
+            Org のログインポリシーの求める強さに足りなければ `policy.<種類>`（ADR 0165）
         step_up: { $ref: "#/components/schemas/StepUp" }
     ClientInput:
       type: object

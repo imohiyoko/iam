@@ -297,7 +297,7 @@ func TestACROrgLoginPolicyMinAAL(t *testing.T) {
 			t.Fatalf("min_aal %d: %d %v", v, code, out)
 		}
 	}
-	code, out := l.putSettings(t, owner, acme, map[string]any{"login_policy": map[string]any{"min_aal": 2}})
+	code, out := l.adminPutSettings(t, acme, map[string]any{"login_policy": map[string]any{"min_aal": 2}})
 	if code != 200 || out["settings"].(map[string]any)["login_policy"].(map[string]any)["min_aal"] != float64(2) {
 		t.Fatalf("put min_aal: %d %v", code, out)
 	}
@@ -319,4 +319,105 @@ func TestACROrgLoginPolicyMinAAL(t *testing.T) {
 	if code, body, _ := l.post(t, strong, "/v1/me/orgs/"+acme+":switch", nil); code != 200 {
 		t.Fatalf("switch with aal2: %d %v", code, body)
 	}
+}
+
+// Org が求める強さを上げたら、ログイン中のセッションと発行済みのトークンにも効く（ADR 0165）。設定した本人は締め出さない。
+func TestACROrgLoginPolicyAppliesToSessions(t *testing.T) {
+	l := newACREnv(t, true)
+	_, op := l.operator(t, "root@example.com", role.RealmOwner)
+	_, owner := l.login(t, "boss@acme.example")
+	acme := l.sharedOrg(t, owner, "Acme")
+	l.join(t, owner, acme, "pat@acme.example", "admin")
+	bossSecret, patSecret := l.strongUser(t, "boss@acme.example"), l.strongUser(t, "pat@acme.example")
+	p := l.registerRP(t, op, map[string]any{"token_endpoint_auth_method": "client_secret"})
+
+	l.advance(time.Minute)
+	_, restricted := l.login(t, "pat@acme.example")
+	_, res, weak := l.post(t, restricted, "/v1/login/second-factor:verify", map[string]string{"totp_code": l.code(t, patSecret)})
+	if res["org_id"] != acme {
+		t.Fatalf("pat did not enter acme: %v", res)
+	}
+	_, tok := p.exchange(t, p.code(t, l.oidcDo(t, "GET", p.authorizeURL(nil), nil, weak)), nil)
+	access := tok["access_token"].(string)
+	if in := p.introspect(t, access); in["active"] != true || in["aal"] != float64(1) || in["org_id"] != acme {
+		t.Fatalf("introspection before: %v", in)
+	}
+
+	// 弱い認証のままのオーナーは、自分を締め出す設定を保存できない。強い認証なら保存できる。
+	policy := map[string]any{"login_policy": map[string]any{"min_aal": 2}}
+	_, restricted = l.login(t, "boss@acme.example")
+	_, _, owner = l.post(t, restricted, "/v1/login/second-factor:verify", map[string]string{"totp_code": l.code(t, bossSecret)})
+	if code, out := l.putSettings(t, owner, acme, policy); code != 409 || out["error"] != "login_policy_lockout" {
+		t.Fatalf("put with aal1: %d %v", code, out)
+	}
+	boss := l.strongLogin(t, "boss@acme.example", bossSecret)
+	if code, out := l.putSettings(t, boss, acme, policy); code != 200 {
+		t.Fatalf("put with aal2: %d %v", code, out)
+	}
+	l.advance(l.a.cfg.Security.Session.ValidityMaxDelay.D() + time.Second)
+
+	// 前からのセッション：Org は使えず、Org の操作も判定も拒む。本人の操作（2要素目の登録など）は続けられる。
+	code, me := l.meDo(t, "GET", weak, "/v1/me", nil)
+	if code != 200 || !strings.Contains(jsonOf(me), "policy.min_aal") {
+		t.Fatalf("me: %d %v", code, me)
+	}
+	if code, out := l.meDo(t, "GET", weak, "/v1/me/orgs/"+acme+"/members", nil); code != 403 || reasonsOf(out) != "policy.min_aal" {
+		t.Fatalf("members: %d %v", code, out)
+	}
+	code, out := l.meDo(t, "POST", weak, "/v1/me:check", map[string]any{"action": "org:invite", "org_id": acme})
+	if su, _ := out["step_up"].(map[string]any); code != 200 || out["allowed"] != false || su["acr_values"] != acr.AAL2 {
+		t.Fatalf("me:check: %d %v", code, out)
+	}
+	patID := l.idClaims(t, tok["id_token"].(string), port.AlgES256)["sub"]
+	sid := l.idClaims(t, tok["id_token"].(string), port.AlgES256)["sid"]
+	check := map[string]any{"principal_id": patID, "action": "org:invite", "org_id": acme, "sid": sid}
+	if code, out := l.adminDo(t, "POST", op, "/v1/admin/authz:check", check); code != 200 || out["allowed"] != false || !strings.Contains(jsonOf(out), acr.AAL2) {
+		t.Fatalf("authz:check: %d %v", code, out)
+	}
+	batch := map[string]any{"principal_id": patID, "org_id": acme, "sid": sid, "checks": []any{map[string]any{"action": "org:invite"}}}
+	if code, out := l.adminDo(t, "POST", op, "/v1/admin/authz:batch-check", batch); code != 200 || !strings.Contains(jsonOf(out), "policy.min_aal") {
+		t.Fatalf("batch-check: %d %v", code, out)
+	}
+	// 権限の無い操作の拒否には、理由を付けない。
+	check["action"] = "users:read"
+	if code, out := l.adminDo(t, "POST", op, "/v1/admin/authz:check", check); code != 200 || out["allowed"] != false || out["unmet"] != nil {
+		t.Fatalf("authz:check without the permission: %d %v", code, out)
+	}
+
+	// 発行済みのトークンは使えず、更新もできない。
+	if in := p.introspect(t, access); in["active"] != false {
+		t.Fatalf("introspection after: %v", in)
+	}
+	if status, out := p.refresh(t, tok["refresh_token"].(string)); status != 400 || out["error"] != "invalid_grant" {
+		t.Fatalf("refresh after: %d %v", status, out)
+	}
+
+	// 連携先に入り直すとログイン画面へ回る。prompt=none なら login_required。
+	toAcme := url.Values{"org": {acme}}
+	if u := location(t, l.oidcDo(t, "GET", p.authorizeURL(url.Values{"org": {acme}, "prompt": {"none"}}), nil, weak)); u.Query().Get("error") != "login_required" {
+		t.Fatalf("prompt=none: %s", u)
+	}
+	u := location(t, l.oidcDo(t, "GET", p.authorizeURL(toAcme), nil, weak))
+	if u.Path != "/login" {
+		t.Fatalf("authorize with aal1: %s", u)
+	}
+	// 弱いまま入り直しても入れず、ログイン画面を繰り返さない。
+	l.advance(time.Minute)
+	_, restricted = l.login(t, "pat@acme.example")
+	_, _, again := l.post(t, restricted, "/v1/login/second-factor:verify", map[string]string{"totp_code": l.code(t, patSecret)})
+	if u := location(t, l.oidcDo(t, "GET", u.Query().Get("return_to"), nil, again)); u.Query().Get("error") != "access_denied" {
+		t.Fatalf("resume with aal1: %s", u)
+	}
+	// 強く入り直せば、その Org のトークンになる。
+	u = location(t, l.oidcDo(t, "GET", p.authorizeURL(toAcme), nil, again))
+	strong := l.strongLogin(t, "pat@acme.example", patSecret)
+	_, tok = p.exchange(t, p.code(t, l.oidcDo(t, "GET", u.Query().Get("return_to"), nil, strong)), nil)
+	if in := p.introspect(t, tok["access_token"].(string)); in["active"] != true || in["aal"] != float64(2) || in["org_id"] != acme {
+		t.Fatalf("introspection aal2: %v", in)
+	}
+}
+
+func jsonOf(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }

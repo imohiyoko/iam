@@ -4,6 +4,10 @@
 
 ## 未公開
 
+- **変更**：Org のログインポリシーの `min_aal`・`require_passkey`・`deny_restricted_authenticators` が、ログイン中のセッションと発行済みのトークンにも効く（ADR 0165）。設定している Org では、足りない認証の人は入り直しになる
+- 自分の今の認証が満たさないログインポリシーを、本人の API で設定すると `409 login_policy_lockout`
+- イントロスペクションに認証の強さ `aal`（0〜3）を足した（フィーチャー `acr`）
+
 ## v0.1.0（2026-12-30）
 
 最初の版。実験段階で、第三者の監査は受けていない（[SECURITY.md](SECURITY.md)）。

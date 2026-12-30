@@ -199,7 +199,7 @@ func TestDisableACRWithData(t *testing.T) {
 	l := allFeaturesEnv(t)
 	_, owner := l.login(t, "boss@acme.example")
 	acme := l.sharedOrg(t, owner, "Acme")
-	if code, out := l.putSettings(t, owner, acme, map[string]any{"login_policy": map[string]any{"min_aal": 2, "require_passkey": true}}); code != 200 {
+	if code, out := l.adminPutSettings(t, acme, map[string]any{"login_policy": map[string]any{"min_aal": 2, "require_passkey": true}}); code != 200 {
 		t.Fatalf("put: %d %v", code, out)
 	}
 	disableWithData(t, l, feature.ACR, 1)

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/imohiyoko/iam/authz/role"
 	"slices"
 	"testing"
 	"time"
@@ -80,7 +81,7 @@ func TestOrgLoginPolicy(t *testing.T) {
 	}
 
 	// passkey 必須：メールのコードのログインでは入れない（ログインは成功する）。
-	if code, out := l.putSettings(t, owner, acme, map[string]any{"login_policy": map[string]any{"require_passkey": true}}); code != 200 {
+	if code, out := l.adminPutSettings(t, acme, map[string]any{"login_policy": map[string]any{"require_passkey": true}}); code != 200 {
 		t.Fatalf("put passkey: %d %v", code, out)
 	}
 	res, pat := l.login(t, "pat@acme.example")
@@ -92,13 +93,13 @@ func TestOrgLoginPolicy(t *testing.T) {
 	}
 
 	// IP の許可リスト（httptest の接続元は 192.0.2.1）。
-	if code, out := l.putSettings(t, owner, acme, map[string]any{"login_policy": map[string]any{"ip_allowlist": []string{"10.0.0.0/8", "2001:db8::/32"}}}); code != 200 {
+	if code, out := l.adminPutSettings(t, acme, map[string]any{"login_policy": map[string]any{"ip_allowlist": []string{"10.0.0.0/8", "2001:db8::/32"}}}); code != 200 {
 		t.Fatalf("put ip: %d %v", code, out)
 	}
 	if code, body, _ := l.post(t, pat, "/v1/me/orgs/"+acme+":switch", nil); code != 403 || reasonsOf(body) != "policy.ip_allowlist" {
 		t.Fatalf("switch from outside: %d %v", code, body)
 	}
-	if code, out := l.putSettings(t, owner, acme, map[string]any{"login_policy": map[string]any{"ip_allowlist": []string{"192.0.2.0/24"}}}); code != 200 {
+	if code, out := l.adminPutSettings(t, acme, map[string]any{"login_policy": map[string]any{"ip_allowlist": []string{"192.0.2.0/24"}}}); code != 200 {
 		t.Fatalf("put ip: %d %v", code, out)
 	}
 	if code, body, _ := l.post(t, pat, "/v1/me/orgs/"+acme+":switch", nil); code != 200 {
@@ -145,4 +146,11 @@ func TestOrgLoginPolicyAfterSecondFactor(t *testing.T) {
 	if got := l.activeOrgPublic(t, upgraded); got == acme || got == "" {
 		t.Fatalf("entered %q after second factor", got)
 	}
+}
+
+// adminPutSettings は運営者として Org の設定を置き換える（本人の認証の強さに左右されない）。
+func (l *loginEnv) adminPutSettings(t *testing.T, org string, body map[string]any) (int, map[string]any) {
+	t.Helper()
+	_, op := l.operator(t, "policy-root@example.com", role.RealmOwner)
+	return l.adminDo(t, "PUT", op, "/v1/admin/orgs/"+org+"/settings", body)
 }

@@ -547,17 +547,23 @@ func TestManagedUsersPowers(t *testing.T) {
 	}
 }
 
-// passkey 必須の Org の管理ユーザーで passkey が無い人は、ログインできないのではなく passkey の登録だけができるセッションになる。
+// passkey 必須か AAL2 以上の Org の管理ユーザーで passkey が無い人は、ログインできないのではなく passkey の登録だけができるセッションになる。
 func TestManagedUserPasskeyEnrollment(t *testing.T) {
-	l, dns := newDomainEnv(t, true, feature.OrgLoginPolicy)
+	for name, policy := range map[string]map[string]any{"require_passkey": {"require_passkey": true}, "min_aal": {"min_aal": 2}} {
+		t.Run(name, func(t *testing.T) { testManagedUserEnrollment(t, policy) })
+	}
+}
+
+func testManagedUserEnrollment(t *testing.T, policy map[string]any) {
+	l, dns := newDomainEnv(t, true, feature.OrgLoginPolicy, feature.ACR)
 	_, owner := l.login(t, "boss@acme.example")
 	acme := l.sharedOrg(t, owner, "Acme")
 	l.verifiedDomain(t, dns, owner, acme, "acme.example")
-	if code, out := l.putSettings(t, owner, acme, map[string]any{"login_policy": map[string]any{"require_passkey": true}}); code != 200 {
-		t.Fatalf("put passkey: %d %v", code, out)
-	}
 	if code, out := l.mePost(t, owner, "/v1/me/orgs/"+acme+"/invitations", map[string]any{"email": "new@acme.example", "role": "member", "managed": true}); code != 201 {
 		t.Fatalf("managed invite: %d %v", code, out)
+	}
+	if code, out := l.adminPutSettings(t, acme, map[string]any{"login_policy": policy}); code != 200 {
+		t.Fatalf("put passkey: %d %v", code, out)
 	}
 	// 招待からの登録（メールのコード）は、参加を済ませて登録だけのセッションになる。
 	_, token := l.claimToken(t)

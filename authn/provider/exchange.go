@@ -417,7 +417,7 @@ func (t *Tokens) idTokenSubject(ctx context.Context, tx port.Tx, realmID, token 
 		}
 		orgID = o.ID
 	}
-	if err := t.alive(ctx, tx, realmID, c.SID, u.ID, orgID, now); err != nil {
+	if err := t.alive(ctx, tx, realmID, c.SID, u.ID, orgID, c.AMR, now); err != nil {
 		if errors.Is(err, ErrInvalidToken) {
 			return subjectToken{}, ErrInvalidGrant
 		}
@@ -790,7 +790,7 @@ func (t *Tokens) grantStateUntil(ctx context.Context, tx port.Tx, g port.Grant, 
 		if g.Offline {
 			return t.offlineAliveUntil(ctx, tx, g, now)
 		}
-		return t.aliveUntil(ctx, tx, g.RealmID, g.SID, g.UserID, g.OrgID, now)
+		return t.aliveUntil(ctx, tx, g.RealmID, g.SID, g.UserID, g.OrgID, g.AuthMethods, now)
 	case port.ExchangeDelegation:
 		if !t.TokenExchange {
 			return time.Time{}, ErrInvalidToken
@@ -832,11 +832,11 @@ func (t *Tokens) grantStateUntil(ctx context.Context, tx port.Tx, g port.Grant, 
 		p = pg.ParentID
 	}
 	if g.Exchange == port.ExchangeDelegation {
-		at, err := t.aliveUntil(ctx, tx, g.RealmID, g.SID, g.UserID, g.OrgID, now)
+		at, err := t.aliveUntil(ctx, tx, g.RealmID, g.SID, g.UserID, g.OrgID, g.AuthMethods, now)
 		return earliestOf(next, at), err
 	}
 	// なりすまし：系列は運営者のもの。本人が使えなくなれば（停止・削除・統合・削除の予定）トークンも使えない。
-	at, err := t.aliveUntil(ctx, tx, g.RealmID, g.SID, g.ActorUserID, "", now)
+	at, err := t.aliveUntil(ctx, tx, g.RealmID, g.SID, g.ActorUserID, "", nil, now)
 	if err != nil {
 		return time.Time{}, err
 	}

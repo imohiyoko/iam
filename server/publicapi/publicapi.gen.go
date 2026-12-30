@@ -1093,7 +1093,8 @@ type CheckResult struct {
 
 	// Unmet 条件で拒んだときの、満たさなかった条件の理由のコード（`condition.amr`・`condition.factors`・`condition.auth_age`・
 	// `condition.risk.<種類>`・`condition.attested`・`condition.aal`。ADR 0084、0093）。付与の条件だけで拒み、その付与が
-	// 条件を満たせば許されたときに限って返す。連携先はこれを見て step-up を促せる
+	// 条件を満たせば許されたときに限って返す。連携先はこれを見て step-up を促せる。
+	// Org のログインポリシーの求める強さに足りなければ `policy.<種類>`（ADR 0165）
 	Unmet *[]string `json:"unmet,omitempty"`
 }
 
@@ -1727,7 +1728,7 @@ type OrgInvitationRole string
 // OrgInvitationStatus defines model for OrgInvitation.Status.
 type OrgInvitationStatus string
 
-// OrgLoginPolicy Org のログインポリシー（フィーチャー org_login_policy）。ログインと Org の切り替えで判定し、満たさなければその Org に入れない （理由は policy.<種類>）。空の項目は判定しない
+// OrgLoginPolicy Org のログインポリシー（フィーチャー org_login_policy）。ログインと Org の切り替えで判定し、満たさなければその Org に入れない （理由は policy.<種類>）。空の項目は判定しない。`require_passkey`・`min_aal`・`deny_restricted_authenticators` は使っている間も 確かめ、足りないセッションと発行済みのトークンではその Org を使えない（ADR 0165）
 type OrgLoginPolicy struct {
 	// DenyRestrictedAuthenticators amr に SP 800-63B の制限付きの認証器（SMS・音声の OTP。sms・tel）があるセッションを入れない（理由は policy.restricted_authenticator。ADR 0104）
 	DenyRestrictedAuthenticators *bool `json:"deny_restricted_authenticators,omitempty"`
@@ -1901,7 +1902,7 @@ type OrgSettings struct {
 	AbsoluteLifetimeSeconds *int64 `json:"absolute_lifetime_seconds,omitempty"`
 	IdleTimeoutSeconds      *int64 `json:"idle_timeout_seconds,omitempty"`
 
-	// LoginPolicy Org のログインポリシー（フィーチャー org_login_policy）。ログインと Org の切り替えで判定し、満たさなければその Org に入れない （理由は policy.<種類>）。空の項目は判定しない
+	// LoginPolicy Org のログインポリシー（フィーチャー org_login_policy）。ログインと Org の切り替えで判定し、満たさなければその Org に入れない （理由は policy.<種類>）。空の項目は判定しない。`require_passkey`・`min_aal`・`deny_restricted_authenticators` は使っている間も 確かめ、足りないセッションと発行済みのトークンではその Org を使えない（ADR 0165）
 	LoginPolicy *OrgLoginPolicy `json:"login_policy,omitempty"`
 
 	// MaxAuthAgeSeconds 重要な操作に求める直近の認証の期限
