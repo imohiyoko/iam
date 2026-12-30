@@ -239,6 +239,9 @@ func (s publicServer) GetMyOrgSettings(ctx context.Context, req publicapi.GetMyO
 	return publicapi.GetMyOrgSettings200JSONResponse(out), nil
 }
 
+// errPolicyLockout は、変えた後のログインポリシーの強さの条件を、設定した本人の今の認証が満たさないときのエラー（ADR 0165）。
+var errPolicyLockout = errs.WithCode(errs.KindConflict, "login_policy_lockout", "the current session does not satisfy the new login policy")
+
 func (s publicServer) PutMyOrgSettings(ctx context.Context, req publicapi.PutMyOrgSettingsRequestObject) (publicapi.PutMyOrgSettingsResponseObject, error) {
 	au, ok := authFrom(ctx)
 	switch {
@@ -270,6 +273,13 @@ func (s publicServer) PutMyOrgSettings(ctx context.Context, req publicapi.PutMyO
 			return err
 		}
 		if o, err = s.a.orgs.UpdateSettings(ctx, tx, o, st, au.Actor(), requestID(ctx)); err != nil {
+			return err
+		}
+		// 変えた後のログインポリシーを、自分の今の認証が満たすか（強さの条件で自分を締め出さない。ADR 0165）。
+		if err := s.a.orgs.CheckStrength(o, au.AuthMethods); err != nil {
+			if org.IsWeak(err) {
+				return errPolicyLockout
+			}
 			return err
 		}
 		// 変えた後の要件で、自分がこの Org の設定を変え続けられるか（要件で自分を締め出さない）。

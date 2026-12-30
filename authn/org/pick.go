@@ -22,8 +22,8 @@ import (
 //
 //  1. 候補：active な Membership を持ち、Org と Membership が停止中でも有効期間の外でもなく、Org の段で deny にした警告に当たらない Org
 //     （Check、warningsDenied。ログインポリシーは後で足す）
-//     管理ユーザー（ADR 0076）は、管理する Org がこの条件を満たさなければログインそのものが失敗する。理由が passkey の必須だけで
-//     passkey が無ければ session.ErrPasskeyEnrollment（登録だけのセッションになる）
+//     管理ユーザー（ADR 0076）は、管理する Org がこの条件を満たさなければログインそのものが失敗する。理由が passkey の必須か
+//     AAL の不足だけで passkey が無ければ session.ErrPasskeyEnrollment（登録だけのセッションになる）
 //  2. 明示的な指定があれば、それが候補にあること（所属が無ければ ErrNoAvailableOrg、使えなければ理由つきの *accountstate.UnavailableError）。
 //     Fallback なら、候補に無いときは指定が無いものとして 3 へ進む
 //  3. ログインの手がかり（使ったメールや OAuth のアドレスを結び付けた Membership、passkey の既定の Org）に結び付いた候補。
@@ -57,7 +57,7 @@ func (s *Service) Pick(ctx context.Context, tx port.Tx, u port.User, in session.
 		// 管理ユーザーは、管理する Org に入れなければログインそのものができない（停止・ログインポリシー。ADR 0076。Fallback でも同じ）。
 		if err != nil && ((m.OrgID == in.Explicit && !in.Fallback) || IsManaged(u, o)) {
 			if IsManaged(u, o) {
-				if enroll, err := needsPasskey(ctx, tx, u, err); err != nil || enroll {
+				if enroll, err := needsPasskey(ctx, tx, u, o, err); err != nil || enroll {
 					return session.PickedOrg{}, cmp.Or(err, session.ErrPasskeyEnrollment)
 				}
 			}
@@ -121,12 +121,21 @@ func (s *Service) Pick(ctx context.Context, tx port.Tx, u port.User, in session.
 	return out, nil
 }
 
-// needsPasskey は、管理ユーザーが管理する Org に入れない理由 denied が passkey の必須だけで、passkey を1つも
+// needsPasskey は、管理ユーザーが管理する Org o に入れない理由 denied が、passkey があれば満たせるもの（passkey の必須と、AAL2 までの
+// min_aal。ADR 0165）だけで、passkey を1つも
 // 登録していない（無効化していないものが無い）かを返す。そのときは passkey の登録だけができるセッションにする（ADR 0076）。
-func needsPasskey(ctx context.Context, tx port.Tx, u port.User, denied error) (bool, error) {
+func needsPasskey(ctx context.Context, tx port.Tx, u port.User, o port.Org, denied error) (bool, error) {
 	ue, ok := errors.AsType[*accountstate.UnavailableError](denied)
-	if !ok || !slices.Equal(ue.Codes, []string{"policy." + PolicyRequirePasskey}) {
+	if !ok || len(ue.Codes) == 0 || slices.ContainsFunc(ue.Codes, func(c string) bool {
+		return c != "policy."+PolicyRequirePasskey && c != "policy."+PolicyMinAAL
+	}) {
 		return false, nil
+	}
+	if slices.Contains(ue.Codes, "policy."+PolicyMinAAL) {
+		// passkey で届くのは AAL2 まで（ADR 0093）。届かない Org で、登録だけのセッションを繰り返さない。
+		if st, err := SettingsOf(o); err != nil || st.LoginPolicy.MinAAL > 2 {
+			return false, err
+		}
 	}
 	ps, err := tx.Credentials().ListByUser(ctx, u.RealmID, u.ID, method.Passkey)
 	if err != nil {

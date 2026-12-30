@@ -172,7 +172,8 @@ func TestAdminConsoleLogin(t *testing.T) {
 	}
 
 	e.consoleLogin(t, b, owner)
-	if code, out, _ := b.json("GET", e.admin+"/console/session", nil); code != 200 || out["email"] != "root@example.com" || out["access_token"] != nil {
+	if code, out, _ := b.json("GET", e.admin+"/console/session", nil); code != 200 || out["email"] != "root@example.com" || out["access_token"] != nil ||
+		out["issuer"] != e.l.a.issuer {
 		t.Fatalf("session: %d %v", code, out)
 	}
 	// 管理 API はトークンを中継して通る。権限の判定は管理 API のまま。

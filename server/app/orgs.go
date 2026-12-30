@@ -408,6 +408,13 @@ func (s publicServer) orgMember(ctx context.Context, tx port.Tx, au auth, orgPub
 		}
 		return port.Org{}, port.Membership{}, err
 	}
+	// active でない Org も操作できるので、セッションの Org の可否とは別に、この Org の求める強さを確かめる（ADR 0165）。
+	if err := s.a.orgs.CheckStrength(o, au.AuthMethods); err != nil {
+		if d, ok := errors.AsType[errs.Denial](err); ok {
+			err = orgUnavailable{d}
+		}
+		return port.Org{}, port.Membership{}, err
+	}
 	if perm != "" {
 		// org_role の組み込みのロールと、Org の範囲の付与（Group を含む）から判定する（ADR 0064）。
 		ok, err := s.a.authz.CheckTx(ctx, tx, s.a.realm.ID, check.Request{Principal: check.Principal{Type: port.PrincipalUser, ID: au.PrincipalID},

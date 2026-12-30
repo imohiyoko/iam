@@ -141,7 +141,7 @@ func (t *Tokens) offlineAliveUntil(ctx context.Context, tx port.Tx, g port.Grant
 	} else if err != nil {
 		return time.Time{}, err
 	}
-	return t.orgAliveUntil(ctx, tx, g.RealmID, g.UserID, g.OrgID, now, next)
+	return t.orgAliveUntil(ctx, tx, g.RealmID, g.UserID, g.OrgID, g.AuthMethods, now, next)
 }
 
 // PrincipalRevoked はユーザーのセッションをまとめて失効させたとき（認証情報の変更・復旧・運営者による失効など）、

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authn/samlidp"
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/authz/role"
@@ -197,6 +198,13 @@ func (a *App) samlIdPDecide(w http.ResponseWriter, r *http.Request, rid string, 
 	loggedIn := ok && au.PrincipalType == port.PrincipalUser
 	if loggedIn && p.Fresh(au.AuthenticatedAt) {
 		// active な Org が使えない（停止・有効期間の外など）セッションでは連携先に入れない（4.7。OIDC と同じ）。
+		if org.OnlyWeak(au.OrgUnavailable) && !p.LoginStarted && !p.IsPassive {
+			// Org の求める強さに足りないだけなら、ログインし直してもらう（ADR 0165）。
+			now := a.deps.Clock.Now()
+			p.LoginAfter = &now
+			a.samlIdPLogin(w, r, rid, p)
+			return
+		}
 		if len(au.OrgUnavailable) > 0 {
 			a.samlIdPError(w, r, rid, p, &samlidp.StatusError{Code: samlidp.StatusResponder, Sub: samlidp.StatusRequestDenied,
 				Msg: "the current organization cannot be used"})
@@ -231,6 +239,13 @@ func (a *App) samlIdPDecide(w http.ResponseWriter, r *http.Request, rid string, 
 			Msg: "the user must sign in"})
 		return
 	}
+	a.samlIdPLogin(w, r, rid, p)
+}
+
+// samlIdPLogin は要求を預けて（rid が空なら新しく）ログイン画面へ回す。
+func (a *App) samlIdPLogin(w http.ResponseWriter, r *http.Request, rid string, p samlidp.Pending) {
+	ctx := r.Context()
+	var err error
 	p.LoginStarted = true
 	if rid == "" {
 		if rid, err = a.samlIdP.Hold(ctx, p); err != nil {
