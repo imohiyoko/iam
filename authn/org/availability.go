@@ -71,8 +71,8 @@ func Usable(ctx context.Context, tx port.Tx, o port.Org, now time.Time) (bool, e
 }
 
 // CheckActive はセッションの active な Org（内部 ID）が本人にとって now に使えるかを返す（Check。5.3）。
-// 所属が無ければ ErrNoAvailableOrg。
-func (s *Service) CheckActive(ctx context.Context, tx port.Tx, realmID, userID, orgID string, now time.Time) (*time.Time, error) {
+// 所属が無ければ ErrNoAvailableOrg。使えても、認証の手段 amr が Org の求める強さに足りなければ *WeakError（ADR 0165）。
+func (s *Service) CheckActive(ctx context.Context, tx port.Tx, realmID, userID, orgID string, amr []string, now time.Time) (*time.Time, error) {
 	o, err := tx.Orgs().Get(ctx, realmID, orgID)
 	if err != nil {
 		return nil, err
@@ -84,5 +84,9 @@ func (s *Service) CheckActive(ctx context.Context, tx port.Tx, realmID, userID, 
 	if err != nil {
 		return nil, err
 	}
-	return Check(ctx, tx, o, m, now)
+	at, err := Check(ctx, tx, o, m, now)
+	if err != nil {
+		return nil, err
+	}
+	return at, s.CheckStrength(o, amr)
 }

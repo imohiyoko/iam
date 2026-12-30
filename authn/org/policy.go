@@ -171,9 +171,7 @@ func (s *Service) policyDenied(ctx context.Context, tx port.Tx, o port.Org, m po
 	}
 	p := st.LoginPolicy
 	var codes []string
-	if p.RequirePasskey && !slices.Contains(in.AuthMethods, passkeym.AMRKey) {
-		codes = append(codes, "policy."+PolicyRequirePasskey)
-	}
+	codes = append(codes, s.weak(p, in.AuthMethods)...)
 	if len(p.MembershipEmailDomains) > 0 {
 		ok, err := s.emailInDomains(ctx, tx, m, p.MembershipEmailDomains)
 		if err != nil {
@@ -204,16 +202,74 @@ func (s *Service) policyDenied(ctx context.Context, tx port.Tx, o port.Org, m po
 			codes = append(codes, "policy."+PolicyPasskeyAuthenticator)
 		}
 	}
-	if p.MinAAL > 0 && s.ACR && acr.AAL(in.AuthMethods) < p.MinAAL { // フィーチャーがオフなら判定しない（無効化の片付けで外す）
-		codes = append(codes, "policy."+PolicyMinAAL)
-	}
-	if p.DenyRestrictedAuthenticators && acr.Restricted(in.AuthMethods) {
-		codes = append(codes, "policy."+PolicyRestrictedAuthenticator)
-	}
 	if len(codes) == 0 {
 		return nil
 	}
 	return &accountstate.UnavailableError{Codes: codes}
+}
+
+// weak は、ポリシー p のうち認証の強さと手段（amr だけで決まるもの）で満たさない理由のコードを返す。
+func (s *Service) weak(p *LoginPolicy, amr []string) []string {
+	var codes []string
+	if p.RequirePasskey && !slices.Contains(amr, passkeym.AMRKey) {
+		codes = append(codes, "policy."+PolicyRequirePasskey)
+	}
+	if p.MinAAL > 0 && s.ACR && acr.AAL(amr) < p.MinAAL { // フィーチャーがオフなら判定しない（無効化の片付けで外す）
+		codes = append(codes, "policy."+PolicyMinAAL)
+	}
+	if p.DenyRestrictedAuthenticators && acr.Restricted(amr) {
+		codes = append(codes, "policy."+PolicyRestrictedAuthenticator)
+	}
+	return codes
+}
+
+// WeakError は、認証の強さか手段が Org のログインポリシーに足りないこと。ログインし直せば満たせる。
+type WeakError struct {
+	accountstate.UnavailableError
+	// MinAAL は求める AAL（ポリシーの min_aal。求めていなければ 0）。
+	MinAAL int
+}
+
+// Is は errs.PermissionDenied として扱わせる。
+func (e *WeakError) Is(target error) bool { return target == errs.PermissionDenied }
+
+// IsWeak は err が *WeakError かを返す。
+func IsWeak(err error) bool {
+	_, ok := errors.AsType[*WeakError](err)
+	return ok
+}
+
+// OnlyWeak は、Org に入れない理由 codes が認証の強さと手段の不足だけか（ログインし直せば入れるか）を返す。空なら false。
+func OnlyWeak(codes []string) bool {
+	return len(codes) > 0 && !slices.ContainsFunc(codes, func(c string) bool {
+		switch strings.TrimPrefix(c, "policy.") {
+		case PolicyRequirePasskey, PolicyMinAAL, PolicyRestrictedAuthenticator:
+			return false
+		}
+		return true
+	})
+}
+
+// CheckStrength は、手段 amr の認証が o のログインポリシーの強さと手段（require_passkey・min_aal・deny_restricted_authenticators）を
+// 満たすかを確かめ、満たさなければ *WeakError を返す。ログインと切り替えのときだけでなく、使っている間も確かめる（ADR 0165）。
+// ほかの種類（IP・メールのドメイン・SSO・認証器の種類）は入場のときだけ判定する（ADR 0069）。
+func (s *Service) CheckStrength(o port.Org, amr []string) error {
+	if !s.LoginPolicies || o.Kind == port.OrgPersonal || len(o.Settings) == 0 {
+		return nil
+	}
+	st, err := SettingsOf(o)
+	if err != nil || st.LoginPolicy.empty() {
+		return err
+	}
+	codes := s.weak(st.LoginPolicy, amr)
+	if len(codes) == 0 {
+		return nil
+	}
+	e := &WeakError{UnavailableError: accountstate.UnavailableError{Codes: codes}}
+	if s.ACR {
+		e.MinAAL = st.LoginPolicy.MinAAL
+	}
+	return e
 }
 
 // emailInDomains は Membership に結び付けたメール（無ければ primary）のドメインが domains のどれかかを返す。

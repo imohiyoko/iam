@@ -20,6 +20,7 @@ import (
 	"github.com/imohiyoko/iam/authn/lifetime"
 	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authn/session"
+	"github.com/imohiyoko/iam/shared/acr"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/clock"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -134,7 +135,7 @@ func (t *Tokens) Exchange(ctx context.Context, tx port.Tx, cl port.Client, c Cod
 	if c.DPoPJKT != "" && (b.JKT == "" || !(Binding{JKT: c.DPoPJKT}).Satisfies(Binding{JKT: b.JKT})) {
 		return Issued{}, ErrInvalidGrant
 	}
-	_, err := t.lineage(ctx, tx, c.RealmID, c.SID, c.UserID, c.OrgID, now)
+	_, err := t.lineage(ctx, tx, c.RealmID, c.SID, c.UserID, c.OrgID, c.AMR, now)
 	if err != nil {
 		if errors.Is(err, ErrInvalidToken) {
 			return Issued{}, ErrInvalidGrant
@@ -393,24 +394,24 @@ func (t *Tokens) orgPublicID(ctx context.Context, tx port.Tx, realmID, orgID str
 }
 
 // alive は認可の元になったログインの系列と、認可した Org がまだ使えるかを確かめる。使えなければ ErrInvalidToken。
-// 次に状態が変わる時刻（キャッシュの期限に使う）を返す。
-func (t *Tokens) alive(ctx context.Context, tx port.Tx, realmID, sid, userID, orgID string, now time.Time) error {
-	_, err := t.aliveUntil(ctx, tx, realmID, sid, userID, orgID, now)
+// 次に状態が変わる時刻（キャッシュの期限に使う）を返す。amr は認可したときの認証の手段で、Org の求める強さと比べる（ADR 0165）。
+func (t *Tokens) alive(ctx context.Context, tx port.Tx, realmID, sid, userID, orgID string, amr []string, now time.Time) error {
+	_, err := t.aliveUntil(ctx, tx, realmID, sid, userID, orgID, amr, now)
 	return err
 }
 
-func (t *Tokens) aliveUntil(ctx context.Context, tx port.Tx, realmID, sid, userID, orgID string, now time.Time) (time.Time, error) {
-	_, next, err := t.lineageUntil(ctx, tx, realmID, sid, userID, orgID, now)
+func (t *Tokens) aliveUntil(ctx context.Context, tx port.Tx, realmID, sid, userID, orgID string, amr []string, now time.Time) (time.Time, error) {
+	_, next, err := t.lineageUntil(ctx, tx, realmID, sid, userID, orgID, amr, now)
 	return next, err
 }
 
 // lineage は alive と同じことを確かめ、系列の今のセッションを返す。
-func (t *Tokens) lineage(ctx context.Context, tx port.Tx, realmID, sid, userID, orgID string, now time.Time) (port.Session, error) {
-	s, _, err := t.lineageUntil(ctx, tx, realmID, sid, userID, orgID, now)
+func (t *Tokens) lineage(ctx context.Context, tx port.Tx, realmID, sid, userID, orgID string, amr []string, now time.Time) (port.Session, error) {
+	s, _, err := t.lineageUntil(ctx, tx, realmID, sid, userID, orgID, amr, now)
 	return s, err
 }
 
-func (t *Tokens) lineageUntil(ctx context.Context, tx port.Tx, realmID, sid, userID, orgID string, now time.Time) (port.Session, time.Time, error) {
+func (t *Tokens) lineageUntil(ctx context.Context, tx port.Tx, realmID, sid, userID, orgID string, amr []string, now time.Time) (port.Session, time.Time, error) {
 	s, next, err := t.Sessions.CheckLineage(ctx, tx, realmID, sid, now)
 	if errors.Is(err, session.ErrInvalid) {
 		return port.Session{}, time.Time{}, ErrInvalidToken
@@ -431,14 +432,14 @@ func (t *Tokens) lineageUntil(ctx context.Context, tx port.Tx, realmID, sid, use
 			return port.Session{}, time.Time{}, err
 		}
 	}
-	next, err = t.orgAliveUntil(ctx, tx, realmID, userID, orgID, now, next)
+	next, err = t.orgAliveUntil(ctx, tx, realmID, userID, orgID, amr, now, next)
 	return s, next, err
 }
 
 // orgAliveUntil は認可した Org がまだ使えるかを確かめ、next と Org の次の変わり目の早い方を返す。
-func (t *Tokens) orgAliveUntil(ctx context.Context, tx port.Tx, realmID, userID, orgID string, now, next time.Time) (time.Time, error) {
+func (t *Tokens) orgAliveUntil(ctx context.Context, tx port.Tx, realmID, userID, orgID string, amr []string, now, next time.Time) (time.Time, error) {
 	if orgID != "" && t.Orgs != nil {
-		at, err := t.Orgs.CheckActive(ctx, tx, realmID, userID, orgID, now)
+		at, err := t.Orgs.CheckActive(ctx, tx, realmID, userID, orgID, amr, now)
 		if _, ok := errors.AsType[errs.Denial](err); ok || errors.Is(err, errs.PermissionDenied) || errors.Is(err, errs.NotFound) {
 			return time.Time{}, ErrInvalidToken
 		}
@@ -627,7 +628,7 @@ func (t *Tokens) Refresh(ctx context.Context, tx port.Tx, cl port.Client, refres
 	if g.Offline {
 		_, err = t.offlineAliveUntil(ctx, tx, g, now)
 	} else {
-		s, err = t.lineage(ctx, tx, g.RealmID, g.SID, g.UserID, g.OrgID, now)
+		s, err = t.lineage(ctx, tx, g.RealmID, g.SID, g.UserID, g.OrgID, g.AuthMethods, now)
 	}
 	if err != nil {
 		if errors.Is(err, ErrInvalidToken) {
@@ -724,6 +725,8 @@ type Introspection struct {
 	AMR           []string           `json:"amr,omitempty"`
 	// ACR は認可の acr（フィーチャー acr。RFC 9470 6、ADR 0093）。
 	ACR string `json:"acr,omitempty"`
+	// AAL は amr から求めた認証の強さ（SP 800-63B。0〜3）。フィーチャー acr が動いているときのユーザーのトークンだけ（ADR 0165）。
+	AAL *int `json:"aal,omitempty"`
 	// Risk はログインの系列の今のセッションのリスクの点数（種類 → 点数。ADR 0084）。毎回セッションから求める。
 	Risk map[string]int `json:"risk,omitempty"`
 	// Act は Token Exchange で発行したトークンの行為者（RFC 8693 4.1。ADR 0099）。
@@ -789,6 +792,9 @@ func (t *Tokens) Introspect(ctx context.Context, tx port.Tx, realmID, token stri
 	out := Introspection{Active: true, Scope: strings.Join(g.Scopes, " "), ClientID: cl.PublicID, TokenType: typ, Exp: tok.ExpiresAt.Unix(),
 		Iat: tok.CreatedAt.Unix(), Sub: u.PublicID, PrincipalType: port.PrincipalUser, Aud: []string{cl.PublicID}, Iss: t.Issuer, SID: g.SID, OrgID: orgPublicID,
 		AuthTime: g.AuthTime.Unix(), AMR: g.AuthMethods, ACR: acrValue, Risk: risk, Cnf: confirmation(tok)}
+	if t.ACR {
+		out.AAL = new(acr.AAL(g.AuthMethods))
+	}
 	if g.Exchange == "" && len(g.Audiences) > 0 {
 		// 自前の API に向けた認可の aud はリソースの URI（RFC 8707、ADR 0112）。
 		out.Aud = slices.Clone(g.Audiences)

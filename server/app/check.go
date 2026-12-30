@@ -8,6 +8,7 @@ import (
 
 	accountstate "github.com/imohiyoko/iam/account/state"
 
+	"github.com/imohiyoko/iam/authn/org"
 	"github.com/imohiyoko/iam/authn/pat"
 	"github.com/imohiyoko/iam/authn/provider"
 	"github.com/imohiyoko/iam/authn/serviceaccount"
@@ -119,7 +120,39 @@ func (s adminServer) CheckAuthz(ctx context.Context, req adminapi.CheckAuthzRequ
 	if err != nil {
 		return nil, err
 	}
+	if dec.Allow {
+		weak, err := s.a.weakForOrg(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		if weak != nil {
+			dec = *weak
+		}
+	}
 	return adminapi.CheckAuthz200JSONResponse(s.checkResult(dec)), nil
+}
+
+// weakForOrg は、判定の Org のログインポリシーが求める認証の強さ（ADR 0165）に、IAM が確かめたユーザーの文脈が足りなければ、
+// その拒否を返す（足りていれば nil）。付与と要件で許した判定にだけ使う（拒否の理由で権限の有無を漏らさない）。
+// 見ないもの：サービスアカウント、文脈の無い判定と申告の文脈、PAT（ログインではない。使わせないなら要件で止める）。
+func (a *App) weakForOrg(ctx context.Context, r check.Request) (*check.Decision, error) {
+	if a.orgs == nil || r.OrgID == "" || r.Principal.Type != port.PrincipalUser || r.Context == nil || !r.Context.Attested || r.Context.Scoped {
+		return nil, nil
+	}
+	if !a.orgs.LoginPolicies {
+		return nil, nil
+	}
+	err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		o, err := tx.Orgs().Get(ctx, a.realm.ID, r.OrgID)
+		if err != nil {
+			return err
+		}
+		return a.orgs.CheckStrength(o, r.Context.AMR)
+	})
+	if w, ok := errors.AsType[*org.WeakError](err); ok {
+		return &check.Decision{Unmet: w.Reasons(), StepUp: check.StepUp{AAL: w.MinAAL}}, nil
+	}
+	return nil, err
 }
 
 // checkResult は判定を API の形にする。条件だけで拒んだときは満たさなかった条件と step-up を付ける。
@@ -234,7 +267,16 @@ func (s adminServer) BatchCheckAuthz(ctx context.Context, req adminapi.BatchChec
 	if err != nil {
 		return nil, err
 	}
+	var weak *check.Decision
+	if slices.ContainsFunc(decs, func(d check.Decision) bool { return d.Allow }) {
+		if weak, err = s.a.weakForOrg(ctx, r); err != nil {
+			return nil, err
+		}
+	}
 	for i, dec := range decs {
+		if dec.Allow && weak != nil {
+			dec = *weak
+		}
 		out.Results[i] = s.checkResult(dec)
 	}
 	return out, nil
@@ -285,6 +327,15 @@ func (s publicServer) CheckMyAuthz(ctx context.Context, req publicapi.CheckMyAut
 	d, err := s.a.authz.Decide(ctx, s.a.realm.ID, r)
 	if err != nil {
 		return nil, err
+	}
+	if d.Allow {
+		weak, err := s.a.weakForOrg(ctx, r)
+		if err != nil {
+			return nil, err
+		}
+		if weak != nil {
+			d = *weak
+		}
 	}
 	out := publicapi.CheckMyAuthz200JSONResponse{Allowed: d.Allow}
 	if len(d.Unmet) > 0 {

@@ -613,10 +613,10 @@ func (s *oidcServer) authorize(ctx context.Context, r *op.ClientRequest[oidc.Aut
 	au, ok := authFrom(ctx)
 	if ok && req.Fresh(au.AuthenticatedAt, now) && acrMet(req, au.AuthMethods) {
 		red, err := s.complete(ctx, req, au)
-		if !errors.Is(err, session.ErrReauthRequired) {
+		if !errors.Is(err, session.ErrReauthRequired) && !errors.Is(err, errOrgWeak) {
 			return red, err
 		}
-		// 求められた Org の寿命を超えている（5.4）。ログインし直してもらう。
+		// 求められた Org の寿命を超えている（5.4）か、Org の求める強さに足りない（ADR 0165）。ログインし直してもらう。
 		req.LoginAfter = &now
 	}
 	if slices.Contains(r.Data.Prompt, oidc.PromptNone) {
@@ -727,6 +727,9 @@ func (s *oidcServer) requestOrg(ctx context.Context, req provider.AuthRequest, a
 				s.a.deps.Logger.WarnContext(ctx, "org: could not record the passkey policy decision", "error", rerr)
 			}
 		}
+		if org.OnlyWeak(d.Reasons()) {
+			return "", errOrgWeak
+		}
 		return "", errOrgDenied
 	}
 	switch {
@@ -740,6 +743,9 @@ func (s *oidcServer) requestOrg(ctx context.Context, req provider.AuthRequest, a
 	}
 	// active な Org が使えない（停止・有効期間の外など）セッションでは、その Org に向けて連携先に入れない（4.7）。
 	if orgID == au.ActiveOrgID && len(au.OrgUnavailable) > 0 {
+		if org.OnlyWeak(au.OrgUnavailable) {
+			return "", errOrgWeak
+		}
 		return "", errOrgDenied
 	}
 	return orgID, nil
@@ -747,7 +753,11 @@ func (s *oidcServer) requestOrg(ctx context.Context, req provider.AuthRequest, a
 
 var errOrgDenied = errs.New(errs.KindPermissionDenied, "org denied")
 
-// complete はセッションで認可コードを発行し、連携先の戻り先への転送を返す。要求の org の寿命を超えていれば session.ErrReauthRequired。
+// errOrgWeak は、今の認証が Org の求める強さに足りないこと。もっと強くログインし直せば入れる（ADR 0165）。
+var errOrgWeak = errors.New("org requires a stronger authentication")
+
+// complete はセッションで認可コードを発行し、連携先の戻り先への転送を返す。要求の org の寿命を超えていれば session.ErrReauthRequired、
+// Org の求める強さに足りなければ errOrgWeak（ログインし直しても足りないなら、呼び出し側が access_denied にする）。
 func (s *oidcServer) complete(ctx context.Context, req provider.AuthRequest, au auth) (*op.Redirect, error) {
 	// ログインの間にフィーチャー form_post が止まったら、預かった form_post の要求にはコードを出さない（ADR 0124）。
 	if req.ResponseMode == string(responseModeFormPost) && !s.a.formPost {
@@ -757,7 +767,7 @@ func (s *oidcServer) complete(ctx context.Context, req provider.AuthRequest, au 
 	switch {
 	case errors.Is(err, errOrgDenied):
 		return s.errorRedirect(ctx, req, oidc.ErrAccessDenied())
-	case errors.Is(err, session.ErrReauthRequired):
+	case errors.Is(err, session.ErrReauthRequired), errors.Is(err, errOrgWeak):
 		return nil, err
 	case err != nil:
 		return nil, s.fail(ctx, err)
@@ -882,6 +892,25 @@ func (s *oidcServer) resume(w http.ResponseWriter, r *http.Request) {
 		// 待つ間に、前からのセッションで戻ってきた。求められた Org の寿命の内でログインし直してもらう。
 		http.Redirect(w, r, s.a.loginURL(rid), http.StatusFound)
 		return
+	}
+	if errors.Is(err, errOrgWeak) {
+		if req.LoginAfter == nil {
+			// この要求のためのログインはまだしていない（前からのセッションで戻ってきた）。
+			now := s.a.deps.Clock.Now()
+			req.LoginAfter = &now
+			next, err := s.a.flow.Hold(ctx, req)
+			if err != nil {
+				s.a.unavailable(w, r, err)
+				return
+			}
+			if err := s.a.flow.Drop(ctx, rid); err != nil {
+				s.a.deps.Logger.WarnContext(ctx, "oidc: drop authorization request", "error", err)
+			}
+			http.Redirect(w, r, s.a.loginURL(next), http.StatusFound)
+			return
+		}
+		// ログインし直しても Org の求める強さに届かない。
+		red, err = s.errorRedirect(ctx, req, oidc.ErrAccessDenied())
 	}
 	if err != nil {
 		op.WriteError(w, r, err, nil)

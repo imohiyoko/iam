@@ -373,6 +373,10 @@ Org フィーチャー（11.13）がオンのときだけ行う。
 
 手がかりは優先度にすぎず、入れるかはポリシーで決まる。
 
+ログインポリシーのうち強さと手段の条件（`min_aal`・`require_passkey`・`deny_restricted_authenticators`）は、使っている間も確かめる（ADR 0165）。足りない
+セッションではその Org が使えず、発行済みのトークンも使えない。authorize はログイン画面へ回す。本人の API での設定で自分の今の認証が足りなくなるなら
+`409 login_policy_lockout`。
+
 連携先は認可要求（PAR で預けたものも）の `org`（Org の公開 ID）で、どの Org に向けたトークンかを指定できる（ADR 0142）。切り替えと同じ規則で入れることを
 確かめるが、**セッションの active な Org は替えない**。入れなければ `access_denied`（無い・所属していない・停止中・ポリシーを区別しない）、その Org の寿命を
 超えていれば再認証（`prompt=none` なら `login_required`）。トークンは向けた Org の状態と寿命で切れ、ほかの Org に向けたトークンには影響しない。
@@ -460,7 +464,7 @@ check(principal, action, resource, context) -> allow / deny
 | 段階 | 問い | 制約 | 判定のタイミング |
 |---|---|---|---|
 | 所属の前提条件 | この人をこの期間所属させてよいか | Quota（11.14）、ドメイン（11.3）、管理ユーザーの制約、有効期間 | Membership の作成・変更時 |
-| 入場の条件 | 今この方法で入ってよいか | ログインポリシー、停止、警告 | ログイン・切り替え時 |
+| 入場の条件 | 今この方法で入ってよいか | ログインポリシー、停止、警告 | ログイン・切り替え時（停止・警告と、強さの条件は使っている間も） |
 
 どちらの前にも、操作する人の権限判定（例：`org:invite`）がある。
 
@@ -1292,6 +1296,7 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 - authorize の `acr_values` と `claims` の `id_token.acr` を受け、今のセッションが満たさなければログイン画面へ回す（step-up）。
   ログインし直しても満たさなければ `unmet_authentication_requirements`。決めた `acr` は認可に持ち、ID トークン・UserInfo・
   イントロスペクションに載せる
+- イントロスペクションは、強さを大小で比べられる `aal`（0〜3）も返す（ユーザーのトークンだけ。ADR 0165）。サービスはこれで操作ごとの下限を確かめる
 - 条件の言語の `aal_at_least`（理由 `condition.aal`）と、Org のログインポリシーの `min_aal`（理由 `policy.min_aal`）
 - 判定の API は `unmet` と一緒に `step_up`（`acr_values`・`max_age`）を返す。公開 API の本人の重要な操作の 401 には
   `WWW-Authenticate: Bearer error="insufficient_user_authentication"` を足す（本文は変えない）

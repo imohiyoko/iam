@@ -174,8 +174,9 @@ type PrincipalHook interface {
 type OrgPicker interface {
 	Pick(ctx context.Context, tx port.Tx, u port.User, in OrgPick) (PickedOrg, error)
 	// CheckActive はセッションの active な Org が本人にとって now に使えるかを返す（5.3）。使えなければ errs.Denial か
-	// errs.PermissionDenied のエラー、next は可否が次に変わりうる時刻。
-	CheckActive(ctx context.Context, tx port.Tx, realmID, userID, orgID string, now time.Time) (*time.Time, error)
+	// errs.PermissionDenied のエラー、next は可否が次に変わりうる時刻。amr は認証の手段で、Org の求める強さに足りなければ使えない
+	// （ADR 0165）。
+	CheckActive(ctx context.Context, tx port.Tx, realmID, userID, orgID string, amr []string, now time.Time) (*time.Time, error)
 	// Limits は Org の段で決まる、セッションに効く値を返す（2.8）。個人 Org は空（realm に従う）。
 	Limits(ctx context.Context, tx port.Tx, realmID, orgID string) (OrgLimits, error)
 }
@@ -929,7 +930,7 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 				return err
 			}
 			orgUnavailable = append(orgUnavailable, denied...)
-			at, err := m.Orgs.CheckActive(ctx, tx, realmID, s.PrincipalID, s.ActiveOrgID, now)
+			at, err := m.Orgs.CheckActive(ctx, tx, realmID, s.PrincipalID, s.ActiveOrgID, s.AuthMethods, now)
 			if d, ok := errors.AsType[errs.Denial](err); ok {
 				orgUnavailable = append(orgUnavailable, d.Reasons()...)
 			} else if errors.Is(err, errs.PermissionDenied) {
