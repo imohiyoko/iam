@@ -3,17 +3,18 @@ import { useEffect, useState } from "react";
 import { consoleBase, getSession, logout, onPasskeyRequired, passkeyLoginHref, type ConsoleSession } from "./api";
 import { Audit, AuditDetail } from "./Audit";
 import { AppDetail, Apps } from "./Apps";
+import { t } from "./i18n";
 import { OrgDetail, Orgs } from "./Orgs";
 import { Roles } from "./Roles";
 import { UserDetail } from "./UserDetail";
 import { Users } from "./Users";
 
 const nav = [
-  { href: hashHref("users"), label: "ユーザー" },
-  { href: hashHref("orgs"), label: "会社" },
-  { href: hashHref("apps"), label: "アプリ" },
-  { href: hashHref("roles"), label: "権限" },
-  { href: hashHref("audit"), label: "監査ログ" },
+  { href: hashHref("users"), label: t("ユーザー::list") },
+  { href: hashHref("orgs"), label: t("会社::list") },
+  { href: hashHref("apps"), label: t("アプリ") },
+  { href: hashHref("roles"), label: t("権限") },
+  { href: hashHref("audit"), label: t("監査ログ") },
 ];
 
 /** 詳細の画面を開いている間、メニューで印を付ける一覧。 */
@@ -54,21 +55,21 @@ export function App() {
       routeKey={route.key}
     >
       {loggedOut ? (
-        <Notice title="ログアウトしました">
-          <p>運営者の画面からログアウトしました。ブラウザの iam へのログインは残っています。</p>
-          <a href={consoleBase + "/auth/login?return_to=" + encodeURIComponent(location.pathname)}>もう一度ログインする</a>
+        <Notice title={t("ログアウトしました")}>
+          <p>{t("運営者の画面からログアウトしました。ブラウザの iam へのログインは残っています。")}</p>
+          <a href={consoleBase + "/auth/login?return_to=" + encodeURIComponent(location.pathname)}>{t("もう一度ログインする")}</a>
         </Notice>
       ) : needPasskey ? (
-        <Notice title="passkey でのログインが要ります">
-          <p>管理の操作には、この iam に登録した passkey でのログインが要ります。今は passkey 以外の方法でログインしています。</p>
-          <p>passkey をまだ登録していなければ、ほかの運営者から受け取ったログイン用リンクを開き、その画面で登録してください。</p>
-          <a href={passkeyLoginHref()}>passkey でログインし直す</a>
+        <Notice title={t("passkey でのログインが要ります")}>
+          <p>{t("管理の操作には、この iam に登録した passkey でのログインが要ります。今は passkey 以外の方法でログインしています。")}</p>
+          <p>{t("passkey をまだ登録していなければ、ほかの運営者から受け取ったログイン用リンクを開き、その画面で登録してください。")}</p>
+          <a href={passkeyLoginHref()}>{t("passkey でログインし直す")}</a>
           {error ? <ErrorNotice error={error} /> : null}
         </Notice>
       ) : error ? (
         <ErrorNotice error={error} />
       ) : !me ? (
-        <p>読み込んでいます…</p>
+        <p>{t("読み込んでいます…")}</p>
       ) : page === "users" ? (
         <Users />
       ) : page === "user" && route.id ? (
@@ -88,8 +89,8 @@ export function App() {
       ) : page === "audit" ? (
         <Audit params={route.params} />
       ) : (
-        <Notice title="見つかりませんでした">
-          <a href={hashHref("users")}>ユーザーへ戻る</a>
+        <Notice title={t("見つかりませんでした")}>
+          <a href={hashHref("users")}>{t("ユーザーへ戻る")}</a>
         </Notice>
       )}
     </AppShell>

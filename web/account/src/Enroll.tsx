@@ -5,6 +5,7 @@ import { RecoveryCodeList } from "./RecoveryCodes";
 import { StepForm } from "./StepForm";
 import { TotpForm } from "./Totp";
 import { api, base, fail, type Methods } from "./api";
+import { t } from "./i18n";
 import { finishLogin } from "./returnTo";
 import { getPasskey, passkeySupported, type RequestOptionsJSON } from "./webauthn";
 
@@ -44,13 +45,13 @@ export function Enroll() {
   };
 
   if (error) return <ErrorNotice error={error} />;
-  if (!methods) return <p>読み込んでいます…</p>;
+  if (!methods) return <p>{t("読み込んでいます…")}</p>;
   if (codes) {
     return (
-      <Panel title="リカバリーコードを保存してください">
+      <Panel title={t("リカバリーコードを保存してください")}>
         <RecoveryCodeList
           codes={codes}
-          closeLabel="保存したので進む"
+          closeLabel={t("保存したので進む")}
           close={() => (registered === "totp" ? finishLogin() : setCodes(null))}
         />
       </Panel>
@@ -59,15 +60,15 @@ export function Enroll() {
   // 登録の途中で読み込み直した人は、登録済みの passkey の確認から続ける
   if (registered === "passkey" || (!kind && methods.passkeys.length > 0)) {
     return (
-      <Panel title="passkey で確認する">
+      <Panel title={t("passkey で確認する")}>
         <StepForm
-          submitLabel="passkey で確認する"
+          submitLabel={t("passkey で確認する")}
           onSubmit={async () => {
             await confirmPasskey();
             finishLogin();
           }}
         >
-          <p>登録した passkey で確認すると、ログインが終わります。</p>
+          <p>{t("登録した passkey で確認すると、ログインが終わります。")}</p>
         </StepForm>
       </Panel>
     );
@@ -75,22 +76,22 @@ export function Enroll() {
   const canPasskey = methods.available.passkey && passkeySupported;
   if (!kind) {
     return (
-      <Panel title="2 段階認証を設定する">
-        <p>ログインを終えるには、2 段階認証の設定が必要です。どちらかを選んでください。</p>
+      <Panel title={t("2 段階認証を設定する")}>
+        <p>{t("ログインを終えるには、2 段階認証の設定が必要です。どちらかを選んでください。")}</p>
         <p className="iam-row-actions">
-          {canPasskey && <Button onPress={() => setKind("passkey")}>passkey を登録する</Button>}
+          {canPasskey && <Button onPress={() => setKind("passkey")}>{t("passkey を登録する")}</Button>}
           {methods.available.totp && (
             <Button variant={canPasskey ? "quiet" : "primary"} onPress={() => setKind("totp")}>
-              認証アプリを登録する
+              {t("認証アプリを登録する")}
             </Button>
           )}
         </p>
-        {!canPasskey && !methods.available.totp && <p>この端末で設定できる方法がありません。サポートにお問い合わせください。</p>}
+        {!canPasskey && !methods.available.totp && <p>{t("この端末で設定できる方法がありません。サポートにお問い合わせください。")}</p>}
       </Panel>
     );
   }
   return (
-    <Panel title={kind === "passkey" ? "passkey を登録する" : "認証アプリを登録する"}>
+    <Panel title={kind === "passkey" ? t("passkey を登録する") : t("認証アプリを登録する")}>
       {kind === "passkey" ? (
         <PasskeyForm onCancel={() => setKind(null)} onDone={done("passkey")} />
       ) : (

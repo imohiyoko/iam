@@ -1,6 +1,7 @@
 // 管理 API の呼び出し（運営者の画面。ADR 0144、0145）。画面は BFF の /console/api/v1/admin/… を同じオリジンから呼ぶだけで、
 // トークンはサーバーの側にある。ログインと権限の判定は IAM（BFF と管理 API）がする。
 import { ApiError, at, createClient, query, type Page } from "@imohiyoko/ui";
+import { t } from "./i18n";
 
 /** 画面の置き場所（/console/）。BFF の道はここからの相対で指す。 */
 export const consoleBase = location.pathname.replace(/\/console\/.*$/, "/console");
@@ -59,36 +60,36 @@ async function iamFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
 }
 
 const REASONS: Record<string, string> = {
-  permission_denied: "この操作の権限がありません。",
-  not_found: "見つかりませんでした。",
-  reserved: "運営者の画面のための設定は、ここからは変えられません。",
-  invalid_request: "入力を確かめてください。",
-  invalid_period: "終わりは、始まりと今より後にしてください。",
-  start_in_past: "始まりの日時が過ぎています。今すぐ止めるなら、始まる日を空にしてください。",
-  unknown_category: "この分類は使えません。画面を読み込み直してください。",
-  last_owner: "最後の realm:owner は、停止することも、権限を外すこともできません。",
+  permission_denied: t("この操作の権限がありません。"),
+  not_found: t("見つかりませんでした。"),
+  reserved: t("運営者の画面のための設定は、ここからは変えられません。"),
+  invalid_request: t("入力を確かめてください。"),
+  invalid_period: t("終わりは、始まりと今より後にしてください。"),
+  start_in_past: t("始まりの日時が過ぎています。今すぐ止めるなら、始まる日を空にしてください。"),
+  unknown_category: t("この分類は使えません。画面を読み込み直してください。"),
+  last_owner: t("最後の realm:owner は、停止することも、権限を外すこともできません。"),
   invalid_client_metadata:
-    "アプリの内容を確かめてください。URL は https（手元の開発では http://localhost など）で、# を含められません。選んだ機能がこのサーバーで動いていないときも、登録できません。",
-  no_client_secret: "このアプリは秘密の値を使いません。",
-  invalid_app_access: "使える相手を確かめてください。無い相手は選べません。合わせて 200 までです。",
-  org_disabled: "このサーバーでは、会社の機能（org）が動いていません。",
-  invalid_org_name: "会社の名前を確かめてください。",
-  personal_org: "個人用の会社には、この操作はできません。",
-  org_deleted: "この会社は削除されています。",
-  deletion_not_scheduled: "削除の予定はありません。",
-  invalid_email: "メールアドレスを確かめてください。",
-  user_not_found: "その相手は見つかりませんでした。",
-  ambiguous_email: "確認の済んでいないメールアドレスを持つユーザーです。取り違えないように、ユーザー ID で指定してください。",
-  invalid_principal: "渡す相手が見つからないか、この相手には渡せません。",
-  unknown_role: "このロールは渡せません。画面を読み込み直してください。",
-  role_exists: "同じ名前のロールがあります。",
-  binding_exists: "同じ権限を、もう渡してあります。",
-  invalid_name: "名前を確かめてください。realm:・org:・system: で始まる名前は使えません。",
-  invalid_permission: "権限の形を確かめてください。users:read のように、対象と操作を : でつなぎます。",
-  unknown_permission: "登録されていない権限が入っています。",
-  invalid_validity: "期限は、今より後にしてください。",
-  invalid_json: "公開鍵を JSON として読めませんでした。",
-  passkey_required: "管理の操作には、この iam に登録した passkey でのログインが要ります。",
+    t("アプリの内容を確かめてください。URL は https（手元の開発では http://localhost など）で、# を含められません。選んだ機能がこのサーバーで動いていないときも、登録できません。"),
+  no_client_secret: t("このアプリは秘密の値を使いません。"),
+  invalid_app_access: t("使える相手を確かめてください。無い相手は選べません。合わせて 200 までです。"),
+  org_disabled: t("このサーバーでは、会社の機能（org）が動いていません。"),
+  invalid_org_name: t("会社の名前を確かめてください。"),
+  personal_org: t("個人用の会社には、この操作はできません。"),
+  org_deleted: t("この会社は削除されています。"),
+  deletion_not_scheduled: t("削除の予定はありません。"),
+  invalid_email: t("メールアドレスを確かめてください。"),
+  user_not_found: t("その相手は見つかりませんでした。"),
+  ambiguous_email: t("確認の済んでいないメールアドレスを持つユーザーです。取り違えないように、ユーザー ID で指定してください。"),
+  invalid_principal: t("渡す相手が見つからないか、この相手には渡せません。"),
+  unknown_role: t("このロールは渡せません。画面を読み込み直してください。"),
+  role_exists: t("同じ名前のロールがあります。"),
+  binding_exists: t("同じ権限を、もう渡してあります。"),
+  invalid_name: t("名前を確かめてください。realm:・org:・system: で始まる名前は使えません。"),
+  invalid_permission: t("権限の形を確かめてください。users:read のように、対象と操作を : でつなぎます。"),
+  unknown_permission: t("登録されていない権限が入っています。"),
+  invalid_validity: t("期限は、今より後にしてください。"),
+  invalid_json: t("公開鍵を JSON として読めませんでした。"),
+  passkey_required: t("管理の操作には、この iam に登録した passkey でのログインが要ります。"),
 };
 
 export const api = createClient(consoleBase + "/api/v1/admin", {

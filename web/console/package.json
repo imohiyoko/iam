@@ -8,11 +8,11 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "node scripts/prebuild.mjs && tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit"
+    "build": "node scripts/prebuild.mjs && node ../scripts/i18n.mjs && tsc --noEmit && vite build",
+    "typecheck": "node ../scripts/i18n.mjs && tsc --noEmit"
   },
   "dependencies": {
-    "@imohiyoko/ui": "https://github.com/imohiyoko/imohiyoko-ui/releases/download/v0.3.1/imohiyoko-ui-0.3.1.tgz",
+    "@imohiyoko/ui": "https://github.com/imohiyoko/imohiyoko-ui/releases/download/v0.4.0/imohiyoko-ui-0.4.0.tgz",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

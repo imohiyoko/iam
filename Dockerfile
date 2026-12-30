@@ -12,6 +12,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
 WORKDIR /src/web/console
 COPY web/console/package.json web/console/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY web/scripts/ /src/web/scripts/
 COPY web/account/ /src/web/account/
 COPY web/console/ /src/web/console/
 RUN cd /src/web/account && npm run build && cd /src/web/console && npm run build
