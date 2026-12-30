@@ -166,6 +166,7 @@ dump.jsonl には暗号化した個人情報が入る。移行が終わったら
 | SIEM にイベントが届かない | EventSink の送り先の障害 | 送り先を復旧する。outbox に溜まり、復旧後に送られる（少なくとも1回。イベント ID で重複を除く） |
 | 通知が届かない | Notifier の送り先の障害 | 同上（outbox から再送する）。`smtp` では、アプリケーションログの `notifier smtp:` の行（接続・TLS・認証の失敗と応答の番号）と、監査ログの `notification.undeliverable` の `reason` を見る。復旧すると 1 分以内に送り直す。期限の過ぎたコードとリンクは送らない |
 | 起動を拒否する（ledger does not match binary） | 台帳とバイナリの構成が合わない | 前のバイナリに戻すか、`iam features plan` で手順を確かめる |
+| 起動を拒否する（the key store does not hold the master key this storage was written with） | KeyStore の鍵が、DB を書いたときのものと違う（別の環境の鍵、バックアップの取り違え） | その DB を使っていた KeyStore に戻す。新しい鍵を作って起動しない |
 | 起動を拒否する（鍵） | KeyStore を読めない | 鍵のファイルの権限（0600）と環境変数を確かめ、バックアップから戻す。KMS で包んでいれば、KMS に届くか、復号の権限があるか、設定の `key` が包んだ鍵と同じかを確かめる（2章） |
 | `storage import` が監査ログの検証で失敗する | 監査ログの改ざん、書き出しの破損、または移行先の KeyStore に監査の鍵（`audit_keys`）・`audit_unkeyed_until` が無い | 監査の鍵が無いなら、移行元と同じ `audit_keys`・`current_audit_key`・`audit_unkeyed_until` を移行先に置き、移行先の Storage を空に戻して `storage import` をやり直す（取り込みは空の Storage にしかできない）。破損なら書き出しをやり直す。改ざんならインシデントとして扱い、SIEM の記録と照らし合わせる |
 | 運営者のアカウントの乗っ取りが疑われる | ― | 別の owner が管理 API で停止（`security_risk`）し、全認証情報と全セッションを無効化する（`POST /v1/admin/users/{id}/credentials:revoke-all`）。運営者がいなければ `iam operator create` で作り直す |

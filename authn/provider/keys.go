@@ -14,6 +14,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -82,11 +83,20 @@ func (k *Keys) Advertised(ctx context.Context, tx port.Tx, realmID string) ([]st
 
 func sealPurpose(kid string) string { return "signing_key\x00" + kid }
 
-// Ensure は realm に、アルゴリズムごとの使っている鍵が無ければ作る。
+// Ensure は realm に、アルゴリズムごとの使っている鍵が無ければ作る。使っている鍵の秘密を今の KeyStore で開けなければ失敗する。
+// 違う KeyStore のまま起動すると、今までのデータは読めず、新しいデータは別の鍵で書かれて混ざるため（バックアップから戻したときなど）。
 func (k *Keys) Ensure(ctx context.Context, tx port.Tx, realmID string) error {
 	ks, err := tx.SigningKeys().List(ctx, realmID)
 	if err != nil {
 		return err
+	}
+	for _, x := range ks {
+		if x.RetiredAt != nil {
+			continue
+		}
+		if _, err := k.Crypter.Open(ctx, sealPurpose(x.ID), x.Private); err != nil {
+			return fmt.Errorf("provider: cannot open signing key %s: the key store does not hold the master key this storage was written with: %w", x.ID, err)
+		}
 	}
 	for _, alg := range k.Algs() {
 		if !slices.ContainsFunc(ks, func(x port.SigningKey) bool { return x.Alg == alg && x.RetiredAt == nil }) {

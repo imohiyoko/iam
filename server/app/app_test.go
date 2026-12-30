@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -66,6 +68,42 @@ func newEnv(t *testing.T) *env {
 		// フィーチャー bot_protection を有効にするテストのため（ADR 0105）。
 		BotVerifier: botdev.Verifier{Token: testBotToken},
 	}}
+}
+
+// DB を書いたときと違う KeyStore では起動しない（新しい鍵のデータが混ざるのを防ぐ）。マスター鍵を足して切り替えた KeyStore では起動する。
+func TestStartupRejectsForeignKeyStore(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	keys, err := keyfile.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := keyfile.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := func(k keyfile.Keys) error {
+		ks, err := keyfile.FromKeys(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.deps.KeyStore = ks
+		_, err = New(ctx, e.cfg, e.deps, nil)
+		return err
+	}
+	if err := start(keys); err != nil {
+		t.Fatal(err)
+	}
+	if err := start(other); err == nil || !strings.Contains(err.Error(), "key store does not hold the master key") {
+		t.Fatalf("foreign key store: %v", err)
+	}
+	rotated := keys
+	rotated.MasterKeys = maps.Clone(keys.MasterKeys)
+	rotated.CurrentMasterKey = other.CurrentMasterKey
+	rotated.MasterKeys[other.CurrentMasterKey] = other.MasterKeys[other.CurrentMasterKey]
+	if err := start(rotated); err != nil {
+		t.Fatalf("rotated master key: %v", err)
+	}
 }
 
 // 台帳にあるがバイナリに無いフィーチャーのデータがあると、起動を拒否する（roadmap M0 の完了条件）。
