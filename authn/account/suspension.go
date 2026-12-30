@@ -71,6 +71,8 @@ type Suspend struct {
 	Scheduled bool
 	// EndsAt は nil なら無期限。
 	EndsAt *time.Time
+	// Duration は 0 でなければ、始まりからの長さ（EndsAt の代わり。両方は渡さない。ADR 0164）。
+	Duration time.Duration
 	// ExternalRef は外部のシステムの参照。同じ対象・種別・参照の停止があれば、新しく作らずそれを返す（冪等）。
 	ExternalRef string
 	// Scope は適用範囲（ADR 0130）。ゼロ値なら全体。範囲を限れるのはユーザーの停止だけ。Clients は連携先の公開の
@@ -139,7 +141,14 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 	if in.StartsAt != nil && in.StartsAt.After(now) {
 		start = *in.StartsAt
 	}
-	if in.EndsAt != nil && (!in.EndsAt.After(start) || !in.EndsAt.After(now)) {
+	if in.Duration != 0 {
+		if in.EndsAt != nil || in.Duration < 0 {
+			return port.Suspension{}, false, ErrInvalidPeriod
+		}
+		end := start.Add(in.Duration)
+		in.EndsAt = &end
+	}
+	if in.EndsAt != nil && (!in.EndsAt.After(start) || !in.EndsAt.After(now) || in.EndsAt.UTC().Year() > 9999) { // RFC 3339 で書けない時刻は、保存すると読めなくなる
 		return port.Suspension{}, false, ErrInvalidPeriod
 	}
 	if in.ExternalRef != "" {

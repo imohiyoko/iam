@@ -100,14 +100,14 @@ func TestSetAndLogin(t *testing.T) {
 		{strings.Repeat("x", pwm.MaxLength+1), pwm.ErrTooLong},
 		{"password1234567890", pwm.ErrBreached},
 	} {
-		if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, c.pw, "", true, "", audit.Actor{}, ""); !errors.Is(err, c.want) {
+		if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, c.pw, "", true, "", audit.Actor{}, "", nil); !errors.Is(err, c.want) {
 			t.Errorf("set %q = %v, want %v", c.pw, err, c.want)
 		}
 	}
-	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, good, "", false, "", audit.Actor{}, ""); !errors.Is(err, pwm.ErrReauthRequired) {
+	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, good, "", false, "", audit.Actor{}, "", nil); !errors.Is(err, pwm.ErrReauthRequired) {
 		t.Fatalf("first set without recent auth = %v", err)
 	}
-	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, good, "", true, "", audit.Actor{}, ""); err != nil {
+	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, good, "", true, "", audit.Actor{}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	res, err := e.svc.Login(ctx, e.k.RealmID, password.Login{Email: "Alice@Example.com", Password: good})
@@ -128,10 +128,10 @@ func TestSetAndLogin(t *testing.T) {
 		}
 	}
 	// 変更には今のパスワードが要る。
-	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, "another long passphrase", "wrong", true, "", audit.Actor{}, ""); !errors.Is(err, pwm.ErrCurrentPassword) {
+	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, "another long passphrase", "wrong", true, "", audit.Actor{}, "", nil); !errors.Is(err, pwm.ErrCurrentPassword) {
 		t.Fatalf("change with wrong current = %v", err)
 	}
-	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, "another long passphrase", good, false, "", audit.Actor{}, ""); err != nil {
+	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, "another long passphrase", good, false, "", audit.Actor{}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.Login(ctx, e.k.RealmID, password.Login{Email: "alice@example.com", Password: good}); !errors.Is(err, errs.AuthenticationFailed) {
@@ -145,7 +145,7 @@ func TestLoginRateLimitedAndBreachWarning(t *testing.T) {
 	u := e.user(t, "bob@example.com")
 	// 設定の時は確認できなかった（障害）が、後で漏洩が分かった。
 	e.breach.fail = true
-	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, "password1234567890", "", true, "", audit.Actor{}, ""); err != nil {
+	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, "password1234567890", "", true, "", audit.Actor{}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	e.breach.fail = false
@@ -170,7 +170,7 @@ func TestRemove(t *testing.T) {
 	if err := e.svc.Remove(ctx, e.k.RealmID, u.ID, good, "", audit.Actor{}, ""); !errors.Is(err, password.ErrNoPassword) {
 		t.Fatalf("remove without password = %v", err)
 	}
-	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, good, "", true, "", audit.Actor{}, ""); err != nil {
+	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, good, "", true, "", audit.Actor{}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.svc.Remove(ctx, e.k.RealmID, u.ID, "wrong", "", audit.Actor{}, ""); !errors.Is(err, pwm.ErrCurrentPassword) {
@@ -204,12 +204,12 @@ func TestLoginDoesNotHideInfrastructureErrors(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	u := e.user(t, "dave@example.com")
-	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, good, "", true, "", audit.Actor{}, ""); err != nil {
+	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, good, "", true, "", audit.Actor{}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	// 正規化で 128 文字に縮んでも、入力が上限を超えれば設定できない（ログインで受け取れないため）。
 	decomposed := strings.Repeat("\u1100\u1161\u11A8", pwm.MaxLength)
-	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, decomposed, good, true, "", audit.Actor{}, ""); !errors.Is(err, pwm.ErrTooLong) {
+	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, decomposed, good, true, "", audit.Actor{}, "", nil); !errors.Is(err, pwm.ErrTooLong) {
 		t.Fatalf("set oversized input = %v", err)
 	}
 	// 上限を超える入力は照合せずに認証の失敗にする。
@@ -246,7 +246,7 @@ func TestSetAndRemoveRevokeOtherSessions(t *testing.T) {
 		return r
 	}
 	keep, other := issue(), issue()
-	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, good, "", true, keep, audit.Actor{}, ""); err != nil {
+	if _, err := e.svc.Set(ctx, e.k.RealmID, u.ID, good, "", true, keep, audit.Actor{}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if revoked(keep) || !revoked(other) {

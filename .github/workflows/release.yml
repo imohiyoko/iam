@@ -2,7 +2,7 @@ name: Release
 
 # タグ（v*）で公式イメージ（全部入り・最小構成）とバイナリを作り、署名・SBOM・provenance を付ける（design.md 13.8、ADR 0073）。
 
-# 版は CI の publish が出し、そのタグでここを動かす（VERSIONING.md）。やり直すときは、Actions の画面でタグを選んで動かす。
+# 版のタグは CI の publish が付け、そのタグでここを動かす（VERSIONING.md）。やり直すときは、Actions の画面でタグを選んで動かす。
 on:
   push:
     tags: ["v*"]
@@ -140,12 +140,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # CI の publish か Release の画面から版を出したときは、もう Release があるので、できたものを足すだけにする
-          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" --clobber dist/*
-          else
-            # 変更の記録（CHANGELOG.md）のこの版の部分を載せる
-            awk -v v="${GITHUB_REF_NAME}（" '/^## /{p = index($2, v) == 1; next} p' CHANGELOG.md >/tmp/notes.md
-            test -s /tmp/notes.md
-            gh release create "${GITHUB_REF_NAME}" --verify-tag --notes-file /tmp/notes.md dist/*
-          fi
+          # 出した Release は変えられない設定なので、ファイルを全部付けて一度に出す（gh が下書きに付けてから公開する）。
+          # 載せるのは変更の記録（CHANGELOG.md）のこの版の部分。相対リンクは、この版のファイルへのリンクにする
+          awk -v v="${GITHUB_REF_NAME}（" '/^## /{p = index($2, v) == 1; next} p' CHANGELOG.md |
+            sed -E "s#\]\(([^):]+)\)#](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/\1)#g" >/tmp/notes.md
+          grep -q '[^[:space:]]' /tmp/notes.md
+          gh release create "${GITHUB_REF_NAME}" --verify-tag --title "${GITHUB_REF_NAME}" --notes-file /tmp/notes.md dist/*

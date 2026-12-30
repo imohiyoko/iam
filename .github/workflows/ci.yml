@@ -220,6 +220,7 @@ jobs:
     permissions:
       contents: write
       actions: write # 版のタグで release.yml を動かす
-    uses: imohiyoko/imohiyoko-go/.github/workflows/publish.yml@eb11abe9758c841e73281a570e699b5c5491f4a1 # main
+    uses: imohiyoko/imohiyoko-go/.github/workflows/publish.yml@0fbed3434f71f00a7adb95a6ffb069bbd23e33bf # main
     with:
       dispatch: release.yml
+      tag_only: true # Release は release.yml がファイルを付けて出す（出した後には足せない）
