@@ -42,6 +42,8 @@ type texts struct {
 	PasskeySignIn, PasskeyPrompt, PasskeyRegister, PasskeySkip string
 	// PasskeyConfirm は2要素目の passkey の確認のボタン。UseTOTP は passkey を使えないときに認証アプリのコードへ切り替えるボタン。
 	PasskeyConfirm, UseTOTP string
+	// Password と、パスワードとメールのコードを切り替えるボタン（フィーチャー password）。
+	Password, UsePassword, UseCode string
 	// Messages は API のエラーのコードなどに対応する文言（JS が使う）。
 	Messages map[string]string
 }
@@ -54,7 +56,8 @@ var catalog = map[string]texts{
 		PasskeySignIn:   "Sign in with a passkey",
 		PasskeyPrompt:   "Register a passkey on this device. Administrator features require signing in with a passkey registered here.",
 		PasskeyRegister: "Register a passkey", PasskeySkip: "Not now", PasskeyConfirm: "Confirm with your passkey",
-		UseTOTP: "Use a code from your authenticator app instead",
+		UseTOTP:  "Use a code from your authenticator app instead",
+		Password: "Password", UsePassword: "Sign in with a password", UseCode: "Get a code by email instead",
 		Messages: map[string]string{ // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 			"done": "You are signed in.", "linked": "The account is linked.", "warnings": "You are signed in. Please review your account security.",
 			"authentication_failed": "Sign-in failed. Please try again.", "invalid_email": "Enter a valid email address.",
@@ -68,6 +71,7 @@ var catalog = map[string]texts{
 			"suspended.security_risk":    "This account is temporarily suspended for your security. Please follow the recovery steps or contact support.",
 			"suspended.billing":          "This account is suspended. Please check your contract or payment.",
 			"outside_validity":           "This account cannot be used at this time.",
+			"password_failed":            "The email address or password is incorrect.",
 			"passkey_failed":             "The passkey could not be used. Please try again.",
 			"passkey_required":           "Sign in with a passkey registered here to continue.",
 		},
@@ -79,7 +83,8 @@ var catalog = map[string]texts{
 		PasskeySignIn:   "passkey でログイン",
 		PasskeyPrompt:   "この端末に passkey を登録してください。管理の操作には、ここに登録した passkey でのログインが要ります。",
 		PasskeyRegister: "passkey を登録する", PasskeySkip: "あとで", PasskeyConfirm: "passkey で確認する",
-		UseTOTP: "代わりに認証アプリのコードを使う",
+		UseTOTP:  "代わりに認証アプリのコードを使う",
+		Password: "パスワード", UsePassword: "パスワードでログイン", UseCode: "代わりにメールでコードを受け取る",
 		Messages: map[string]string{ // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 			"done": "ログインしました。", "linked": "アカウントを連携しました。", "warnings": "ログインしました。アカウントの安全性を確認してください。",
 			"authentication_failed": "ログインできませんでした。もう一度お試しください。", "invalid_email": "正しいメールアドレスを入力してください。",
@@ -93,6 +98,7 @@ var catalog = map[string]texts{
 			"suspended.security_risk":    "安全のため、このアカウントは一時的に停止されています。復旧の手順に従うか、サポートにお問い合わせください。",
 			"suspended.billing":          "このアカウントは停止されています。契約やお支払いをご確認ください。",
 			"outside_validity":           "このアカウントは今は使えません。",
+			"password_failed":            "メールアドレスかパスワードが違います。",
 			"passkey_failed":             "passkey を使えませんでした。もう一度お試しください。",
 			"passkey_required":           "続けるには、ここに登録した passkey でログインしてください。",
 		},
@@ -145,6 +151,8 @@ type pageData struct {
 	SAMLResponse, RelayState string
 	// Passkey は passkey を使えるか（ログインのボタンと、リンクのあとの登録を出す）。
 	Passkey bool
+	// Password はメール + パスワードでログインできるか（フィーチャー password）。
+	Password bool
 }
 
 // lang は Accept-Language から対応する言語を選ぶ。対応するものが無ければ英語。
@@ -209,7 +217,7 @@ func (h *hosted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	l := lang(r)
 	d.Lang, d.Page, d.Base, d.T, d.Messages, d.ReturnTo = l, page, h.a.base, catalog[l], catalog[l].Messages, safeReturnTo(r.URL.Query().Get("return_to"))
-	d.Passkey = h.a.passkey() != nil
+	d.Passkey, d.Password = h.a.passkey() != nil, h.a.password != nil
 	if page == "login" {
 		var err error
 		if d.Connections, d.ConnectionTypes, err = h.connections(r.Context()); err != nil {

@@ -66,6 +66,18 @@ func TestHostedLoginPage(t *testing.T) {
 		!strings.Contains(w.Body.String(), "/v1/me/passkeys:finish") || !strings.Contains(w.Body.String(), "/v1/login/second-factor/passkey:start") {
 		t.Fatal("login.js lacks the passkey flows")
 	}
+	// パスワードの入力は、フィーチャー password が動いているときだけ出す。
+	for _, tc := range []struct {
+		env  *loginEnv
+		want bool
+	}{{l, false}, {newPasswordEnv(t), true}} {
+		w := tc.env.do(t, tc.env.a.PublicHandler(), "GET", "/login", nil)
+		for _, id := range []string{`id="use-password"`, `id="password-form"`, `autocomplete="current-password"`} {
+			if strings.Contains(w.Body.String(), id) != tc.want {
+				t.Fatalf("%s: want %v:\n%s", id, tc.want, w.Body)
+			}
+		}
+	}
 	for _, path := range []string{"/login/assets/login.html", "/login/assets/../app.go", "/login/nope"} {
 		if w := l.do(t, l.a.PublicHandler(), "GET", path, nil); w.Code != 404 {
 			t.Fatalf("%s: %d", path, w.Code)
