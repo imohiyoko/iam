@@ -30,7 +30,7 @@ func toClient(r db.AuthnClient) (port.Client, error) {
 		CIBAMode: r.CibaMode, CIBANotificationEndpoint: r.CibaNotificationEndpoint, DPoPBoundAccessTokens: r.DpopBoundAccessTokens != 0,
 		TLSBoundAccessTokens: r.TlsBoundAccessTokens != 0, TLSAuthField: r.TlsAuthField, TLSAuthValue: r.TlsAuthValue,
 		FAPI2: r.Fapi2SecurityProfile != 0, JWTAccessTokens: r.JwtAccessTokens != 0, OfflineAccess: r.OfflineAccess != 0,
-		OrgListing: r.OrgListing != 0}
+		OrgListing: r.OrgListing != 0, PKCEOptional: r.PkceOptional != 0}
 	if p.err != nil {
 		return port.Client{}, p.err
 	}
@@ -56,7 +56,7 @@ func (r clients) Create(ctx context.Context, c port.Client) error {
 		UpdatedAt: formatTime(c.UpdatedAt), TokenExchange: c.TokenExchange, CibaMode: c.CIBAMode, CibaNotificationEndpoint: c.CIBANotificationEndpoint,
 		RequirePar: boolInt(c.RequirePAR), DpopBoundAccessTokens: boolInt(c.DPoPBoundAccessTokens), TlsBoundAccessTokens: boolInt(c.TLSBoundAccessTokens),
 		TlsAuthField: c.TLSAuthField, TlsAuthValue: c.TLSAuthValue, Fapi2SecurityProfile: boolInt(c.FAPI2), JwtAccessTokens: boolInt(c.JWTAccessTokens),
-		OfflineAccess: boolInt(c.OfflineAccess), OrgListing: boolInt(c.OrgListing)}))
+		OfflineAccess: boolInt(c.OfflineAccess), OrgListing: boolInt(c.OrgListing), PkceOptional: boolInt(c.PKCEOptional)}))
 }
 
 func (r clients) Get(ctx context.Context, realmID, id string) (port.Client, error) {
@@ -91,7 +91,7 @@ func (r clients) Update(ctx context.Context, c port.Client) error {
 		CibaNotificationEndpoint: c.CIBANotificationEndpoint, RequirePar: boolInt(c.RequirePAR), DpopBoundAccessTokens: boolInt(c.DPoPBoundAccessTokens),
 		TlsBoundAccessTokens: boolInt(c.TLSBoundAccessTokens), TlsAuthField: c.TLSAuthField, TlsAuthValue: c.TLSAuthValue,
 		Fapi2SecurityProfile: boolInt(c.FAPI2), JwtAccessTokens: boolInt(c.JWTAccessTokens), OfflineAccess: boolInt(c.OfflineAccess),
-		OrgListing: boolInt(c.OrgListing), RealmID: c.RealmID, ID: c.ID})
+		OrgListing: boolInt(c.OrgListing), PkceOptional: boolInt(c.PKCEOptional), RealmID: c.RealmID, ID: c.ID})
 	return affected(n, err, "client")
 }
 

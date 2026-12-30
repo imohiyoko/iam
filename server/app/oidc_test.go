@@ -234,10 +234,6 @@ func TestOIDCAuthorizationCodeFlow(t *testing.T) {
 	if strings.Contains(l.out.String(), l.internalUserID(t, alice)) {
 		t.Fatal("internal user id leaked")
 	}
-	// 同じコードは2度使えない。
-	if status, out := p.exchange(t, code, nil); status != 400 || out["error"] != "invalid_grant" {
-		t.Fatalf("code reuse: %d %v", status, out)
-	}
 	if status, info := l.userinfo(t, tok["access_token"].(string)); status != 200 || info["sub"] != alice || info["email"] != "alice@example.com" {
 		t.Fatalf("userinfo: %d %v", status, info)
 	}
@@ -618,5 +614,142 @@ func TestOIDCRefreshIntrospectRevoke(t *testing.T) {
 	}
 	if strings.Contains(l.out.String(), l.internalUserID(t, alice)) {
 		t.Fatal("internal user id leaked")
+	}
+}
+
+// TestOIDCCodeReuse は認可コードの使い回し（RFC 6749 4.1.2、ADR 0168）：拒み、そのコードから出したトークンも失効させる。code_verifier の
+// 合わない要求（コードだけを知った者）では失効させない。
+func TestOIDCCodeReuse(t *testing.T) {
+	l := newLoginEnvWith(t, withIssuer, nil)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	p := l.registerRP(t, owner, map[string]any{"token_endpoint_auth_method": "client_secret"})
+	other := l.registerRP(t, owner, map[string]any{"token_endpoint_auth_method": "client_secret"})
+	code, cookie := p.login(t, "alice@example.com", nil)
+	status, tok := p.exchange(t, code, nil)
+	if status != 200 {
+		t.Fatalf("token: %d %v", status, tok)
+	}
+	used := func(want int, step string) {
+		t.Helper()
+		if status, _ := l.userinfo(t, tok["access_token"].(string)); status != want {
+			t.Fatalf("%s: userinfo %d, want %d", step, status, want)
+		}
+	}
+	other.verifier = p.verifier
+	if status, out := other.exchange(t, code, nil); status != 400 || out["error"] != "invalid_grant" {
+		t.Fatalf("other client: %d %v", status, out)
+	}
+	used(200, "other client")
+	if status, out := p.exchange(t, code, url.Values{"code_verifier": {strings.Repeat("a", 43)}}); status != 400 || out["error"] != "invalid_grant" {
+		t.Fatalf("wrong verifier: %d %v", status, out)
+	}
+	used(200, "wrong verifier")
+	// 認可コードの期限が過ぎた後でも、記録が残っている間は見つける。
+	l.advance(5 * time.Minute)
+	for range 2 {
+		if status, out := p.exchange(t, code, nil); status != 400 || out["error"] != "invalid_grant" {
+			t.Fatalf("code reuse: %d %v", status, out)
+		}
+		used(401, "after reuse")
+	}
+	if status, out := p.refresh(t, tok["refresh_token"].(string)); status != 400 || out["error"] != "invalid_grant" {
+		t.Fatalf("refresh after code reuse: %d %v", status, out)
+	}
+	// 失効するのはそのコードの認可だけ。
+	if status, out := p.exchange(t, p.code(t, l.oidcDo(t, "GET", p.authorizeURL(nil), nil, cookie)), nil); status != 200 {
+		t.Fatalf("next login: %d %v", status, out)
+	}
+	n := 0
+	for _, e := range l.auditTypes(t) {
+		if e.Type == "oidc.code_reused" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("oidc.code_reused: %d", n)
+	}
+}
+
+// TestOIDCCancel はログイン画面でやめたとき（ADR 0168）：連携先に access_denied と state で戻り、預かった要求は使えなくなる。
+func TestOIDCCancel(t *testing.T) {
+	l := newLoginEnvWith(t, withIssuer, nil)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	p := l.registerRP(t, owner, map[string]any{"token_endpoint_auth_method": "client_secret"})
+	u := location(t, l.oidcDo(t, "GET", p.authorizeURL(nil), nil, ""))
+	back := u.Query().Get("return_to")
+	cancel := strings.Replace(back, oidcResume, oidcCancel, 1)
+	if w := l.oidcDo(t, "GET", u.RequestURI(), nil, ""); !strings.Contains(w.Body.String(), `href="`+cancel+`"`) {
+		t.Fatalf("login page has no cancel link: %s", w.Body)
+	}
+	// 連携先から来たのでなければ出さない。
+	if w := l.oidcDo(t, "GET", "/login?return_to=/account/", nil, ""); strings.Contains(w.Body.String(), `id="cancel"`) {
+		t.Fatal("cancel link without an authorization request")
+	}
+	cb := location(t, l.oidcDo(t, "GET", cancel, nil, ""))
+	if !strings.HasPrefix(cb.String(), p.redirect) || cb.Query().Get("error") != "access_denied" || cb.Query().Get("state") != p.state {
+		t.Fatalf("cancel: %s", cb)
+	}
+	_, cookie := l.login(t, "alice@example.com")
+	for _, path := range []string{back, cancel, oidcCancel} {
+		if w := l.oidcDo(t, "GET", path, nil, cookie); w.Code != http.StatusBadRequest || w.Header().Get("Location") != "" {
+			t.Fatalf("%s after cancel: %d %v", path, w.Code, w.Header())
+		}
+	}
+}
+
+// TestOIDCPKCEOptional は pkce_optional（ADR 0167）：外した機密の連携先だけが PKCE なしで通り、送ってきた PKCE は確かめる。
+func TestOIDCPKCEOptional(t *testing.T) {
+	l := newLoginEnvWith(t, withIssuer, nil)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	none := url.Values{"code_challenge": nil, "code_challenge_method": nil}
+	noVerifier := url.Values{"code_verifier": nil}
+
+	strict := l.registerRP(t, owner, map[string]any{"token_endpoint_auth_method": "client_secret"})
+	if u := location(t, l.oidcDo(t, "GET", strict.authorizeURL(none), nil, "")); u.Query().Get("error") != "invalid_request" {
+		t.Fatalf("PKCE is required by default: %s", u)
+	}
+	// 公開クライアントには外せない。
+	if status, out := l.adminDo(t, "POST", owner, "/v1/admin/clients", map[string]any{"name": "spa", "redirect_uris": []string{"https://spa.example.com/cb"},
+		"token_endpoint_auth_method": "none", "pkce_optional": true}); status != 400 || out["error"] != "invalid_client_metadata" {
+		t.Fatalf("public client: %d %v", status, out)
+	}
+
+	p := l.registerRP(t, owner, map[string]any{"token_endpoint_auth_method": "client_secret", "pkce_optional": true})
+	code, cookie := p.login(t, "alice@example.com", none)
+	if status, tok := p.exchange(t, code, noVerifier); status != 200 || tok["id_token"] == "" {
+		t.Fatalf("without PKCE: %d %v", status, tok)
+	}
+	next := func(extra url.Values) string {
+		t.Helper()
+		return p.code(t, l.oidcDo(t, "GET", p.authorizeURL(extra), nil, cookie))
+	}
+	for name, tc := range map[string]struct{ authorize, token url.Values }{
+		"challenge removed (downgrade)": {none, nil},
+		"verifier missing":              {nil, noVerifier},
+		"wrong verifier":                {nil, url.Values{"code_verifier": {strings.Repeat("x", 43)}}},
+	} {
+		if status, out := p.exchange(t, next(tc.authorize), tc.token); status != 400 || out["error"] != "invalid_grant" {
+			t.Fatalf("%s: %d %v", name, status, out)
+		}
+	}
+	if status, tok := p.exchange(t, next(nil), nil); status != 200 {
+		t.Fatalf("with PKCE: %d %v", status, tok)
+	}
+	// 片方だけ・plain は断る。
+	for name, extra := range map[string]url.Values{
+		"method only": {"code_challenge": nil}, "challenge only": {"code_challenge_method": nil}, "plain": {"code_challenge_method": {"plain"}},
+	} {
+		if u := location(t, l.oidcDo(t, "GET", p.authorizeURL(extra), nil, cookie)); u.Query().Get("error") != "invalid_request" {
+			t.Fatalf("%s: %s", name, u)
+		}
+	}
+	// コードを出した後に設定を戻せば、PKCE の無いコードは使えない。
+	code = next(none)
+	if status, out := l.adminDo(t, "PUT", owner, "/v1/admin/clients/"+p.clientID, map[string]any{"name": "rp", "redirect_uris": []string{p.redirect},
+		"token_endpoint_auth_method": "client_secret"}); status != 200 || out["pkce_optional"] != nil {
+		t.Fatalf("update: %d %v", status, out)
+	}
+	if status, out := p.exchange(t, code, noVerifier); status != 400 || out["error"] != "invalid_grant" {
+		t.Fatalf("after the setting is removed: %d %v", status, out)
 	}
 }

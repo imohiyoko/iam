@@ -1,0 +1,27 @@
+{
+  "accepted": [
+    {
+      "src": "WarnOnUnusableJwksKeys",
+      "msg": "unsupported key type (kty 'AKP')",
+      "reason": "JWKS に ML-DSA-65（耐量子の署名）の鍵も載せている。試験の本体がまだ読めないだけで、RP は知らない kty を無視する（RFC 7517 5）"
+    },
+    {
+      "src": "EnsureIdTokenDoesNotContainNonRequestedClaims",
+      "reason": "Org に入っている人の ID トークンに org_id を載せる（iam の拡張。ADR 0066）。載るのは org_id だけ"
+    },
+    {
+      "src": "EnsureIdTokenDoesNotContainEmailForScopeEmail",
+      "reason": "scope=email なら、UserInfo のほかに ID トークンにも email を載せる。UserInfo を呼ばない連携先のためで、OpenID Connect Core 5.4 は禁じていない"
+    },
+    {
+      "src": "VerifyScopesReturnedInUserInfoClaims",
+      "reason": "profile のうち updated_at を返さない。ほかは属性に対応付ければ返す（ADR 0127）。必須のクレームではない（OpenID Connect Core 5.3.2）"
+    },
+    {
+      "src": "EnsureUserInfoContainsName",
+      "msg": "name not found",
+      "modules": ["basic/oidcc-claims-essential", "formpost-basic/oidcc-claims-essential"],
+      "reason": "claims パラメーターで個別のクレームを求める要求を扱わない（Discovery に claims_parameter_supported を出さない）。クレームは scope で求める"
+    }
+  ]
+}

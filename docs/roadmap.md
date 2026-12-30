@@ -223,7 +223,7 @@ Group のネスト、Org 階層（M7）。
 - [x] 各フィーチャーの、データがある状態での有効化・無効化のテストが通る
 - [x] Quota の時刻つき判定（期間が重ならない人の枠の共有、将来の減少）のテストが並行実行でも通る
 - [ ] OpenID Foundation の適合試験（Basic OP 相当）に、[適合性メモ](oidc-conformance.md)の既知の差異以外で合格
-  （公開した環境で実行し、結果を適合性メモに追記する）
+  （手元と CI では、既知の差異だけになった。残りは、公開した環境で実行し、結果を適合性メモに追記すること）
 
 ---
 
@@ -829,8 +829,8 @@ realm ごとの規則で iam のユーザーに結び付く。
   realm で強いれば Discovery は強いる認証方式・アルゴリズムだけ
 - [x] 後から条件が崩れた連携先（送信者制約の無効化など）は認証で拒む（fail-closed）。監査ログ、無効化で設定を外す、
   memory・SQLite・PostgreSQL の契約テスト
-- FAPI 2.0 Message Signing（JAR・JARM・HTTP Message Signatures）、FAPI-CIBA、PS256 の ID トークン（RS256 のフィーチャーの後）、
-  OpenID Foundation の適合試験（FAPI 2.0 Security Profile Final）の実行と既知の差異の記録
+- FAPI 2.0 Message Signing（JAR・JARM・HTTP Message Signatures）、FAPI-CIBA、PS256 の ID トークン（RS256 のフィーチャーの後）
+- [x] OpenID Foundation の適合試験（FAPI 2.0 Security Profile Final。`private_key_jwt` と DPoP）の実行と[既知の差異](oidc-conformance.md)の記録
 #### Workload Identity Federation（ADR 0116）
 
 **ゴール**：CI・Kubernetes・クラウドのワークロードが、秘密を置かずに基盤の JWT をサービスアカウントのトークンに替えられる。

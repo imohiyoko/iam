@@ -52,7 +52,7 @@ type AuthRequest struct {
 	Scopes        []string `json:"scopes"`
 	State         string   `json:"state,omitempty"`
 	Nonce         string   `json:"nonce,omitempty"`
-	CodeChallenge string   `json:"code_challenge"` // S256 だけ
+	CodeChallenge string   `json:"code_challenge"` // S256 だけ。空は PKCE の無い要求（pkce_optional の連携先だけ。ADR 0167）
 	ResponseMode  string   `json:"response_mode,omitempty"`
 	// MaxAge は max_age（秒）。nil なら求めない。
 	MaxAge *uint `json:"max_age,omitempty"`
@@ -67,7 +67,9 @@ type AuthRequest struct {
 	// Org は認可要求の org（Org の公開 ID。ADR 0142）。空ならセッションの active な Org に向ける。
 	Org string `json:"org,omitempty"`
 	// FAPI2 は FAPI 2.0 Security Profile の連携先の要求（ADR 0117）。認可コードの寿命を FAPI2CodeTTL で切る。
-	FAPI2     bool      `json:"fapi2,omitempty"`
+	FAPI2 bool `json:"fapi2,omitempty"`
+	// Pushed は PAR で預かった要求の鍵（request_uri の秘密の SHA-256。ADR 0168）。認可コードを出すときに使用済みにする。
+	Pushed    string    `json:"pushed,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
 
@@ -218,6 +220,35 @@ func (f *Flow) Redeem(ctx context.Context, realmID, clientID, code, redirectURI,
 	return c, nil
 }
 
+// spentCodeTTL は、交換した認可コードの記録を残す時間（RFC 6749 4.1.2 が勧める認可コードの寿命の上限と同じ）。
+const spentCodeTTL = 10 * time.Minute
+
+// spent は交換した認可コードの記録。使い回しを見つけたときに、そのコードから作った認可を失効させる。
+type spent struct {
+	Code
+	GrantID string `json:"grant_id"`
+}
+
+// Spend は、認可コード code（中身は c）から認可 grantID を作ったことを記録する。
+func (f *Flow) Spend(ctx context.Context, code string, c Code, grantID string) error {
+	return f.put(ctx, digestKey("oidc:code_spent:v1:", code), codePurpose, spent{Code: c, GrantID: grantID}, spentCodeTTL)
+}
+
+// Spent は、使用済みの認可コードから作った認可の ID を返す。連携先・戻り先・code_verifier が合わなければ空（コードだけを知った者が、
+// 正しい連携先の認可を失効させられないように、交換できたはずの要求だけを使い回しとみなす）。記録が無いか期限切れでも空。
+func (f *Flow) Spent(ctx context.Context, realmID, clientID, code, redirectURI, verifier string) (string, error) {
+	b, ok, err := f.Cache.Get(ctx, digestKey("oidc:code_spent:v1:", code))
+	if err != nil || !ok {
+		return "", err
+	}
+	var s spent
+	if f.open(ctx, codePurpose, b, &s) != nil || s.RealmID != realmID || s.ClientID != clientID || s.RedirectURI != redirectURI ||
+		!VerifyPKCE(s.CodeChallenge, verifier) {
+		return "", nil
+	}
+	return s.GrantID, nil
+}
+
 // ValidPKCEValue は code_verifier と code_challenge の形（43〜128 文字の unreserved。RFC 7636 4.1）かを返す。
 func ValidPKCEValue(s string) bool {
 	if len(s) < 43 || len(s) > 128 {
@@ -232,8 +263,12 @@ func ValidPKCEValue(s string) bool {
 	return true
 }
 
-// VerifyPKCE は S256 の code_challenge に code_verifier が合うかを返す。
+// VerifyPKCE は S256 の code_challenge に code_verifier が合うかを返す。code_challenge の無いコードは、code_verifier も無いときだけ
+// 受ける（送ってきたなら、認可要求から code_challenge が抜かれている。RFC 9700 2.1.1 のダウングレードの防止）。
 func VerifyPKCE(challenge, verifier string) bool {
+	if challenge == "" {
+		return verifier == ""
+	}
 	if !ValidPKCEValue(verifier) {
 		return false
 	}

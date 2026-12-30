@@ -5868,6 +5868,11 @@ components:
             本人のアクセストークンを添えて `POST /oauth2/orgs` を呼び、本人が今入れる Org の一覧（`id`・`kind`・`name`）を読める（ADR 0143）。
             会社の名前とほかの所属先を連携先に見せることになるので、Org を選ぶ画面を持つ連携先だけに許す。フィーチャー `org` が
             動いているときだけ true にできる。認証の無い連携先（`none`）は呼べない。省けば false
+        pkce_optional:
+          type: boolean
+          description: |
+            PKCE の無い認可要求も受ける（ADR 0167）。PKCE に対応していない RP をつなぐときだけ true にする。機密の連携先だけで、
+            `fapi2_security_profile` とは一緒に使えない。送ってきた `code_challenge` は、true でも必ず確かめる（S256 だけ）。省けば false
     Client:
       type: object
       required: [client_id, name, redirect_uris, post_logout_redirect_uris, token_endpoint_auth_method, id_token_signed_response_alg, trust_level, created_at, updated_at]
@@ -5904,6 +5909,7 @@ components:
         jwt_access_tokens: { type: boolean, description: JWT のアクセストークン（RFC 9068）を出す連携先だけ true を返す（出さないなら省く） }
         offline_access: { type: boolean, description: offline_access を受ける連携先だけ true を返す（受けないなら省く） }
         org_listing: { type: boolean, description: 入れる Org の一覧を読める連携先だけ true を返す（読めないなら省く） }
+        pkce_optional: { type: boolean, description: PKCE の無い認可要求も受ける連携先だけ true を返す（求めるなら省く） }
         client_secret: { type: string, description: 作成と、認証方式を client_secret に変えたときだけ（1度だけ返す） }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }

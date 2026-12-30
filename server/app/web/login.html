@@ -85,6 +85,8 @@
 
   {{if .Recover}}<p id="recover" class="recover" hidden><a href="{{.Base}}/account/#/recover">{{.T.Recover}}</a></p>{{end}}
 
+  {{if .Cancel}}<p id="cancel" class="recover" hidden><a href="{{.Cancel}}">{{.T.Cancel}}</a></p>{{end}}
+
   <script type="application/json" id="messages">{{.Messages}}</script>
 </main>
 </body>

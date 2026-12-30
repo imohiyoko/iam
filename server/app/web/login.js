@@ -11,10 +11,13 @@
 
   // 復旧への入口（ADR 0163）は、本人が何かを入れる段でだけ出す。
   const recover = document.getElementById("recover");
+  // ログインをやめて連携先に戻るリンク（ADR 0168）。連携先からの認可要求で来たときだけある。
+  const cancel = document.getElementById("cancel");
 
   function show(step) {
     for (const s of document.querySelectorAll("[data-step]")) s.hidden = s.dataset.step !== step;
     if (recover) recover.hidden = !["email", "password", "totp", "passkey2"].includes(step);
+    if (cancel) cancel.hidden = !["email", "password", "code", "totp", "passkey2"].includes(step);
   }
 
   function say(code, isError) {

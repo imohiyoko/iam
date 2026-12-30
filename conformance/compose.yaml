@@ -1,0 +1,36 @@
+# OpenID Foundation の適合試験の本体（https://gitlab.com/openid/conformance-suite、MIT License）。
+# 版とダイジェストを固定する。上げるときは、試験の増減で expected.json が変わりうるので、結果を見てから上げる。
+name: iam-conformance
+services:
+  mongodb:
+    image: mongo:6.0.13@sha256:b415b12f638e2685d06c58ab7fb5943577c50fadec6d9340ef67d21aeac72070
+    tmpfs: ["/data/db", "/data/configdb"]
+  nginx:
+    image: ${SUITE_NGINX_IMAGE:-registry.gitlab.com/openid/conformance-suite/nginx:release-v5.3.6@sha256:71628b8fe29dabad0cb27ca73ba0a20689d9d0ffd56bf02b050fbff802e9cbe1}
+    ports: ["127.0.0.1:8443:8443", "127.0.0.1:8444:8444"]
+    volumes:
+      # イメージの自己署名の証明書は名前が合わず、iam から Back-Channel Logout を送れない。run.mjs が作った証明書に替える
+      - ${WORK_DIR:?}/tls.crt:/etc/ssl/certs/nginx-selfsigned.crt:ro
+      - ${WORK_DIR:?}/tls.key:/etc/ssl/private/nginx-selfsigned.key:ro
+    networks:
+      default:
+        aliases: [suite.localhost]
+    depends_on: [server]
+  server:
+    image: ${SUITE_IMAGE:-registry.gitlab.com/openid/conformance-suite:release-v5.3.6@sha256:d138e9c6001468a676446ae817573203f824788b85cda968b7a998428f887510}
+    environment:
+      BASE_URL: https://suite.localhost:8443
+      BASE_MTLS_URL: https://suite.localhost:8444
+      MONGODB_HOST: mongodb
+      SPRING_PROFILES_ACTIVE: dev
+      OIDC_GOOGLE_CLIENTID: unused
+      OIDC_GOOGLE_SECRET: unused
+      OIDC_GITLAB_CLIENTID: unused
+      OIDC_GITLAB_SECRET: unused
+      # 繋ぐ先は手元だけ。Docker の設定が渡すプロキシを使わない
+      HTTPS_PROXY: ""
+      HTTP_PROXY: ""
+      https_proxy: ""
+      http_proxy: ""
+    extra_hosts: ["iam.localhost:host-gateway"]
+    depends_on: [mongodb]

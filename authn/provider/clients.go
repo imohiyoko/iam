@@ -108,6 +108,8 @@ type ClientInput struct {
 	OfflineAccess bool
 	// OrgListing は本人の入れる Org の一覧を読める（フィーチャー org。ADR 0143）。
 	OrgListing bool
+	// PKCEOptional は PKCE の無い認可要求も受ける（機密の連携先だけ。ADR 0167）。
+	PKCEOptional bool
 }
 
 // ValidRedirectURI は連携先の URI に使えるか（絶対 URL、https か loopback の http、フラグメントと userinfo なし）を返す。
@@ -206,6 +208,9 @@ func (in ClientInput) normalize(deviceFlow, ciba, rs256 bool) (ClientInput, erro
 		}
 	} else if in.TLSAuthField != "" || in.TLSAuthValue != "" {
 		return in, invalidClient("tls_client_auth_* is only for tls_client_auth")
+	}
+	if in.PKCEOptional && in.AuthMethod == port.ClientAuthNone {
+		return in, invalidClient("pkce_optional requires a confidential client")
 	}
 	switch in.AuthMethod {
 	case port.ClientAuthSecret, port.ClientAuthNone, port.ClientAuthTLS:
@@ -315,6 +320,9 @@ func (c *Clients) record(ctx context.Context, tx port.Tx, realmID string, actor 
 	}
 	if cl.OrgListing {
 		details["org_listing"] = true
+	}
+	if cl.PKCEOptional {
+		details["pkce_optional"] = true
 	}
 	_, err := eventlog.Record(ctx, tx, c.Clock, audit.Event{Type: typ, Result: audit.ResultSuccess, RealmID: realmID, Actor: actor,
 		RequestID: requestID, Details: details})
@@ -434,7 +442,8 @@ func (c *Clients) Create(ctx context.Context, tx port.Tx, realmID string, in Cli
 		FrontchannelLogoutURI: in.FrontchannelLogoutURI, FrontchannelLogoutSessionRequired: in.FrontchannelLogoutSessionRequired,
 		DPoPBoundAccessTokens: in.DPoPBoundAccessTokens, TLSBoundAccessTokens: in.TLSBoundAccessTokens, TLSAuthField: in.TLSAuthField,
 		TLSAuthValue: in.TLSAuthValue, CIBAMode: in.CIBAMode, CIBANotificationEndpoint: in.CIBANotificationEndpoint,
-		RequirePAR: in.RequirePAR, FAPI2: in.FAPI2, JWTAccessTokens: in.JWTAccessTokens, OfflineAccess: in.OfflineAccess, OrgListing: in.OrgListing, CreatedAt: now, UpdatedAt: now}
+		RequirePAR: in.RequirePAR, FAPI2: in.FAPI2, JWTAccessTokens: in.JWTAccessTokens, OfflineAccess: in.OfflineAccess, OrgListing: in.OrgListing,
+		PKCEOptional: in.PKCEOptional, CreatedAt: now, UpdatedAt: now}
 	if err := c.checkFAPI2(cl, port.Client{}); err != nil {
 		return port.Client{}, "", err
 	}
@@ -491,7 +500,7 @@ func (c *Clients) Update(ctx context.Context, tx port.Tx, cl port.Client, in Cli
 	cl.DPoPBoundAccessTokens, cl.TLSBoundAccessTokens = in.DPoPBoundAccessTokens, in.TLSBoundAccessTokens
 	cl.TLSAuthField, cl.TLSAuthValue, cl.FAPI2 = in.TLSAuthField, in.TLSAuthValue, in.FAPI2
 	cl.JWTAccessTokens = in.JWTAccessTokens
-	cl.OfflineAccess, cl.OrgListing = in.OfflineAccess, in.OrgListing
+	cl.OfflineAccess, cl.OrgListing, cl.PKCEOptional = in.OfflineAccess, in.OrgListing, in.PKCEOptional
 	if cl.AuthMethod == port.ClientAuthNone {
 		// 公開クライアントには交換を許さない（ADR 0099）。
 		cl.TokenExchange = nil

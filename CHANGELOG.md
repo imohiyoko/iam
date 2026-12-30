@@ -8,6 +8,14 @@
 - **変更**：メトリクス `iam_storage_transaction_wait_seconds`・`iam_storage_transaction_duration_seconds`・`iam_storage_transactions_in_flight` に、ラベル `kind`（`write`・`read`）を足した。アラートは [docs/prometheus-alerts.yaml](docs/prometheus-alerts.yaml) のものに替える
 - **変更**：保存先のポート（`port.Storage`・`entitlements.Store`）に、読むだけのトランザクション `View` を足した。アダプタを自分で作っているなら実装が要る
 
+- OpenID Foundation の公式の適合試験を `conformance/` で動かせるようにし、見つかった不適合を直した（[docs/oidc-conformance.md](docs/oidc-conformance.md)、ADR 0167・0168）
+- PKCE を送れない RP を繋げるよう、機密の連携先ごとに PKCE の必須を外せるようにした（`pkce_optional`。既定は必須のまま）
+- ログイン画面から、ログインせずに連携先に戻れるようにした（`access_denied`）。ログイン画面のテンプレートを差し替えているなら、`{{.Cancel}}` のリンクを足すと出る
+- 使用済みの認可コードがもう一度来たら、そのコードから出したトークンも失効させ、監査ログに `oidc.code_reused` を残すようにした
+- PAR の `request_uri` を、認可コードを出すまで何度でも開けるようにした。ログイン画面を再読み込みしてもログインを続けられる
+- `request` と、受けない `request_uri` のエラーを、画面ではなく連携先の `redirect_uri` に返すようにした
+- **変更**：FAPI 2.0 の連携先の client assertion は、`aud` が issuer と同じ 1 つの文字列のときだけ受ける（最終版 5.3.2.1）。エンドポイントの URL や配列を入れている連携先は、issuer に直す
+
 ## v0.1.1（2026-12-30）
 
 - ロック（停止）を、パスワードの変更で本人が外せるようにした（`self_release` の `password_changed`）。長さを `duration_seconds` で秒から指定できるようにした

@@ -89,6 +89,7 @@ type AuthnClient struct {
 	JwtAccessTokens                   int64
 	OfflineAccess                     int64
 	OrgListing                        int64
+	PkceOptional                      int64
 }
 
 type AuthnConnection struct {
