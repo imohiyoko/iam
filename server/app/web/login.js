@@ -269,8 +269,9 @@
     });
     passwordForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const submit = passwordForm.querySelector("button[type=submit]");
-      submit.disabled = true; // 照合には時間がかかるので、続けて押して回数の制限を使い切らせない
+      // 照合には時間がかかる。続けて押して回数の制限を使い切ることと、途中で方式を切り替えることを防ぐ。
+      const buttons = [passwordForm.querySelector("button[type=submit]"), document.getElementById("use-code")];
+      for (const b of buttons) b.disabled = true;
       say("", false);
       let r;
       try {
@@ -278,7 +279,7 @@
       } catch (_) {
         return say("error", true);
       } finally {
-        submit.disabled = false;
+        for (const b of buttons) b.disabled = false;
       }
       password.value = "";
       if (!r.ok) {
