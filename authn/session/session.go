@@ -9,7 +9,6 @@
 package session
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -882,14 +881,6 @@ type cached struct {
 // 「認証情報が無い」と読まないよう、名前空間を分ける（ADR 0126）。
 func cacheKey(realmID, sessionID string) string { return "session:v2:" + realmID + ":" + sessionID }
 
-// markKey は検証の途中の印のキー。forget が検証結果のキャッシュと一緒に消す。
-func markKey(realmID, sessionID string) string {
-	return "session:validating:v1:" + realmID + ":" + sessionID
-}
-
-// markTTL は印を残す時間。検証がこれより長くかかれば、結果をキャッシュしない。
-const markTTL = time.Minute
-
 // Validate はトークンを検証する。使えないセッションは ErrInvalid（理由はログにだけ出す）。
 // ストレージの障害では ErrInvalid 以外のエラーを返す（呼び出し側は Cookie を消さない）。
 func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validated, error) {
@@ -911,12 +902,21 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 		}
 	}
 
-	// 判定は読むだけのトランザクションで行い、書き込みの順番を待つのは最後の Touch だけにする（ADR 0166）。失効や停止は判定の間にも
-	// 確定できるので、読む前に印を置き、forget に消されていなければ判定をキャッシュする（消した後に古い判定を書き戻さない）。
-	mark := []byte(rand.Text())
-	markErr := m.Cache.Set(ctx, markKey(realmID, sid), mark, markTTL)
-	var c cached
+	// 無いセッションと違う秘密は、読むだけのトランザクションで断る。でたらめなトークンに書き込みの順番を使わせない。
+	// 使えるかの判定は、失効や停止と前後が決まるように、下の Tx の中で行う（ADR 0166）。
 	err := m.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
+		s, err := tx.Sessions().Get(ctx, realmID, sid)
+		if err == nil && subtle.ConstantTimeCompare(s.TokenHash, hash) != 1 {
+			return rejected("token mismatch")
+		}
+		return err
+	})
+	if err != nil {
+		return Validated{}, m.invalid(ctx, sid, err)
+	}
+
+	var c cached
+	err = m.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		s, err := tx.Sessions().Get(ctx, realmID, sid)
 		if err != nil {
 			return err
@@ -926,6 +926,10 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 		}
 		next, u, lim, err := m.check(ctx, tx, s, now)
 		if err != nil {
+			return err
+		}
+		// 無操作の期限を延ばす。書き込みはキャッシュに外れたとき（最大でも ValidityMaxDelay ごと）だけ。
+		if err := tx.Sessions().Touch(ctx, realmID, sid, now); err != nil {
 			return err
 		}
 		if lim.IdleTimeout > 0 {
@@ -959,34 +963,26 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 			ActiveOrgID: s.ActiveOrgID, OrgUnavailable: slices.Compact(orgUnavailable), MaxAuthAge: lim.MaxAuthAge, AuthMethods: s.AuthMethods, AuthenticatedAt: s.AuthenticatedAt, AuthCredentialIDs: s.AuthCredentialIDs, CreatedAt: s.CreatedAt, NextCheck: next, Restriction: s.Restriction}
 		return nil
 	})
-	if err == nil {
-		// 無操作の期限を延ばす。書き込みはキャッシュに外れたとき（最大でも ValidityMaxDelay ごと）だけ。
-		// 最後の利用の時刻は進むだけなので、判定の後に並行した利用や失効があっても、それを取り消さない。
-		err = m.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error { return tx.Sessions().Touch(ctx, realmID, sid, now) })
-	}
-	if errors.Is(err, errRejected) || errors.Is(err, errs.NotFound) {
-		m.logger().DebugContext(ctx, "session rejected", "session_id", sid, "reason", err.Error())
-		return Validated{}, ErrInvalid
-	}
 	if err != nil {
-		return Validated{}, errs.Wrap(errs.KindUnavailable, err, "session: validate")
+		return Validated{}, m.invalid(ctx, sid, err)
 	}
 	if ttl := c.NextCheck.Sub(now); ttl > 0 {
-		b, err := json.Marshal(c)
-		if err == nil {
-			err = markErr
-		}
-		if err == nil {
-			var got []byte
-			if got, _, err = m.Cache.Take(ctx, markKey(realmID, sid)); err == nil && bytes.Equal(got, mark) {
-				err = m.Cache.Set(ctx, key, b, ttl)
+		if b, err := json.Marshal(c); err == nil {
+			if err := m.Cache.Set(ctx, key, b, ttl); err != nil {
+				m.logger().WarnContext(ctx, "session cache write failed", "session_id", sid, "error", err)
 			}
-		}
-		if err != nil {
-			m.logger().WarnContext(ctx, "session cache write failed", "session_id", sid, "error", err)
 		}
 	}
 	return m.validated(realmID, sid, c, now), nil
+}
+
+// invalid は検証の誤りを返す。使えないセッションは ErrInvalid、保存先の障害はそれ以外。
+func (m *Manager) invalid(ctx context.Context, sid string, err error) error {
+	if errors.Is(err, errRejected) || errors.Is(err, errs.NotFound) {
+		m.logger().DebugContext(ctx, "session rejected", "session_id", sid, "reason", err.Error())
+		return ErrInvalid
+	}
+	return errs.Wrap(errs.KindUnavailable, err, "session: validate")
 }
 
 func (m *Manager) validated(realmID, sid string, c cached, now time.Time) Validated {
@@ -1610,11 +1606,8 @@ func (m *Manager) EndUserTx(ctx context.Context, tx port.Tx, realmID, userID, re
 // forget はキャッシュを消す（ベストエフォート。失敗しても TTL で上限内に反映される。5.3）。
 // Storage に書いた後に呼ぶ。
 func (m *Manager) forget(ctx context.Context, realmID, sessionID string) {
-	// 印を先に消す。逆の順だと、キャッシュを消した後に、途中の検証が印を確かめて古い判定を書ける。
-	for _, k := range []string{markKey(realmID, sessionID), cacheKey(realmID, sessionID)} {
-		if err := m.Cache.Delete(ctx, k); err != nil {
-			m.logger().WarnContext(ctx, "session cache delete failed", "session_id", sessionID, "error", err)
-		}
+	if err := m.Cache.Delete(ctx, cacheKey(realmID, sessionID)); err != nil {
+		m.logger().WarnContext(ctx, "session cache delete failed", "session_id", sessionID, "error", err)
 	}
 }
 
