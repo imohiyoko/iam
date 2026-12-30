@@ -4486,7 +4486,7 @@ components:
             解除のリンクが届く（ADR 0130）。ロックより前に登録した認証手段でのログインに限る。
         release_triggers:
           type: array
-          description: "`next: remediation` のとき、ロックを外せるきっかけ（`passkey_registered`、`request`、連携先のもの）"
+          description: "`next: remediation` のとき、ロックを外せるきっかけ（`passkey_registered`、`password_changed`、`request`、連携先のもの）。`password_changed` はこのセッションではなく復旧で行う"
           items: { type: string }
         second_factor_methods:
           type: array

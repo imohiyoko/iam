@@ -3,8 +3,10 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
+	"github.com/imohiyoko/iam/authn/lockrelease"
 	pwm "github.com/imohiyoko/iam/authn/method/password"
 	"github.com/imohiyoko/iam/authn/password"
 	"github.com/imohiyoko/iam/authz/role"
@@ -78,12 +80,23 @@ func (s publicServer) SetMyPassword(ctx context.Context, req publicapi.SetMyPass
 	if au.Restriction != port.RestrictionRecovery && !recent && !s.meets(ctx, au, role.ActionMePassword) {
 		return publicapi.SetMyPassword401JSONResponse{UnauthenticatedJSONResponse: reauthRequired()}, nil
 	}
+	// パスワードの変更で本人が解除できるロックがあれば、解除のリンクを送る（ADR 0164）。パスワードだけのログインでは送らない。
+	var changed password.Changed
+	if !onlyPassword(au.AuthMethods) {
+		changed = func(ctx context.Context, tx port.Tx) error {
+			u, err := tx.Users().Get(ctx, s.a.realm.ID, au.PrincipalID)
+			if err != nil {
+				return err
+			}
+			return s.a.lockReleaseTrigger(ctx, tx, u, lockrelease.TriggerPasswordChanged)
+		}
+	}
 	var err error
 	if au.Restriction == port.RestrictionRecovery {
 		// 復旧では今のパスワードを求めない（忘れたときの再設定。4.12）。
-		_, err = s.a.password.Reset(ctx, s.a.realm.ID, au.PrincipalID, req.Body.Password, au.Actor(), requestID(ctx))
+		_, err = s.a.password.Reset(ctx, s.a.realm.ID, au.PrincipalID, req.Body.Password, au.Actor(), requestID(ctx), changed)
 	} else {
-		_, err = s.a.password.Set(ctx, s.a.realm.ID, au.PrincipalID, req.Body.Password, deref(req.Body.CurrentPassword), recent, au.SessionID, au.Actor(), requestID(ctx))
+		_, err = s.a.password.Set(ctx, s.a.realm.ID, au.PrincipalID, req.Body.Password, deref(req.Body.CurrentPassword), recent, au.SessionID, au.Actor(), requestID(ctx), changed)
 	}
 	if ex, ok := errors.AsType[*ratelimit.ExceededError](err); ok {
 		return publicapi.SetMyPassword429JSONResponse{RateLimitedJSONResponse: rateLimited(ex)}, nil
@@ -99,6 +112,11 @@ func (s publicServer) SetMyPassword(ctx context.Context, req publicapi.SetMyPass
 		return nil, err
 	}
 	return publicapi.SetMyPassword204Response{}, nil
+}
+
+// onlyPassword は、ログインに使った方式がパスワードだけか（分からないときも真）。
+func onlyPassword(amr []string) bool {
+	return !slices.ContainsFunc(amr, func(m string) bool { return m != pwm.AMR })
 }
 
 func (s publicServer) RemoveMyPassword(ctx context.Context, req publicapi.RemoveMyPasswordRequestObject) (publicapi.RemoveMyPasswordResponseObject, error) {

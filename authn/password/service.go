@@ -60,6 +60,9 @@ type Result struct {
 	UserID  string // 公開のユーザー ID
 }
 
+// Changed は、パスワードを変えたのと同じトランザクションで行う処理。
+type Changed func(ctx context.Context, tx port.Tx) error
+
 // Login はメールとパスワードで照合し、セッションを発行する（汎用の `/v1/login/methods/password` と同じ処理を、フロー無しの
 // 1回の要求で行う）。失敗は ErrAuthFailed（回数の上限を超えれば *ratelimit.ExceededError、警告の deny・停止・有効期間の外なら
 // errs.Denial）。基盤の障害はそのまま返す。
@@ -78,18 +81,21 @@ func (s *Service) Login(ctx context.Context, realmID string, in Login) (Result, 
 // Set はユーザー（内部 ID）のパスワードを設定する。既にあれば current と照合して置き換える。初めての設定は
 // 直近の認証（recentAuth）を求める。同じトランザクションで keepSession 以外のセッションを失効させる（5.2）。
 // 長さと漏洩の確認で拒否すれば pwm.ErrTooShort・ErrTooLong・ErrBreached。
-func (s *Service) Set(ctx context.Context, realmID, userID, newPassword, current string, recentAuth bool, keepSession string, actor audit.Actor, requestID string) (port.Credential, error) {
+//
+// changed は nil でなければ、前のパスワードと違うものに変えたときに、同じトランザクションで呼ぶ（初めての設定では呼ばない）。
+func (s *Service) Set(ctx context.Context, realmID, userID, newPassword, current string, recentAuth bool, keepSession string, actor audit.Actor, requestID string, changed Changed) (port.Credential, error) {
 	return s.set(ctx, realmID, userID, map[string]string{"password": newPassword, "current_password": current},
-		credential.EnrollOptions{RecentAuth: recentAuth}, keepSession, actor, requestID)
+		credential.EnrollOptions{RecentAuth: recentAuth}, keepSession, actor, requestID, changed)
 }
 
 // Reset は今のパスワードを求めずに置き換える。アカウントの復旧（復旧専用のセッション。4.12）でだけ使う。
 // セッションは失効させない（復旧の完了のときに全セッションを失効させる）。
-func (s *Service) Reset(ctx context.Context, realmID, userID, newPassword string, actor audit.Actor, requestID string) (port.Credential, error) {
-	return s.set(ctx, realmID, userID, map[string]string{"password": newPassword}, credential.EnrollOptions{Recovery: true, RecentAuth: true}, "", actor, requestID)
+// changed は Set と同じ。
+func (s *Service) Reset(ctx context.Context, realmID, userID, newPassword string, actor audit.Actor, requestID string, changed Changed) (port.Credential, error) {
+	return s.set(ctx, realmID, userID, map[string]string{"password": newPassword}, credential.EnrollOptions{Recovery: true, RecentAuth: true}, "", actor, requestID, changed)
 }
 
-func (s *Service) set(ctx context.Context, realmID, userID string, in map[string]string, o credential.EnrollOptions, keepSession string, actor audit.Actor, requestID string) (port.Credential, error) {
+func (s *Service) set(ctx context.Context, realmID, userID string, in map[string]string, o credential.EnrollOptions, keepSession string, actor audit.Actor, requestID string, changed Changed) (port.Credential, error) {
 	p, err := json.Marshal(in)
 	if err != nil {
 		return port.Credential{}, err
@@ -98,18 +104,50 @@ func (s *Service) set(ctx context.Context, realmID, userID string, in map[string
 	if err != nil {
 		return port.Credential{}, err
 	}
+	// 前と同じパスワードを入れ直しただけなら、変えたことにしない。
+	differs := false
+	if changed != nil {
+		if differs, err = s.differs(ctx, realmID, userID, in["password"]); err != nil {
+			return port.Credential{}, err
+		}
+	}
 	var en credential.Enrolled
 	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		en, err = s.Credentials.EnrollComplete(ctx, tx, credential.EnrollInput{RealmID: realmID, UserID: userID, Method: pwm.Name,
 			FlowID: ch.FlowID, Actor: actor, RequestID: requestID, KeepSession: keepSession})
-		return err
+		if err != nil || !differs {
+			return err
+		}
+		return changed(ctx, tx)
 	})
 	if err != nil {
 		return port.Credential{}, err
 	}
 	s.Sessions.ForgetIDs(ctx, realmID, en.RevokedSessions)
 	return en.Credential, nil
+}
+
+// differs は、ユーザーに今のパスワードがあり、newPassword がそれと違うかを返す。
+func (s *Service) differs(ctx context.Context, realmID, userID, newPassword string) (bool, error) {
+	var mc port.MethodCredential
+	err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		var err error
+		_, mc, err = s.active(ctx, tx, realmID, userID)
+		return err
+	})
+	if errors.Is(err, ErrNoPassword) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	// 照合（重い計算）はトランザクションの外で行う。
+	err = s.Method.Matches(mc, newPassword)
+	if errors.Is(err, pwm.ErrCurrentPassword) {
+		return true, nil
+	}
+	return false, err
 }
 
 // active はユーザーの有効なパスワードを復号して返す。無ければ ErrNoPassword。

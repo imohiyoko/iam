@@ -308,3 +308,117 @@ func TestFlagSuspension(t *testing.T) {
 		t.Fatalf("flagged user not listed as active: %d %+v", status, users)
 	}
 }
+
+// TestPasswordChangeRelease は、復旧でパスワードを変えると解除のリンクが届き（ADR 0164）、同じパスワードの入れ直しと、
+// パスワードだけのログインでの変更では届かないことを確かめる。
+func TestPasswordChangeRelease(t *testing.T) {
+	l := newPasswordEnv(t)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	_, cookie := l.login(t, "gina@example.com")
+	gina := l.userID(t, "gina@example.com")
+	const old, next = "a long and memorable passphrase", "another long passphrase"
+	if status, out := l.mePost(t, cookie, "/v1/me/password:set", map[string]string{"password": old}); status != 204 {
+		t.Fatalf("set: %d %v", status, out)
+	}
+	path := "/v1/admin/users/" + gina + "/suspensions"
+	released := func() bool { return l.notes.last(t).Type == notify.TypeLockRelease }
+
+	// 名前空間のロック：漏れたパスワードだけで入った人が変えても、解除のリンクは送らない。
+	l.advance(time.Second)
+	status, scoped := l.admin(t, path, owner, map[string]any{"category": "security_risk", "reason": "漏洩済みのパスワード",
+		"scope": map[string]any{"namespaces": []string{"payment"}}, "self_release": []string{"password_changed"}})
+	if status != 201 {
+		t.Fatalf("scoped: %d %v", status, scoped)
+	}
+	_, _, stolen := l.passwordLogin(t, "gina@example.com", old)
+	if status, out := l.mePost(t, stolen, "/v1/me/password:set", map[string]string{"password": next, "current_password": old}); status != 204 {
+		t.Fatalf("change by password login: %d %v", status, out)
+	}
+	l.flushNotes(t)
+	if released() {
+		t.Fatal("link sent for a change in a password-only session")
+	}
+	if status, out := l.admin(t, "/v1/admin/suspensions/"+scoped["id"].(string)+":lift", owner, map[string]string{"reason": "次の確かめ"}); status != 200 {
+		t.Fatalf("lift: %d %v", status, out)
+	}
+
+	// 全体のロック：復旧で変える。
+	l.advance(time.Second)
+	if status, sp := l.admin(t, path, owner, map[string]any{"category": "security_risk", "reason": "漏洩済みのパスワード",
+		"self_release": []string{"password_changed"}}); status != 201 {
+		t.Fatalf("suspend: %d %v", status, sp)
+	}
+	status, _, rem := l.passwordLogin(t, "gina@example.com", next)
+	if status != 200 {
+		t.Fatalf("remediation login: %d", status)
+	}
+	if status, _ := l.mePost(t, rem, "/v1/me/password:set", map[string]string{"password": old, "current_password": next}); status != 401 {
+		t.Fatalf("password change in remediation: %d", status)
+	}
+	l.advance(time.Second)
+	_, st := l.mePost(t, "", "/v1/recovery/email:start", map[string]string{"email": "gina@example.com"})
+	status, out, rec := l.post(t, "", "/v1/recovery/email:verify", map[string]string{"flow_id": st["flow_id"].(string), "code": l.claimLast(t)})
+	if status != 200 {
+		t.Fatalf("recovery: %d %v", status, out)
+	}
+	l.advance(time.Second)
+	if status, out := l.mePost(t, rec, "/v1/me/password:set", map[string]string{"password": next}); status != 204 {
+		t.Fatalf("same password: %d %v", status, out)
+	}
+	l.flushNotes(t)
+	if released() {
+		t.Fatal("link sent for the same password")
+	}
+	if status, out := l.mePost(t, rec, "/v1/me/password:set", map[string]string{"password": "a third long passphrase"}); status != 204 {
+		t.Fatalf("reset: %d %v", status, out)
+	}
+	l.flushNotes(t)
+	if !released() {
+		t.Fatalf("no link: %+v", l.notes.last(t))
+	}
+	_, token := l.claimToken(t)
+	if status, out := l.completeRelease(t, token); status != 200 || out["released"] != float64(1) {
+		t.Fatalf("complete: %d %v", status, out)
+	}
+	if status, out, _ := l.passwordLogin(t, "gina@example.com", "a third long passphrase"); status != 200 || out["next"] != nil {
+		t.Fatalf("login after release: %d %v", status, out)
+	}
+}
+
+// TestSuspensionDuration は、長さで指定した停止（ADR 0164）が処理の時点から数えて終わることを確かめる。
+func TestSuspensionDuration(t *testing.T) {
+	l := newLoginEnv(t)
+	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
+	l.login(t, "hal@example.com")
+	path := "/v1/admin/users/" + l.userID(t, "hal@example.com") + "/suspensions"
+	body := func(kv ...any) map[string]any {
+		m := map[string]any{"category": "security_risk", "reason": "x"}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i].(string)] = kv[i+1]
+		}
+		return m
+	}
+	now := l.a.deps.Clock.Now()
+	for _, b := range []map[string]any{body("duration_seconds", 0), body("duration_seconds", -1), body("duration_seconds", 315360001),
+		body("duration_seconds", 1, "ends_at", now.Add(time.Hour))} {
+		if status, out := l.admin(t, path, owner, b); status != 400 {
+			t.Fatalf("%v: %d %v", b, status, out)
+		}
+	}
+	status, sp := l.admin(t, path, owner, body("duration_seconds", 1))
+	if status != 201 {
+		t.Fatalf("suspend: %d %v", status, sp)
+	}
+	start, err1 := time.Parse(time.RFC3339Nano, sp["starts_at"].(string))
+	end, err2 := time.Parse(time.RFC3339Nano, sp["ends_at"].(string))
+	if err1 != nil || err2 != nil || end.Sub(start) != time.Second {
+		t.Fatalf("period: %v", sp)
+	}
+	if w := l.loginVerify(t, "hal@example.com"); w.Code != 403 {
+		t.Fatalf("login while locked: %d", w.Code)
+	}
+	l.advance(time.Second)
+	if w := l.loginVerify(t, "hal@example.com"); w.Code != 200 {
+		t.Fatalf("login after 1s: %d %s", w.Code, w.Body)
+	}
+}

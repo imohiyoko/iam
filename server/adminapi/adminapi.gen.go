@@ -3675,6 +3675,9 @@ type SuspendRequest struct {
 	// Category tos_violation / customer_request / security_risk / billing / realm で足したもの
 	Category string `json:"category"`
 
+	// DurationSeconds 始まりからの長さ（秒。ADR 0164）。`ends_at` の代わりで、両方は渡せない（`400 invalid_period`）。どちらも無ければ無期限。 処理の時点から数えるので、呼び出し側との時計のずれに左右されない。
+	DurationSeconds *int64 `json:"duration_seconds,omitempty"`
+
 	// Effect 効き方（ADR 0130）。省略なら止める。`flag` は印だけで、ログイン・セッション・認可を止めず、本人にも連携先への SSF にも何も出さない。連携先や運営者は一覧で見て、何をするか（投稿を見えにくくするなど）を決める。 `scope`・`self_release` とは一緒に使えない。最後の `realm:owner` にも付けられる。
 	Effect *SuspendRequestEffect `json:"effect,omitempty"`
 	EndsAt *time.Time            `json:"ends_at,omitempty"`
@@ -3691,7 +3694,7 @@ type SuspendRequest struct {
 	// Scope 停止の適用範囲（ADR 0130。ユーザーの停止だけ）。省略か両方が空なら全体（ログイン・セッションも止める）。 clients はその連携先への認可・トークンの発行と発行済みのトークンを、namespaces はその名前空間の操作の判定を止め、 ログインとセッションは止めない。
 	Scope *SuspensionScope `json:"scope,omitempty"`
 
-	// SelfRelease 本人が解除できるきっかけ（ADR 0130。ユーザーの停止だけ）。省略か空なら本人は解除できない。IAM が起こすのは `request`（本人からの依頼）と `passkey_registered`。ほかの名前（`terms_accepted` など）は連携先が `POST /v1/admin/users/{id}/lock-release-triggers` で知らせる。きっかけが起きると、停止より前に確認済みだった メールへ解除のリンク（通知 `lock_release`）を送る。
+	// SelfRelease 本人が解除できるきっかけ（ADR 0130。ユーザーの停止だけ）。省略か空なら本人は解除できない。IAM が起こすのは `request`（本人からの依頼）、`passkey_registered`、`password_changed`（パスワードを前と違うものに変えた。パスワードだけで ログインしたセッションでの変更は含まない。全体のロック中は復旧で変えるので、復旧で見ない `security_risk` に付ける）。ほかの名前（`terms_accepted` など）は連携先が `POST /v1/admin/users/{id}/lock-release-triggers` で知らせる。きっかけが起きると、停止より前に確認済みだった メールへ解除のリンク（通知 `lock_release`）を送る。
 	SelfRelease *[]string  `json:"self_release,omitempty"`
 	StartsAt    *time.Time `json:"starts_at,omitempty"`
 }

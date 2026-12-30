@@ -173,3 +173,4 @@
 | [0160](0160-data-export.md) | 本人のデータの書き出しは、本人の API の応答をそのまま 1 つの JSON にまとめて、直近の本人確認の後にその場で返す。サーバーには置かない | 承認 |
 | [0161](0161-backchannel-logout-public-addresses.md) | Back-Channel Logout は既定で公開のアドレスにだけ送り、社内のアドレスは設定で許す | 承認 |
 | [0162](0162-account-sign-in-methods-screen.md) | 本人の画面で認証手段を変えられるようにし、画面はいつも配る | 承認 |
+| [0164](0164-password-change-release-and-lock-duration.md) | パスワードの変更で本人が外せるロックと、長さ（秒）で指定するロックを足す | 承認 |

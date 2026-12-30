@@ -1325,7 +1325,7 @@ type LoginResult struct {
 	// OrgId セッションが入った Org（公開 ID。Org がオフなら無し。4.4）
 	OrgId *string `json:"org_id,omitempty"`
 
-	// ReleaseTriggers `next: remediation` のとき、ロックを外せるきっかけ（`passkey_registered`、`request`、連携先のもの）
+	// ReleaseTriggers `next: remediation` のとき、ロックを外せるきっかけ（`passkey_registered`、`password_changed`、`request`、連携先のもの）。`password_changed` はこのセッションではなく復旧で行う
 	ReleaseTriggers *[]string `json:"release_triggers,omitempty"`
 
 	// SecondFactorMethods `next: second_factor` のとき使える2要素目（`passkey`、`totp`、認証方式のプラグインの名前（`hotp` など））

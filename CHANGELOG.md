@@ -4,6 +4,8 @@
 
 ## 未公開
 
+- ロック（停止）を、パスワードの変更で本人が外せるようにした（`self_release` の `password_changed`）。長さを `duration_seconds` で秒から指定できるようにした
+
 ## v0.1.0（2026-12-30）
 
 最初の版。実験段階で、第三者の監査は受けていない（[SECURITY.md](SECURITY.md)）。
