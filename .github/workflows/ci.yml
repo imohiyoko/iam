@@ -212,3 +212,14 @@ jobs:
         with:
           name: bench
           path: bench.txt
+
+  # 変更の記録に新しい版があれば出す（VERSIONING.md）
+  publish:
+    needs: [test, generated, build, web, lint, bench]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+      actions: write # 版のタグで release.yml を動かす
+    uses: imohiyoko/imohiyoko-go/.github/workflows/publish.yml@eb11abe9758c841e73281a570e699b5c5491f4a1 # main
+    with:
+      dispatch: release.yml
