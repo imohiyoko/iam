@@ -172,3 +172,4 @@
 | [0159](0159-usage-metering-in-billing.md) | 使った量での課金は、利用権ではなく billing で数える。重み・足し上げ・決済サービスへの報告も billing に置く（0148 の案を一部置き換え） | 承認 |
 | [0160](0160-data-export.md) | 本人のデータの書き出しは、本人の API の応答をそのまま 1 つの JSON にまとめて、直近の本人確認の後にその場で返す。サーバーには置かない | 承認 |
 | [0161](0161-backchannel-logout-public-addresses.md) | Back-Channel Logout は既定で公開のアドレスにだけ送り、社内のアドレスは設定で許す | 承認 |
+| [0162](0162-account-sign-in-methods-screen.md) | 本人の画面で認証手段を変えられるようにし、画面はいつも配る | 承認 |
