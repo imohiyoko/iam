@@ -12,7 +12,7 @@
     "typecheck": "node ../scripts/i18n.mjs && tsc --noEmit"
   },
   "dependencies": {
-    "@imohiyoko/ui": "https://github.com/imohiyoko/imohiyoko-ui/releases/download/v0.3.1/imohiyoko-ui-0.3.1.tgz",
+    "@imohiyoko/ui": "https://github.com/imohiyoko/imohiyoko-ui/releases/download/v0.4.0/imohiyoko-ui-0.4.0.tgz",
     "qrcode.react": "4.2.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
