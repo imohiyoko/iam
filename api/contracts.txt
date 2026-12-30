@@ -1,0 +1,760 @@
+# OpenAPI のほかに約束しているもの（VERSIONING.md）。go run ./scripts/contracts が作る。手で直さない。
+# 行が消えるか型が変わるのは壊れる変更で、CHANGELOG.md に書く。
+claim access_token acr
+claim access_token amr
+claim access_token aud
+claim access_token auth_time
+claim access_token client_id
+claim access_token cnf
+claim access_token exp
+claim access_token iat
+claim access_token iss
+claim access_token jti
+claim access_token org_id
+claim access_token scope
+claim access_token sid
+claim access_token sub
+claim id_token acr
+claim id_token address
+claim id_token amr
+claim id_token attributes
+claim id_token aud
+claim id_token auth_time
+claim id_token azp
+claim id_token birthdate
+claim id_token email
+claim id_token email_verified
+claim id_token exp
+claim id_token family_name
+claim id_token gender
+claim id_token given_name
+claim id_token iat
+claim id_token iss
+claim id_token locale
+claim id_token middle_name
+claim id_token name
+claim id_token nickname
+claim id_token nonce
+claim id_token org_id
+claim id_token phone_number
+claim id_token phone_number_verified
+claim id_token picture
+claim id_token preferred_username
+claim id_token profile
+claim id_token sid
+claim id_token sub
+claim id_token website
+claim id_token zoneinfo
+claim logout_token aud
+claim logout_token events
+claim logout_token exp
+claim logout_token iat
+claim logout_token iss
+claim logout_token jti
+claim logout_token sid
+claim logout_token sub
+claim userinfo address
+claim userinfo attributes
+claim userinfo birthdate
+claim userinfo email
+claim userinfo email_verified
+claim userinfo family_name
+claim userinfo gender
+claim userinfo given_name
+claim userinfo locale
+claim userinfo middle_name
+claim userinfo name
+claim userinfo nickname
+claim userinfo org_id
+claim userinfo phone_number
+claim userinfo phone_number_verified
+claim userinfo picture
+claim userinfo preferred_username
+claim userinfo profile
+claim userinfo sub
+claim userinfo website
+claim userinfo zoneinfo
+command iam *
+command iam * -in string
+command iam * -out string
+command iam build
+command iam build -all bool
+command iam build -f string
+command iam build -o string
+command iam build -print bool
+command iam build -src string
+command iam build -version string
+command iam features disable
+command iam features disable -purge bool
+command iam features enable
+command iam features plan
+command iam features plan -build string
+command iam keys generate
+command iam keys generate -config string
+command iam keys generate -out string
+command iam keys unwrap
+command iam keys unwrap -out string
+command iam keys wrap
+command iam keys wrap -in string
+command iam keys wrap -out string
+command iam loadConfig -config string
+command iam migrate
+command iam operator create
+command iam operator create -email string
+command iam operator create -realm string
+command iam operator create -role string
+command iam operator create -ttl duration
+command iam serve
+command iam service-account create
+command iam service-account create -name string
+command iam service-account create -role string
+command iam users import
+command iam users import -dry-run bool
+command iam users import -format string
+command iam users import -out string
+command iam users import -realm string
+command iam version
+command iam version -manifest bool
+command iam-cli *
+command iam-cli * -ask-password bool
+command iam-cli * -browser bool
+command iam-cli * -forget-password bool
+command iam-cli * -no-save-password bool
+command iam-cli * -password-stdin bool
+command iam-cli * -profile string
+command iam-cli * -refresh bool
+command iam-cli * -session bool
+command iam-cli profileSet -client-id string
+command iam-cli profileSet -email string
+command iam-cli profileSet -org string
+command iam-cli profileSet -resource string
+command iam-cli profileSet -scope string
+command iam-cli profileSet -store string
+command iam-cli profileSet -url string
+config.authz.batch_check_max integer
+config.bot_check map<string>
+config.bot_check.driver string
+config.breach_check map<string>
+config.breach_check.driver string
+config.dev bool
+config.entitlements.data_retention duration
+config.entitlements.machine_included integer
+config.entitlements.services{}.data_retention duration
+config.entitlements.services{}.machine_included integer
+config.entitlements.services{}.stale_if_error duration
+config.entitlements.services{}.unpaid_suspension duration
+config.entitlements.stale_if_error duration
+config.entitlements.storage map<string>
+config.entitlements.storage.driver string
+config.entitlements.unpaid_suspension duration
+config.ephemeral map<string>
+config.ephemeral.driver string
+config.event_sink map<string>
+config.event_sink.driver string
+config.features list<string>
+config.fido_mds map<string>
+config.fido_mds.driver string
+config.geoip map<string>
+config.geoip.driver string
+config.hooks{}.fail_open bool
+config.hooks{}.secret_env string
+config.hooks{}.timeout duration
+config.hooks{}.url string
+config.ids.external string
+config.ids.internal string
+config.keystore map<string>
+config.keystore.driver string
+config.methods map<value>
+config.notifier map<string>
+config.notifier.driver string
+config.oidc.access_token_ttl duration
+config.oidc.backchannel_logout.allow_private_networks bool
+config.oidc.ciba_poll_interval duration
+config.oidc.ciba_ttl duration
+config.oidc.code_ttl duration
+config.oidc.device_code_ttl duration
+config.oidc.device_poll_interval duration
+config.oidc.dpop.admin_url string
+config.oidc.dpop.nonce_ttl duration
+config.oidc.dpop.proof_max_age duration
+config.oidc.dpop.require_nonce bool
+config.oidc.id_token_ttl duration
+config.oidc.impersonation.max_auth_age duration
+config.oidc.impersonation.min_factors integer
+config.oidc.impersonation.request.pending_ttl duration
+config.oidc.impersonation.request.window_default duration
+config.oidc.impersonation.request.window_max duration
+config.oidc.impersonation.token_ttl duration
+config.oidc.impersonation.unconsented.approvers integer
+config.oidc.impersonation.unconsented.enabled bool
+config.oidc.impersonation.unconsented.notify_hold_max duration
+config.oidc.mtls.endpoint_url string
+config.oidc.mtls.intermediates list<string>
+config.oidc.mtls.trust_anchors list<string>
+config.oidc.offline_idle_ttl duration
+config.oidc.offline_max_ttl duration
+config.oidc.par_request_uri_ttl duration
+config.oidc.refresh_token_ttl duration
+config.oidc.retired_key_ttl duration
+config.org_domains.grace duration
+config.org_domains.recheck duration
+config.outbox.batch integer
+config.outbox.interval duration
+config.passkey.attestation.conveyance string
+config.passkey.attestation.metadata_refresh duration
+config.passkey.attestation.metadata_root_file string
+config.passkey.attestation.trusted_authenticators[].aaguid string
+config.passkey.attestation.trusted_authenticators[].name string
+config.passkey.attestation.trusted_authenticators[].root_files list<string>
+config.passkey.origins list<string>
+config.passkey.rp_id string
+config.passkey.rp_name string
+config.personal_access_tokens.max_lifetime duration
+config.personal_access_tokens.max_per_user integer
+config.push_sender map<string>
+config.push_sender.driver string
+config.realm.audit_retention duration
+config.realm.client_data_retention duration
+config.realm.declared_context_clients list<string>
+config.realm.disabled_methods list<string>
+config.realm.email_storage string
+config.realm.ended_retention duration
+config.realm.fapi2_security_profile bool
+config.realm.org_creation string
+config.realm.org_deletion_grace duration
+config.realm.passkey_policy.allowed_aaguids list<string>
+config.realm.passkey_policy.denied_aaguids list<string>
+config.realm.passkey_policy.min_certification_level string
+config.realm.passkey_policy.require_attestation bool
+config.realm.quota_count.future bool
+config.realm.quota_count.invited bool
+config.realm.quota_count.suspended bool
+config.realm.require_pushed_authorization_requests bool
+config.realm.slug string
+config.realm.timezone string
+config.realm.user_deletion_grace duration
+config.realm.verified_via list<string>
+config.security.access_history.batch integer
+config.security.access_history.interval duration
+config.security.access_history.retention duration
+config.security.bot_protection.after_failures integer
+config.security.bot_protection.mode string
+config.security.bot_protection.window duration
+config.security.devices.cookie_ttl duration
+config.security.devices.max_per_user integer
+config.security.devices.notify bool
+config.security.email_flow.max_attempts integer
+config.security.email_flow.ttl duration
+config.security.lockout.base_delay duration
+config.security.lockout.delay_after integer
+config.security.lockout.lock_duration duration
+config.security.lockout.max_delay duration
+config.security.lockout.max_lock_duration duration
+config.security.lockout.threshold integer
+config.security.lockout.window duration
+config.security.login.min_response_time duration
+config.security.login.rate_limit.per_account integer
+config.security.login.rate_limit.per_account_total integer
+config.security.login.rate_limit.per_ip integer
+config.security.login.rate_limit.window duration
+config.security.login_risk.impossible_travel_score integer
+config.security.login_risk.max_speed_kmh integer
+config.security.login_risk.new_asn_score integer
+config.security.login_risk.new_country_score integer
+config.security.login_risk.new_device_score integer
+config.security.login_risk.unconfirmed_device_score integer
+config.security.operator.require_passkey bool
+config.security.password.argon2.iterations integer
+config.security.password.argon2.memory_kib integer
+config.security.password.argon2.parallelism integer
+config.security.recovery.methods list<string>
+config.security.recovery.ttl duration
+config.security.risk_confirmation.credential_age duration
+config.security.risk_confirmation.window duration
+config.security.second_factor.issuer string
+config.security.second_factor.max_attempts integer
+config.security.second_factor.required bool
+config.security.second_factor.ttl duration
+config.security.session.absolute_lifetime.default duration
+config.security.session.absolute_lifetime.max duration
+config.security.session.absolute_lifetime.min duration
+config.security.session.absolute_lifetime.org_may_relax bool
+config.security.session.by_aal{}.absolute_lifetime duration
+config.security.session.by_aal{}.idle_timeout duration
+config.security.session.by_aal{}.offline_idle_ttl duration
+config.security.session.by_aal{}.offline_max_ttl duration
+config.security.session.idle_timeout.default duration
+config.security.session.idle_timeout.max duration
+config.security.session.idle_timeout.min duration
+config.security.session.idle_timeout.org_may_relax bool
+config.security.session.lifetime_classes[].aal integer
+config.security.session.lifetime_classes[].absolute_lifetime duration
+config.security.session.lifetime_classes[].idle_timeout duration
+config.security.session.lifetime_classes[].name string
+config.security.session.lifetime_classes[].offline_idle_ttl duration
+config.security.session.lifetime_classes[].offline_max_ttl duration
+config.security.session.lifetime_classes[].passkey.aaguids list<string>
+config.security.session.lifetime_classes[].passkey.attested bool
+config.security.session.lifetime_classes[].passkey.device_bound bool
+config.security.session.max_auth_age.default duration
+config.security.session.max_auth_age.max duration
+config.security.session.max_auth_age.min duration
+config.security.session.max_auth_age.org_may_relax bool
+config.security.session.rotation_grace duration
+config.security.session.rotation_interval duration
+config.security.session.validity_max_delay duration
+config.security.session_binding.asn_changed.actions list<string>
+config.security.session_binding.asn_changed.enabled bool
+config.security.session_binding.asn_changed.score integer
+config.security.session_binding.country_changed.actions list<string>
+config.security.session_binding.country_changed.enabled bool
+config.security.session_binding.country_changed.score integer
+config.security.session_binding.device_changed.actions list<string>
+config.security.session_binding.device_changed.enabled bool
+config.security.session_binding.device_changed.score integer
+config.security.session_binding.ignore_networks list<string>
+config.security.session_binding.max_networks integer
+config.security.session_binding.network_flapping.actions list<string>
+config.security.session_binding.network_flapping.enabled bool
+config.security.session_binding.network_flapping.score integer
+config.security.session_binding.profile.enabled bool
+config.security.session_binding.profile.max_browsers integer
+config.security.session_binding.profile.max_networks integer
+config.security.session_binding.profile.min_observations integer
+config.security.session_binding.profile.retention duration
+config.security.session_binding.unfamiliar_browser.actions list<string>
+config.security.session_binding.unfamiliar_browser.enabled bool
+config.security.session_binding.unfamiliar_browser.score integer
+config.security.session_binding.unfamiliar_network.actions list<string>
+config.security.session_binding.unfamiliar_network.enabled bool
+config.security.session_binding.unfamiliar_network.score integer
+config.security.session_binding.user_agent_changed.actions list<string>
+config.security.session_binding.user_agent_changed.enabled bool
+config.security.session_binding.user_agent_changed.score integer
+config.security.session_binding.window duration
+config.security.suspension_categories list<string>
+config.security.takeover.block_ttl duration
+config.security.takeover.stale_after duration
+config.security.warnings map<string>
+config.server.accept_traceparent bool
+config.server.admin_addr string
+config.server.admin_console_secret_env string
+config.server.admin_console_url string
+config.server.client_certificates.cert_file string
+config.server.client_certificates.header string
+config.server.client_certificates.header_format string
+config.server.client_certificates.key_file string
+config.server.client_certificates.mtls_addr string
+config.server.client_certificates.proxies list<string>
+config.server.clock_skew_warn duration
+config.server.login_templates string
+config.server.metrics_addr string
+config.server.multi_instance bool
+config.server.public_addr string
+config.server.public_url string
+config.server.trusted_proxies list<string>
+config.service_accounts.max_per_org integer
+config.service_accounts.token_ttl duration
+config.sms_sender map<string>
+config.sms_sender.driver string
+config.storage map<string>
+config.storage.driver string
+event-type access_review.closed
+event-type access_review.item_reviewed
+event-type access_review.started
+event-type account.locked
+event-type account.recovered
+event-type account.unlocked
+event-type app_access.denied
+event-type app_access.removed
+event-type app_access.updated
+event-type attribute.defined
+event-type attribute.deleted
+event-type attribute.updated
+event-type audit.client_key.expired
+event-type audit.read
+event-type audit.truncated
+event-type audit.verified
+event-type authz.requirement_updated
+event-type benefit_rule.created
+event-type benefit_rule.ended
+event-type client.created
+event-type client.deleted
+event-type client.secret_rotated
+event-type client.token_exchange_updated
+event-type client.updated
+event-type connection.created
+event-type connection.deleted
+event-type connection.updated
+event-type credential.registered
+event-type credential.registration_failed
+event-type credential.revoked
+event-type credentials.revoked_all
+event-type device.added
+event-type device.blocked
+event-type device.forgotten
+event-type device.unblocked
+event-type device_posture.changed
+event-type email.added
+event-type email.primary_changed
+event-type email.removed
+event-type email.verification.requested
+event-type entitlement.ended
+event-type entitlement.granted
+event-type entitlement.resumed
+event-type entitlement.seats_changed
+event-type entitlement.suspended
+event-type entitlement_plan.created
+event-type entitlement_seat.assigned
+event-type entitlement_seat.released
+event-type event_subscription.created
+event-type event_subscription.deleted
+event-type event_subscription.secret_rotated
+event-type event_subscription.test
+event-type event_subscription.tested
+event-type event_subscription.updated
+event-type feature.disabled
+event-type feature.disabling
+event-type feature.enabled
+event-type group.created
+event-type group.deleted
+event-type group.member_added
+event-type group.member_expired
+event-type group.member_removed
+event-type group.members_synced
+event-type group.renamed
+event-type identity.linked
+event-type identity.unlinked
+event-type impersonation.approved
+event-type impersonation.consented
+event-type impersonation.denied
+event-type impersonation.disclosed
+event-type impersonation.requested
+event-type impersonation.revoked
+event-type ldap.sync.completed
+event-type ldap.sync.failed
+event-type login.email.requested
+event-type login.failed
+event-type login.succeeded
+event-type login_link.issued
+event-type membership.email_bound
+event-type membership.ended
+event-type membership.suspended
+event-type membership.suspension_ended
+event-type membership.suspension_lifted
+event-type membership.suspension_started
+event-type membership.validity_changed
+event-type membership.validity_ended
+event-type membership.validity_started
+event-type method.delivery_failed
+event-type method.openid4vp.presentation_received
+event-type method.openid4vp.presentation_rejected
+event-type method.push.approved
+event-type method.push.challenge_sent
+event-type method.push.denied
+event-type method.push.token_updated
+event-type method.sms.code_sent
+event-type notification.claimed
+event-type notification.sent
+event-type notification.undeliverable
+event-type oauth_resource.created
+event-type oauth_resource.deleted
+event-type oauth_resource.updated
+event-type oidc.authorized
+event-type oidc.ciba_approved
+event-type oidc.ciba_denied
+event-type oidc.ciba_requested
+event-type oidc.code_reused
+event-type oidc.device_approved
+event-type oidc.device_denied
+event-type oidc.grant_revoked
+event-type oidc.impersonated
+event-type oidc.refresh_reused
+event-type oidc.token_exchanged
+event-type org.connection.added
+event-type org.connection.removed
+event-type org.created
+event-type org.deleted
+event-type org.deletion_cancelled
+event-type org.deletion_scheduled
+event-type org.domain.added
+event-type org.domain.missing
+event-type org.domain.removed
+event-type org.domain.unverified
+event-type org.domain.verified
+event-type org.invitation.accepted
+event-type org.invitation.created
+event-type org.invitation.expired
+event-type org.invitation.revoked
+event-type org.login_policy.require_sso_auto_enabled
+event-type org.management.canceled
+event-type org.management.declined
+event-type org.management.requested
+event-type org.member.joined_sso
+event-type org.member.provisioned
+event-type org.ownership_transferred
+event-type org.parent_cleared
+event-type org.parent_set
+event-type org.passkey_policy_denied
+event-type org.quota.exceeded
+event-type org.quota_grant.created
+event-type org.quota_grant.deleted
+event-type org.quota_grant.updated
+event-type org.settings_changed
+event-type org.suspended
+event-type org.suspension_ended
+event-type org.suspension_lifted
+event-type org.suspension_started
+event-type org.validity_changed
+event-type org.validity_ended
+event-type org.validity_started
+event-type passkey.registered
+event-type passkey.registration_failed
+event-type passkey.renamed
+event-type passkey.revoked
+event-type password.removed
+event-type permission_catalog.created
+event-type permission_catalog.deleted
+event-type permission_catalog.updated
+event-type personal_access_token.created
+event-type personal_access_token.policy_updated
+event-type personal_access_token.revoked
+event-type rate_limit.triggered
+event-type realm.created
+event-type realm.risk_types_changed
+event-type realm.updated
+event-type recovery.email.requested
+event-type recovery.failed
+event-type recovery.link_issued
+event-type recovery.started
+event-type recovery_codes.generated
+event-type role.binding_expired
+event-type role.created
+event-type role.deleted
+event-type role.granted
+event-type role.revoked
+event-type role.updated
+event-type saml_idp.assertion_issued
+event-type saml_idp.logged_out
+event-type saml_idp.service_provider.created
+event-type saml_idp.service_provider.deleted
+event-type saml_idp.service_provider.updated
+event-type service_account.created
+event-type service_account.credential_created
+event-type service_account.credential_revoked
+event-type service_account.deleted
+event-type service_account.suspended
+event-type service_account.suspension_ended
+event-type service_account.suspension_lifted
+event-type service_account.suspension_started
+event-type service_account.token_issued
+event-type service_account.validity_changed
+event-type service_account.validity_ended
+event-type service_account.validity_started
+event-type session.anomaly_detected
+event-type session.created
+event-type session.ended
+event-type session.org_switched
+event-type session.reported
+event-type session.revoked
+event-type session.risk_updated
+event-type session.rotated
+event-type signing_key.rotated
+event-type ssf.poll_errors
+event-type ssf.risk_confirmed
+event-type ssf.risk_denied
+event-type ssf.signal_received
+event-type ssf.stream_created
+event-type ssf.stream_deleted
+event-type ssf.stream_updated
+event-type ssf.subject_added
+event-type ssf.subject_removed
+event-type ssf.transmitter_created
+event-type ssf.transmitter_deleted
+event-type ssf.transmitter_updated
+event-type ssf.verification_requested
+event-type system.started
+event-type terms.accepted
+event-type terms.version_created
+event-type terms.version_retired
+event-type totp.revoked
+event-type user.attributes_updated
+event-type user.created
+event-type user.data_exported
+event-type user.deleted
+event-type user.deletion_cancelled
+event-type user.deletion_held
+event-type user.deletion_scheduled
+event-type user.legal_hold_changed
+event-type user.managed
+event-type user.management_released
+event-type user.merged
+event-type user.pii_read
+event-type user.suspended
+event-type user.suspension_ended
+event-type user.suspension_lifted
+event-type user.suspension_started
+event-type user.validity_changed
+event-type user.validity_ended
+event-type user.validity_started
+event-type vci.configuration_created
+event-type vci.configuration_deleted
+event-type vci.configuration_updated
+event-type vci.credential_issued
+event-type vci.credential_rejected
+event-type vci.credential_revoked
+event-type vci.offer_created
+event-type vci.token_issued
+event-type vci.token_rejected
+event-type workload_identity.binding.created
+event-type workload_identity.binding.deleted
+event-type workload_identity.exchange_denied
+event-type workload_identity.provider.created
+event-type workload_identity.provider.deleted
+event-type workload_identity.provider.updated
+event-type wsfed.relying_party.created
+event-type wsfed.relying_party.deleted
+event-type wsfed.relying_party.updated
+event-type wsfed.signed_out
+event-type wsfed.token_issued
+event.actor.id string
+event.actor.type string
+event.chain.hash string
+event.chain.seq integer
+event.client string
+event.details map<any>
+event.id string
+event.ip string
+event.org_id string
+event.realm_id string
+event.request_id string
+event.result string
+event.session_id string
+event.sid string
+event.time time
+event.trace_id string
+event.type string
+event.user_agent string
+event.v integer
+feature access_history
+feature access_review
+feature account_lockout
+feature account_merge
+feature acr
+feature admin_console
+feature api_key_introspection
+feature bot_protection
+feature ciba
+feature custom_attributes
+feature data_export
+feature device_flow
+feature device_recognition
+feature dpop
+feature entitlements
+feature event_subscriptions
+feature fapi2
+feature flow_hooks
+feature form_post
+feature hotp
+feature impersonation
+feature jwt_access_tokens
+feature kerberos
+feature ldap
+feature login_risk
+feature mtls_client_auth
+feature multi_realm
+feature nested_groups
+feature offline_access
+feature oidc_logout
+feature openid4vci
+feature openid4vp
+feature org
+feature org_audit_log
+feature org_hierarchy
+feature org_login_policy
+feature org_managed_users
+feature org_service_accounts
+feature par
+feature passkey_attestation
+feature password
+feature personal_access_tokens
+feature public_client_credentials
+feature push_auth
+feature quota
+feature resource_indicators
+feature resource_scoped_authz
+feature rs256
+feature saml
+feature saml_idp
+feature scim
+feature service_accounts
+feature session_binding
+feature sms_otp
+feature ssf_receiver
+feature ssf_transmitter
+feature standard_claims
+feature takeover_response
+feature terms
+feature token_exchange
+feature user_import
+feature warnings
+feature workload_identity
+feature wsfed
+feature x509
+introspection.aal integer
+introspection.acr string
+introspection.act any
+introspection.active bool
+introspection.amr list<string>
+introspection.aud list<string>
+introspection.auth_time integer
+introspection.client_id string
+introspection.cnf.jkt string
+introspection.cnf.x5t#S256 string
+introspection.exp integer
+introspection.iat integer
+introspection.impersonation bool
+introspection.impersonation_consented bool
+introspection.impersonation_ends_at integer
+introspection.impersonation_request string
+introspection.iss string
+introspection.org_id string
+introspection.principal_type string
+introspection.risk map<integer>
+introspection.scope string
+introspection.sid string
+introspection.sub string
+introspection.token_type string
+webhook.hook.request.auth_methods list<string>
+webhook.hook.request.client_id string
+webhook.hook.request.email string
+webhook.hook.request.end_reason string
+webhook.hook.request.hook string
+webhook.hook.request.membership_id string
+webhook.hook.request.org_id string
+webhook.hook.request.realm string
+webhook.hook.request.scopes list<string>
+webhook.hook.request.user_id string
+webhook.hook.request.verified_via string
+webhook.hook.response.allow bool
+webhook.hook.response.claims map<any>
+webhook.hook.response.reason string
+webhook.hook.response.risk map<integer>
+webhook.notification.category string
+webhook.notification.device_id string
+webhook.notification.expires_at time
+webhook.notification.has_secret bool
+webhook.notification.impersonation_request_id string
+webhook.notification.locale string
+webhook.notification.notification_id string
+webhook.notification.org_id string
+webhook.notification.realm_id string
+webhook.notification.trace_id string
+webhook.notification.type string
+webhook.notification.user_id string
+webhook.push.challenge_id string
+webhook.push.device_id string
+webhook.push.expires_at time
+webhook.push.platform string
+webhook.push.token string
+webhook.push.type string

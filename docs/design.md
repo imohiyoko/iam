@@ -1219,7 +1219,7 @@ Go インターフェースか Webhook で実装する。タイムアウト必�
 
 ### 11.10 公開する契約
 
-公開 API、Webhook のペイロード（Notifier・フック・イベント）、トークンのクレーム、Go ライブラリのポートにバージョンを付ける。版の付け方と、v0 のあいだに約束するものは [VERSIONING.md](../VERSIONING.md)。OpenAPI の定義を壊す変更は CI が見つける。
+公開 API、Webhook のペイロード（Notifier・フック・イベント）、トークンのクレーム、Go ライブラリのポートにバージョンを付ける。版の付け方と、v0 のあいだに約束するものは [VERSIONING.md](../VERSIONING.md)。OpenAPI の定義と、`api/contracts.txt` の一覧（Webhook の本文の項目、イベントの種類、クレーム、設定、フィーチャー、コマンド）を壊す変更は CI が見つける。
 
 ### 11.11 ビルド時の選択
 
