@@ -1,21 +1,19 @@
 import { Button, ConfirmDialog, DataTable, Dialog, FormDialog, Panel, TextField, at, formatDayTime, useToast } from "@imohiyoko/ui";
 import type { DataColumn } from "@imohiyoko/ui";
 import { useState } from "react";
-import { RecoveryCodeList, useReloadOnClose } from "./RecoveryCodes";
+import { EnrollBody } from "./RecoveryCodes";
 import { StepForm } from "./StepForm";
 import { api, fail, type MyPasskey } from "./api";
 import { createPasskey, passkeySupported, type CreationOptionsJSON } from "./webauthn";
 
-function Register({ close, onChange }: { close: () => void; onChange: () => void }) {
+/** passkey を登録する。最初の強い認証手段なら、onDone にリカバリーコードを渡す。 */
+export function PasskeyForm({ onCancel, onDone }: { onCancel?: () => void; onDone: (codes?: string[]) => void }) {
   const toast = useToast();
   const [name, setName] = useState("");
-  const [codes, setCodes] = useState<string[] | null>(null);
-  const changed = useReloadOnClose(onChange);
-  if (codes) return <RecoveryCodeList codes={codes} close={close} />;
   return (
     <StepForm
       submitLabel="passkey を作る"
-      onCancel={close}
+      onCancel={onCancel}
       onSubmit={async () => {
         const s = await api<{ flow_id: string; options: CreationOptionsJSON }>("POST", "/me/passkeys:start");
         const credential = await createPasskey(s.options).catch(() => fail("passkey_failed"));
@@ -24,10 +22,8 @@ function Register({ close, onChange }: { close: () => void; onChange: () => void
           credential,
           name: name.trim() || undefined,
         });
-        changed();
         toast("passkey を登録しました。");
-        if (r.recovery_codes?.length) setCodes(r.recovery_codes);
-        else close();
+        onDone(r.recovery_codes);
       }}
     >
       <p>指紋や顔、画面ロックの番号でログインできるようになります。この後、ブラウザの案内に従ってください。</p>
@@ -89,7 +85,11 @@ export function Passkeys({ passkeys, available, onChange }: { passkeys: MyPasske
       action={
         available && passkeySupported ? (
           <Dialog trigger={<Button variant="quiet">passkey を足す</Button>} title="passkey を足す" isDismissable={false}>
-            {(close) => <Register close={close} onChange={onChange} />}
+            {(close) => (
+              <EnrollBody close={close} onChange={onChange}>
+                {(done) => <PasskeyForm onCancel={close} onDone={done} />}
+              </EnrollBody>
+            )}
           </Dialog>
         ) : undefined
       }

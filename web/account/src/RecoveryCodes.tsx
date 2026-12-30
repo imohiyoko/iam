@@ -1,26 +1,18 @@
 import { Button, Dialog, Panel, useToast } from "@imohiyoko/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StepForm } from "./StepForm";
 import { api } from "./api";
 
-/** 中で何かが変わっていたら、ダイアログが閉じた後（Escape でも）に読み直す。先に読み直すと、開くボタンごと消えることがある。 */
-export function useReloadOnClose(onChange: () => void) {
-  const changed = useRef(false);
-  const latest = useRef(onChange);
-  latest.current = onChange;
-  useEffect(
-    () => () => {
-      if (changed.current) latest.current();
-    },
-    [],
-  );
-  return () => {
-    changed.current = true;
-  };
-}
-
 /** リカバリーコードを 1 回だけ見せる（ダイアログの中身）。 */
-export function RecoveryCodeList({ codes, close }: { codes: string[]; close: () => void }) {
+export function RecoveryCodeList({
+  codes,
+  close,
+  closeLabel = "保存したので閉じる",
+}: {
+  codes: string[];
+  close: () => void;
+  closeLabel?: string;
+}) {
   const toast = useToast();
   return (
     <div className="iam-form">
@@ -46,25 +38,51 @@ export function RecoveryCodeList({ codes, close }: { codes: string[]; close: () 
         >
           コピーする
         </Button>
-        <Button onPress={close}>保存したので閉じる</Button>
+        <Button onPress={close}>{closeLabel}</Button>
       </div>
     </div>
   );
 }
 
-function Regenerate({ close, onChange }: { close: () => void; onChange: () => void }) {
+/**
+ * 認証手段を足すダイアログの中身。done にリカバリーコードを渡されたら（最初の強い認証手段のとき）、見せてから閉じる。
+ * 読み直すのはダイアログが閉じた後（Escape でも）にする。先に読み直すと、開くボタンごと消えてコードを見せられないことがある。
+ */
+export function EnrollBody({
+  close,
+  onChange,
+  children,
+}: {
+  close: () => void;
+  onChange: () => void;
+  children: (done: (codes?: string[]) => void) => ReactNode;
+}) {
   const [codes, setCodes] = useState<string[] | null>(null);
-  const changed = useReloadOnClose(onChange);
+  const changed = useRef(false);
+  const latest = useRef(onChange);
+  latest.current = onChange;
+  useEffect(
+    () => () => {
+      if (changed.current) latest.current();
+    },
+    [],
+  );
   if (codes) return <RecoveryCodeList codes={codes} close={close} />;
+  return children((c) => {
+    changed.current = true;
+    if (c?.length) setCodes(c);
+    else close();
+  });
+}
+
+function Regenerate({ onCancel, onDone }: { onCancel: () => void; onDone: (codes: string[]) => void }) {
   return (
     <StepForm
       submitLabel="作り直す"
-      onCancel={close}
-      onSubmit={async () => {
-        const r = await api<{ recovery_codes: string[] }>("POST", "/me/recovery-codes:regenerate");
-        changed();
-        setCodes(r.recovery_codes);
-      }}
+      onCancel={onCancel}
+      onSubmit={async () =>
+        onDone((await api<{ recovery_codes: string[] }>("POST", "/me/recovery-codes:regenerate")).recovery_codes)
+      }
     >
       <p>新しいリカバリーコードを作ります。今までのコードは、すべて使えなくなります。</p>
     </StepForm>
@@ -81,7 +99,11 @@ export function RecoveryCodes({ remaining, onChange }: { remaining: number; onCh
           title="リカバリーコードを作る"
           isDismissable={false}
         >
-          {(close) => <Regenerate close={close} onChange={onChange} />}
+          {(close) => (
+            <EnrollBody close={close} onChange={onChange}>
+              {(done) => <Regenerate onCancel={close} onDone={done} />}
+            </EnrollBody>
+          )}
         </Dialog>
       }
     >

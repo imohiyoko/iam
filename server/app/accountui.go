@@ -44,6 +44,12 @@ func newAccountUI(a *App) *accountUI {
 	return loadAccountUI(a, sub)
 }
 
+// accountUIBuilt はビルドした本人の画面がバイナリに入っているか。
+func accountUIBuilt() bool {
+	_, err := fs.Stat(accountWebFS, "accountweb/index.html")
+	return err == nil
+}
+
 // loadAccountUI はビルドした画面を読む。
 func loadAccountUI(a *App, files fs.FS) *accountUI {
 	u := &accountUI{a: a, assets: map[string][]byte{}}
