@@ -16,22 +16,27 @@ COPY web/account/ /src/web/account/
 COPY web/console/ /src/web/console/
 RUN cd /src/web/account && npm run build && cd /src/web/console && npm run build
 
-FROM golang:1.27@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS build
+# Go もビルドする側の環境で動かし、出す先の環境向けに作る（ほかの環境のまねをせずに済む）。
+FROM --platform=$BUILDPLATFORM golang:1.27@sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a AS build
 WORKDIR /src
 COPY . .
 COPY --from=web /src/server/app/accountweb/ ./server/app/accountweb/
 COPY --from=web /src/server/app/consoleweb/ ./server/app/consoleweb/
 ARG BUILD_SPEC=""
 ARG VERSION=dev
+ARG TARGETOS TARGETARCH
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local
+# manifest.json は動かして取り出すので、同じ構成のものをビルドする側の環境向けにも作る（iam build は GOOS・GOARCH を引き継ぐ）。
 RUN --mount=type=cache,target=/root/.cache/go-build --mount=type=cache,target=/go/pkg/mod \
     cd cmd/iam && \
+    go build -trimpath -ldflags "-X main.version=$VERSION" -o /tmp/iam . && \
     if [ -n "$BUILD_SPEC" ]; then \
-      go run . build -f "/src/$BUILD_SPEC" -o /out/iam -version "$VERSION"; \
+      GOOS=$TARGETOS GOARCH=$TARGETARCH /tmp/iam build -f "/src/$BUILD_SPEC" -o /out/iam -version "$VERSION" && \
+      /tmp/iam build -f "/src/$BUILD_SPEC" -o /tmp/iam-spec -version "$VERSION" && mv /tmp/iam-spec /tmp/iam; \
     else \
-      go build -trimpath -ldflags "-X main.version=$VERSION" -o /out/iam .; \
+      GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-X main.version=$VERSION" -o /out/iam .; \
     fi && \
-    /out/iam version -manifest > /out/manifest.json && \
+    /tmp/iam version -manifest > /out/manifest.json && \
     cd /src && \
     go run ./scripts/licenses -o /out/THIRD_PARTY_LICENSES.txt \
       -web server/app/accountweb/assets/licenses.txt -web server/app/consoleweb/assets/licenses.txt /out/iam
