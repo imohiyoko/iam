@@ -140,8 +140,8 @@ func sums(root string, rows []invariant) ([]string, error) {
 	return out, nil
 }
 
-// ci は CI の go test が読むファイルを選ぶ条件（Linux、タグなし）。//go:build と、_windows などのファイル名の両方を見る。
-var ci = build.Context{GOOS: "linux", GOARCH: "amd64", Compiler: "gc", CgoEnabled: true, ReleaseTags: build.Default.ReleaseTags}
+// ci は CI の go test が読むファイルを選ぶ条件（Linux、-race）。//go:build と、_windows などのファイル名の両方を見る。
+var ci = build.Context{GOOS: "linux", GOARCH: "amd64", Compiler: "gc", CgoEnabled: true, BuildTags: []string{"race"}, ReleaseTags: build.Default.ReleaseTags}
 
 // testFuncs は dir のテストの関数と、その本体のハッシュ。CI で動かないファイルは数えない。
 // 契約テスト（storagetest）は普通のファイルにあるので、_test.go に限らない。

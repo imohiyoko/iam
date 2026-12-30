@@ -38,14 +38,15 @@ func TestDetectsWeakenedTests(t *testing.T) {
 		test string
 		ok   bool
 	}{
-		"unchanged":    {body, true},
-		"comment only": {strings.Replace(body, "\tif", "\t// 説明\n\n\tif", 1), true},
-		"formatting":   {strings.Replace(body, "\tif", "\n\t if", 1), true},
-		"removed":      {"package x\n", false},
-		"renamed":      {strings.Replace(body, "TestA", "TestB", 1), false},
-		"weakened":     {strings.Replace(body, "t.Fatal()", "t.Log()", 1), false},
-		"skipped":      {strings.Replace(body, "\tif", "\tt.Skip()\n\tif", 1), false},
-		"build tag":    {"//go:build never\n\n" + body, false},
+		"unchanged":     {body, true},
+		"comment only":  {strings.Replace(body, "\tif", "\t// 説明\n\n\tif", 1), true},
+		"formatting":    {strings.Replace(body, "\tif", "\n\t if", 1), true},
+		"removed":       {"package x\n", false},
+		"renamed":       {strings.Replace(body, "TestA", "TestB", 1), false},
+		"weakened":      {strings.Replace(body, "t.Fatal()", "t.Log()", 1), false},
+		"skipped":       {strings.Replace(body, "\tif", "\tt.Skip()\n\tif", 1), false},
+		"build tag":     {"//go:build never\n\n" + body, false},
+		"race excluded": {"//go:build !race\n\n" + body, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := repo(t, body)
