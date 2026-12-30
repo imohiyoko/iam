@@ -166,6 +166,7 @@ dump.jsonl には暗号化した個人情報が入る。移行が終わったら
 | SIEM にイベントが届かない | EventSink の送り先の障害 | 送り先を復旧する。outbox に溜まり、復旧後に送られる（少なくとも1回。イベント ID で重複を除く） |
 | 通知が届かない | Notifier の送り先の障害 | 同上（outbox から再送する）。`smtp` では、アプリケーションログの `notifier smtp:` の行（接続・TLS・認証の失敗と応答の番号）と、監査ログの `notification.undeliverable` の `reason` を見る。復旧すると 1 分以内に送り直す。期限の過ぎたコードとリンクは送らない |
 | 起動を拒否する（ledger does not match binary） | 台帳とバイナリの構成が合わない | 前のバイナリに戻すか、`iam features plan` で手順を確かめる |
+| 起動を拒否する（the key store does not hold the master key this storage was written with） | KeyStore の鍵が、DB を書いたときのものと違う（別の環境の鍵、バックアップの取り違え） | その DB を使っていた KeyStore に戻す。新しい鍵を作って起動しない |
 | 起動を拒否する（鍵） | KeyStore を読めない | 鍵のファイルの権限（0600）と環境変数を確かめ、バックアップから戻す。KMS で包んでいれば、KMS に届くか、復号の権限があるか、設定の `key` が包んだ鍵と同じかを確かめる（2章） |
 | `storage import` が監査ログの検証で失敗する | 監査ログの改ざん、書き出しの破損、または移行先の KeyStore に監査の鍵（`audit_keys`）・`audit_unkeyed_until` が無い | 監査の鍵が無いなら、移行元と同じ `audit_keys`・`current_audit_key`・`audit_unkeyed_until` を移行先に置き、移行先の Storage を空に戻して `storage import` をやり直す（取り込みは空の Storage にしかできない）。破損なら書き出しをやり直す。改ざんならインシデントとして扱い、SIEM の記録と照らし合わせる |
 | 運営者のアカウントの乗っ取りが疑われる | ― | 別の owner が管理 API で停止（`security_risk`）し、全認証情報と全セッションを無効化する（`POST /v1/admin/users/{id}/credentials:revoke-all`）。運営者がいなければ `iam operator create` で作り直す |
@@ -272,3 +273,117 @@ Django の `pbkdf2_sha256$<回数>$<ソルト>$<ハッシュ>` は、ソルト�
 - bcrypt のコスト 13 以上のように照合が 300ms を超えるハッシュを移すときは、移行の間 `security.login.min_response_time` を照合の時間より長くする
   （短いと、応答時間からアカウントの有無を読まれうる）
 - まだログインしていない人がいる間は、`user_import` の無い前のバージョンに戻さない（その人のパスワードのログインが失敗する）
+
+## 11. 本番に出す前の確認
+
+第三者の監査が済むまで、iam は実験段階で、本番での利用は推奨していない（[SECURITY.md](../SECURITY.md)）。それでも使うと決めたときの確認。
+
+| 確かめること | 見る場所 |
+|---|---|
+| `dev: false`。`notifier.driver` は `smtp` か `webhook` | 1 章 |
+| 複数のインスタンスで動かすなら PostgreSQL と Redis で、`server.multi_instance: true` | 1 章、14 章 |
+| 管理 API・メトリクス・PostgreSQL・Redis に、外のネットワークから届かない | 1 章、9 章 |
+| `server.trusted_proxies` に、前段のプロキシだけを書いた | 1 章 |
+| 公開 API は前段で TLS を終える。TLS 1.2 以上。前段から iam までの間も、信じられるネットワークか TLS | 下の「TLS」 |
+| DB と Redis への接続に TLS と認証を使う（PostgreSQL は `sslmode=verify-full`、Redis は `rediss://` とパスワード） | 14 章 |
+| 鍵の複製が DB のバックアップと別の場所にあり、KMS で包んだか、ファイルの権限が 0600 | 2 章 |
+| バックアップから戻せることを試した | 12 章 |
+| 運営者が 2 人以上いて、それぞれ passkey を 2 つ以上登録した（1 つの端末を失くしても入れる） | 1 章 |
+| 監査ログを SIEM など外に送っている | 6 章、7 章 |
+| アラートを設定し、鳴ることを確かめた | 9 章 |
+| すべてのインスタンスと DB の時計が合っている | 1 章 |
+| ログインの守り（`account_lockout`・`bot_protection` など、既定でオフのもの）を使うか決めた | design.md 11.17 |
+| 使う設定で守れないものを読み、受け入れた | [threat-model.md](threat-model.md) 4 章 |
+
+### TLS
+
+公開 API は、前段のプロキシやロードバランサーで TLS を終える。TLS 1.2 以上にし、TLS 1.2 の暗号スイートは次に絞る（FAPI 2.0 はこれを求める）。
+
+- `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256`・`TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256`
+- `TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384`・`TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384`
+
+TLS 1.3 のスイートはそのまま使える。iam が自分で TLS を終える待ち受け（`server.client_certificates.mtls_addr`）は TLS 1.2 以上で、スイートは Go の既定になる。
+
+## 12. バックアップと復元の訓練
+
+取るものは 3 つ：DB、KeyStore の鍵、設定（`iam.yaml`・`build.yaml`・環境変数の控え）。Redis は取らない（途中のログインとキャッシュだけ）。
+
+### 取る
+
+- PostgreSQL：マネージドの自動バックアップと時点復旧を使う。自分で取るなら `pg_dump -Fc -f iam.dump <データベース>`
+- SQLite：動いたまま写すなら `sqlite3 iam.db "VACUUM INTO 'backup.db'"`。ファイルだけをコピーすると、WAL にある分が抜ける
+- 鍵は 2 章。DB と同じ場所に置かない
+
+### 戻せるかを試す
+
+本番と分けた環境で、少なくとも半年に 1 回と、鍵や DB の構成を変えたときに行う。**本番の通知先・Webhook・SIEM に届かない、外に出られない環境で行う**。
+戻した DB には送る前のメールやログアウトの知らせが残っていて、起動すると送り始める。
+
+1. 空の DB に戻す（PostgreSQL は `pg_restore --no-owner -d <データベース> iam.dump`、SQLite はファイルを置く）
+2. バックアップを取ったときの鍵を置く
+3. 監査ログのチェーンを確かめる。書き出して、空の SQLite に読み込むと、読み込みがチェーンを検証する
+
+   ```sh
+   iam storage export -config restored.yaml -out dump.jsonl
+   iam storage import -config empty.yaml -in dump.jsonl   # audit chain verified と出る。empty.yaml は、同じ鍵と空の SQLite を指す
+   ```
+
+4. 戻した DB で起動し（`dev: true` と `notifier.driver: dev` なら、コードがログに出る）、いつものアカウントのメールアドレスでログインできることを確かめる。**新しいアカウントができたら、インデックス鍵が違う**
+5. かかった時間と、失われたデータの幅（最後のバックアップからの時間）を記録する。終わったら、環境と dump.jsonl を消す
+
+### 本番を戻した後
+
+バックアップより後の変更は無かったことになる。次のものは **安全でない側に戻る** ので、SIEM に送ってあった監査ログの、バックアップより後の分を見てやり直す。
+
+| 戻ってしまうもの | 見るイベント | やり直し |
+|---|---|---|
+| 止めた人・サービスアカウント・Org が動く | `user.suspended`・`service_account.suspended`・`org.suspended` と `*.suspension_started` | 止め直す |
+| 無効にした認証情報・トークンが使える | `credential.revoked`・`credentials.revoked_all`・`passkey.revoked`・`totp.revoked`・`personal_access_token.revoked`・`service_account.credential_revoked` | 無効にし直す |
+| ログアウトしたセッションが使える | `session.revoked`・`session.ended` | 心配な人のセッションを失効させる（`POST /v1/admin/users/{id}/sessions:revoke-all`） |
+| 外した権限が残る | `role.revoked` | 外し直す |
+| 消した人・Org が戻る | `user.deleted`・`org.deleted` | 消し直す（本人の求めで消したものは必ず） |
+
+監査ログの番号も戻るので、SIEM には同じ番号で中身の違うイベントが並ぶ。戻した日時を記録しておく（後で改ざんと取り違えないため）。
+
+## 13. 事故のときの手順
+
+どの事故でも、最初に時刻と気付いたきっかけを書き留め、監査ログとアプリケーションログを消えない場所に写す。止めるのを先に、原因を調べるのは後にする。
+
+| 起きたこと | 止める | 調べる | 直す |
+|---|---|---|---|
+| 利用者のアカウントの乗っ取り | 停止（`security_risk`）し、`POST /v1/admin/users/{id}/credentials:revoke-all` | その人の `login.succeeded`・`credential.*`・`email.added`・`oidc.authorized`（接続元と端末） | 本人を確かめ、復旧用のリンク（`POST /v1/admin/users/{id}:recovery_link`）を渡す |
+| 運営者のアカウントの乗っ取り | 別の owner が同じことをする。いなければ `iam operator create` | その人の操作のすべて。とくに `role.granted`・`client.*`・`connection.*`・`service_account.*` | 作られた付与・連携先・接続・サービスアカウントを消す |
+| 連携先の秘密の漏洩 | その連携先の秘密を作り直す（`POST /v1/admin/clients/{id}:rotate-secret`）。急ぐなら連携先を消す | その連携先への `oidc.authorized` とトークンの発行 | `private_key_jwt` か mTLS に移す |
+| サービスアカウントの鍵の漏洩 | 鍵を無効にする | そのサービスアカウントの操作のすべて | 鍵を短い期限にするか、Workload Identity に移す |
+| 署名鍵の漏洩 | 7 章の表の手順で鍵を切り替える | 鍵を読めた人と経路 | 連携先に知らせ、JWKS を読み直してもらう |
+| マスター鍵の漏洩 | 新しいマスター鍵に切り替える（2 章）。署名鍵も切り替える | DB かバックアップも漏れたか。両方なら、個人情報は読まれたものとして扱う | データ鍵の包み直しは無いので、今までのデータは漏れた鍵で守られたまま。DB とバックアップに届く人を絞る |
+| DB だけの漏洩 | 漏れた経路をふさぐ。DB のパスワードを替える | どの時点の写しか | 鍵が漏れていなければ、個人情報・セッション・トークンはそのままでは使えない。パスワードのハッシュはデータ鍵で暗号化されている |
+| 監査ログのチェーンが合わない | DB に書ける人を絞り、今の DB を写しておく | 12 章の手順で合わない位置を探し、SIEM の写しと比べる | DB に書けた人の操作を、DB のログで追う |
+| iam の脆弱性 | Advisory の回避策を入れる | 影響する期間の監査ログ | 直った版に上げる（3 章） |
+
+個人情報が漏れたおそれがあれば、当局への報告と本人への通知の期限が決まっている国がある（日本の個人情報保護法、EU の GDPR など）。期限は気付いた時から数えるので、
+止めたらすぐに法務の担当者に知らせる。
+
+iam の脆弱性を見つけたら、公開の Issue に書かずに [SECURITY.md](../SECURITY.md) の手順で知らせる。
+
+## 14. Redis の冗長化
+
+Redis には、途中のログイン、レート制限の数、1 回限りの印、短いキャッシュだけがある。失ってもデータは壊れないが、止まるとログインできない。
+
+- iam は 1 つの接続先（`ephemeral.url`）に繋ぐ。Sentinel と Cluster の自動発見には対応していない。**切り替わっても名前の変わらない接続先**を渡す
+  - マネージド：Amazon ElastiCache（クラスターモード無効）のプライマリエンドポイント、Google Cloud Memorystore の Standard ティアなど
+  - 自分で持つ：Sentinel で切り替え、HAProxy などで常に今のプライマリへ流す
+- 読み取り用のレプリカには繋がない。書けないので、ログインが失敗する
+- Redis 6.2 以降
+- `maxmemory-policy` は `noeviction`。ほかの設定では、メモリが足りないときにレート制限の数や 1 回限りの印が消える。メモリの使用量にアラートを置く
+- ほかのアプリと同じ Redis を使わない。使うなら `ephemeral.prefix` を分け、ACL でほかのキーに触れないようにする
+- 永続化（RDB・AOF）は要らない
+
+切り替わりのときに起きること：
+
+- 切り替わるまでの間（数秒から数十秒）、ログインは失敗する。ログイン済みの人は、セッションを DB で確かめるので使い続けられる。iam の再起動は要らない
+- 途中のログインはやり直しになる
+- レプリカへの複製は遅れるので、直前の書き込みが消えることがある。レート制限の数が少し戻り、使用済みの印（クライアントの署名の `jti` など）が消えて、
+  その期限の間だけ使い回しに気付けないことがある
+
+本番に出す前に、負荷をかけたまま手で切り替え、ログインが元に戻るまでの時間を確かめる。
