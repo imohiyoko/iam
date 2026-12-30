@@ -187,8 +187,12 @@ func TestFAPI2Assertion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sign := func(alg jwa.SignatureAlgorithm, key any) string {
-		tk, _ := jwt.NewBuilder().Issuer("cli").Subject("cli").Expiration(time.Now().Add(time.Minute)).Build()
+	const issuer = "https://id.example"
+	sign := func(alg jwa.SignatureAlgorithm, key any, flat bool, aud ...string) string {
+		tk, _ := jwt.NewBuilder().Issuer("cli").Subject("cli").Audience(aud).Expiration(time.Now().Add(time.Minute)).Build()
+		if flat {
+			tk.Options().Enable(jwt.FlattenAudience)
+		}
 		b, err := jwt.Sign(tk, jwt.WithKey(alg, key))
 		if err != nil {
 			t.Fatal(err)
@@ -199,12 +203,16 @@ func TestFAPI2Assertion(t *testing.T) {
 		assertion string
 		ok        bool
 	}{
-		"ES256":   {sign(jwa.ES256(), ec), true},
-		"PS256":   {sign(jwa.PS256(), rk), true},
-		"RS256":   {sign(jwa.RS256(), rk), false},
-		"garbage": {"a.b.c", false},
+		"ES256":        {sign(jwa.ES256(), ec, true, issuer), true},
+		"PS256":        {sign(jwa.PS256(), rk, true, issuer), true},
+		"RS256":        {sign(jwa.RS256(), rk, true, issuer), false},
+		"aud array":    {sign(jwa.ES256(), ec, false, issuer), false},
+		"aud endpoint": {sign(jwa.ES256(), ec, true, issuer+"/oauth2/token"), false},
+		"aud other":    {sign(jwa.ES256(), ec, true, issuer, "https://other.example"), false},
+		"no aud":       {sign(jwa.ES256(), ec, true), false},
+		"garbage":      {"a.b.c", false},
 	} {
-		if provider.FAPI2Assertion(c.assertion) != c.ok {
+		if provider.FAPI2Assertion(c.assertion, issuer) != c.ok {
 			t.Errorf("%s: want %v", name, c.ok)
 		}
 	}

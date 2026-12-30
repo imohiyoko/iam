@@ -57,13 +57,19 @@ func registerFAPI2(t *testing.T, l *loginEnv, owner string, extra map[string]any
 	return &fapi2RP{rp: l.registerRP(t, owner, body), key: key}
 }
 
-// assertion は client_assertion（aud は issuer）。
-func (p *fapi2RP) assertion(t *testing.T, alg jwa.SignatureAlgorithm) url.Values {
+// assertion は client_assertion（aud は、渡さなければ issuer）。
+func (p *fapi2RP) assertion(t *testing.T, alg jwa.SignatureAlgorithm, aud ...string) url.Values {
 	t.Helper()
 	p.jti++
 	now := p.l.a.deps.Clock.Now()
 	tk, _ := jwt.NewBuilder().Issuer(p.clientID).Subject(p.clientID).Audience([]string{testIssuer}).JwtID(p.clientID + "-" + strconv.Itoa(p.jti)).
 		IssuedAt(now).Expiration(now.Add(time.Minute)).Build()
+	if len(aud) > 0 {
+		_ = tk.Set(jwt.AudienceKey, aud)
+	}
+	if len(aud) < 2 {
+		tk.Options().Enable(jwt.FlattenAudience) // FAPI 2.0 は配列でなく文字列を求める
+	}
 	sk, err := jwk.Import[jwk.Key](p.key)
 	if err != nil {
 		t.Fatal(err)
@@ -200,6 +206,13 @@ func TestFAPI2HappyPathAndRejections(t *testing.T) {
 	// RS256 の client assertion は拒む（鍵は RSA で、FAPI でなければ通る）。
 	if st, out := push(jwa.RS256(), l.proof(t, k, "POST", par, "", "")); st != 401 || out["error"] != "invalid_client" {
 		t.Fatalf("RS256 assertion: %d %v", st, out)
+	}
+	// client assertion の aud は issuer だけの文字列に限る（FAPI でなければエンドポイントの URL も通る）。
+	for _, aud := range [][]string{{par}, {token}, {testIssuer, "https://other.example"}, {testIssuer + "/"}} {
+		w, out := l.form(t, h, "POST", oidcPAR, withForm(p.pushForm(nil), p.assertion(t, jwa.PS256(), aud...)), nil, "DPoP", l.proof(t, k, "POST", par, "", ""))
+		if w.Code != 401 || out["error"] != "invalid_client" {
+			t.Fatalf("aud %v: %d %v", aud, w.Code, out)
+		}
 	}
 	// ES384 の DPoP の証明は拒む。
 	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)

@@ -44,27 +44,24 @@ func (s *oidcServer) parRequired(cl port.Client) bool {
 	return s.fapi2(cl) || s.a.par && (cl.RequirePAR || s.a.settings.RequirePushedAuthorizationRequests)
 }
 
-// pushedRequest は request_uri で預かった認可要求を、1 回だけ取り出して認可要求にする（RFC 9126 4）。パラメーターは
+// pushedRequest は request_uri で預かった認可要求を認可要求にし、使用済みにするときの鍵と一緒に返す（RFC 9126 4。ADR 0169）。パラメーターは
 // 預かったものだけを使い、ブラウザから来たほかのパラメーターは見ない。client_id は預けた連携先と同じであること。
-func (s *oidcServer) pushedRequest(ctx context.Context, r *op.Request[oidc.AuthRequest], uri string) (*op.Request[oidc.AuthRequest], error) {
-	if !s.a.par {
-		return nil, &oidc.Error{ErrorType: "request_uri_not_supported", Description: "request_uri is not supported"}
-	}
+func (s *oidcServer) pushedRequest(ctx context.Context, r *op.Request[oidc.AuthRequest], uri string) (*op.Request[oidc.AuthRequest], string, error) {
 	if r.Data.ClientID == "" {
-		return nil, oidc.ErrInvalidRequest().WithDescription("client_id is required")
+		return nil, "", oidc.ErrInvalidRequest().WithDescription("client_id is required")
 	}
-	params, err := s.a.flow.TakePushed(ctx, s.a.realm.ID, r.Data.ClientID, uri)
+	params, key, err := s.a.flow.Pushed(ctx, s.a.realm.ID, r.Data.ClientID, uri)
 	if errors.Is(err, provider.ErrRequestURI) {
-		return nil, errRequestURI()
+		return nil, "", errRequestURI()
 	}
 	if err != nil {
-		return nil, s.fail(ctx, err)
+		return nil, "", s.fail(ctx, err)
 	}
 	data := new(oidc.AuthRequest)
 	if err := authDecoder.Decode(data, params); err != nil {
-		return nil, oidc.ErrInvalidRequest().WithDescription("cannot parse the pushed authorization request")
+		return nil, "", oidc.ErrInvalidRequest().WithDescription("cannot parse the pushed authorization request")
 	}
-	return &op.Request[oidc.AuthRequest]{Method: r.Method, URL: r.URL, Header: r.Header, Form: params, Data: data}, nil
+	return &op.Request[oidc.AuthRequest]{Method: r.Method, URL: r.URL, Header: r.Header, Form: params, Data: data}, key, nil
 }
 
 // pushAuthorization は PAR エンドポイント（RFC 9126 2）。連携先を token エンドポイントと同じ方法で認証し、認可要求を

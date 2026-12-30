@@ -99,6 +99,9 @@ func clientOutBase(c port.Client, secret string, deviceFlow, ciba bool) (adminap
 	if c.OrgListing {
 		out.OrgListing = &c.OrgListing
 	}
+	if c.PKCEOptional {
+		out.PkceOptional = &c.PKCEOptional
+	}
 	return out, nil
 }
 
@@ -142,6 +145,9 @@ func clientIn(b adminapi.ClientInput) (provider.ClientInput, error) {
 	}
 	if b.OrgListing != nil {
 		in.OrgListing = *b.OrgListing
+	}
+	if b.PkceOptional != nil {
+		in.PKCEOptional = *b.PkceOptional
 	}
 	if b.DpopBoundAccessTokens != nil {
 		in.DPoPBoundAccessTokens = *b.DpopBoundAccessTokens

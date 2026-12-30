@@ -34,6 +34,8 @@ export const en = {
   "ログインの要求を先にサーバーへ送らせる": "Sign-in requests must be sent to the server first",
   "別の端末での承認を許す": "Allow approval on another device",
   "テレビやコマンドラインのアプリに": "For TV and command-line apps",
+  "PKCE が無くても受ける": "Accept sign-ins without PKCE",
+  "PKCE に対応していないアプリをつなぐときだけ": "Only for connecting an app that does not support PKCE",
   "名前": "Name",
   "ログインの後に戻る URL（1 行に 1 つ）": "Redirect URLs after sign-in (one per line)",
   "例 https://app.example.com/auth/callback。アプリが送る URL と 1 文字も違わないこと":

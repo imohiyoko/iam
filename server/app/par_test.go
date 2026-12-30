@@ -81,7 +81,17 @@ func TestPAROff(t *testing.T) {
 	if status, _ := p.push(t, nil); status != http.StatusNotFound {
 		t.Fatalf("par while off: %d", status)
 	}
-	// request_uri は受けない（戻り先には転送しない）。
+	// request_uri は受けない。登録した戻り先があれば戻り先に返し（OIDC Core 6）、無ければ画面に出す。
+	for name, extra := range map[string]url.Values{
+		"request_uri_not_supported": {"request_uri": {"https://rp.example.com/request.jwt"}}, "request_not_supported": {"request": {"eyJ"}},
+	} {
+		if u := location(t, l.oidcDo(t, "GET", p.authorizeURL(extra), nil, "")); u.Query().Get("error") != name || u.Query().Get("state") != p.state {
+			t.Fatalf("%s: %s", name, u)
+		}
+		if w := l.oidcDo(t, "GET", p.authorizeURL(url.Values{"request": extra["request"], "request_uri": extra["request_uri"], "redirect_uri": {"https://evil.example/cb"}}), nil, ""); w.Code != http.StatusBadRequest {
+			t.Fatalf("%s with an unregistered redirect_uri: %d %s", name, w.Code, w.Body)
+		}
+	}
 	w := l.oidcDo(t, "GET", oidcAuthorize+"?"+url.Values{"client_id": {p.clientID}, "request_uri": {provider.RequestURIPrefix + "x"}}.Encode(), nil, "")
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "request_uri_not_supported") {
 		t.Fatalf("request_uri while off: %d %s", w.Code, w.Body)
@@ -123,14 +133,36 @@ func TestPAR(t *testing.T) {
 	if w := l.oidcDo(t, "GET", authorize, nil, ""); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_request_uri") {
 		t.Fatalf("reuse: %d %s", w.Code, w.Body)
 	}
-	// 別の連携先では使えず、使おうとした request_uri はもう使えない。
+	// 認可コードを出すまでは、同じ request_uri をもう一度開ける（ログイン画面の再読み込みなど。ADR 0169）。並行して開いた 2 つの
+	// ログインのうち、認可コードを受け取れるのは 1 つだけ。request_uri の期限はログイン画面で待つ間に切れてもよい。
+	_, out = p.push(t, nil)
+	authorize = oidcAuthorize + "?" + url.Values{"client_id": {p.clientID}, "request_uri": {out["request_uri"].(string)}}.Encode()
+	var backs []string
+	for range 2 {
+		u := location(t, l.oidcDo(t, "GET", authorize, nil, ""))
+		if u.Path != "/login" {
+			t.Fatalf("reload: %s", u)
+		}
+		backs = append(backs, u.Query().Get("return_to"))
+	}
+	_, cookie := l.login(t, "alice@example.com")
+	l.advance(2 * time.Minute)
+	p.code(t, l.oidcDo(t, "GET", backs[0], nil, cookie))
+	if w := l.oidcDo(t, "GET", backs[1], nil, cookie); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_request_uri") {
+		t.Fatalf("second code from one request_uri: %d %s", w.Code, w.Body)
+	}
+	// ログイン済みのブラウザでも、使用済みの request_uri からは出さない。
+	if w := l.oidcDo(t, "GET", authorize, nil, cookie); w.Code != http.StatusBadRequest {
+		t.Fatalf("reuse with a session: %d %v", w.Code, w.Header())
+	}
+	// 別の連携先では使えない。使おうとしても、預けた連携先はそのまま使える。
 	other := l.registerRP(t, owner, map[string]any{"token_endpoint_auth_method": "none"})
 	_, out = p.push(t, nil)
 	uri = out["request_uri"].(string)
 	if w := l.oidcDo(t, "GET", oidcAuthorize+"?"+url.Values{"client_id": {other.clientID}, "request_uri": {uri}}.Encode(), nil, ""); w.Code != 400 {
 		t.Fatalf("other client: %d", w.Code)
 	}
-	if w := l.oidcDo(t, "GET", oidcAuthorize+"?"+url.Values{"client_id": {p.clientID}, "request_uri": {uri}}.Encode(), nil, ""); w.Code != 400 {
+	if w := l.oidcDo(t, "GET", oidcAuthorize+"?"+url.Values{"client_id": {p.clientID}, "request_uri": {uri}}.Encode(), nil, ""); w.Code != http.StatusFound {
 		t.Fatalf("after misuse: %d", w.Code)
 	}
 	// 期限切れ。

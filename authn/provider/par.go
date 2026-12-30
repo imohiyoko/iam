@@ -17,9 +17,11 @@ import (
 //
 // 預かるのは送られたパラメーター（クライアントの認証の項目を除く）そのもので、authorize で request_uri を受けたときに
 // それだけを認可要求として読み、ふつうの認可要求と同じ確かめを最初からやり直す（待つ間に連携先の登録が変わってもよい）。
-// 状態は認可コードと同じく EphemeralStore に封をして置き、キーは request_uri の秘密の部分の SHA-256。1 回だけ取り出す。
+// 状態は認可コードと同じく EphemeralStore に封をして置き、キーは request_uri の秘密の部分の SHA-256。期限までは何度でも読めて
+// （ログイン画面の再読み込みなど。FAPI 2.0 Security Profile 5.3.2.2）、認可コードは 1 つの request_uri から 1 回しか出さない（ADR 0169）。
 //
-//	oidc:par:v1:<秘密>  realm・client_id・パラメーター・期限
+//	oidc:par:v1:<秘密>       realm・client_id・パラメーター・期限
+//	oidc:par_spent:v1:<鍵>  認可コードを出した印（カウンタ）
 
 // PARFeature は Pushed Authorization Requests のフィーチャー（既定オフ）。
 var PARFeature = feature.Feature{Name: feature.PAR, DataVersion: 1}
@@ -86,20 +88,35 @@ func (f *Flow) Push(ctx context.Context, realmID, clientID string, params url.Va
 	return RequestURIPrefix + secret, ttl, nil
 }
 
-// TakePushed は request_uri の認可要求のパラメーターを 1 回だけ取り出す。realm・連携先（clientID）・期限が合わなければ
-// ErrRequestURI（取り出したものは合わなくても二度と使えない）。
-func (f *Flow) TakePushed(ctx context.Context, realmID, clientID, requestURI string) (url.Values, error) {
+// Pushed は request_uri の認可要求のパラメーターと、使用済みにするときの鍵（SpendPushed）を返す。使用済みにするまで何度でも読める。
+// realm・連携先（clientID）・期限が合わなければ ErrRequestURI。
+func (f *Flow) Pushed(ctx context.Context, realmID, clientID, requestURI string) (url.Values, string, error) {
 	secret, ok := strings.CutPrefix(requestURI, RequestURIPrefix)
 	if !ok || secret == "" || len(secret) > 128 {
-		return nil, ErrRequestURI
+		return nil, "", ErrRequestURI
 	}
-	b, ok, err := f.Cache.Take(ctx, digestKey(pushedPrefix, secret))
+	key := digestKey("", secret)
+	b, ok, err := f.Cache.Get(ctx, pushedPrefix+key)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var p pushed
 	if !ok || f.open(ctx, pushedPurpose, b, &p) != nil || p.RealmID != realmID || p.ClientID != clientID || !f.Clock.Now().Before(p.ExpiresAt) {
-		return nil, ErrRequestURI
+		return nil, "", ErrRequestURI
 	}
-	return p.Params, nil
+	return p.Params, key, nil
+}
+
+// SpendPushed は request_uri（Pushed が返した鍵）を使用済みにする。2 回目からは ErrRequestURI。ログイン画面で待つ間に request_uri の
+// 期限が切れていてもよい（預かったものの有無ではなく、使用済みの印で確かめる）。
+func (f *Flow) SpendPushed(ctx context.Context, key string) error {
+	// 印は、期限の直前に開いた要求がログイン画面で待てる間（預かり直しを含めて 2 回分）より長く残す。
+	n, err := f.Cache.Incr(ctx, "oidc:par_spent:v1:"+key, MaxPushedTTL+2*ttlOr(f.RequestTTL, DefaultRequestTTL))
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrRequestURI
+	}
+	return f.Cache.Delete(ctx, pushedPrefix+key)
 }

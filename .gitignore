@@ -9,3 +9,5 @@
 !/server/app/accountweb/.gitkeep
 /server/app/consoleweb/*
 !/server/app/consoleweb/.gitkeep
+/conformance/node_modules/
+/conformance/out/

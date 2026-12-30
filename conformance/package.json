@@ -1,0 +1,16 @@
+{
+  "name": "iam-conformance",
+  "private": true,
+  "description": "OpenID Foundation の適合試験（conformance suite）を、手元と CI で iam に対して動かす（docs/oidc-conformance.md）",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node run.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.63.0"
+  }
+}

@@ -1,6 +1,6 @@
 # 0117. FAPI 2.0 Security Profile は連携先と realm の単位のプロファイルにし、PAR・送信者制約・認証方式・アルゴリズムを登録と実行の両方で強いる
 
-- 状態: 承認
+- 状態: 一部置き換え: 0169
 - 日付: 2026-11-03
 - 関連: [design.md](../design.md) 5.1、5.5、5.10、5.11、5.12、11.12、[0005](0005-crypto-no-rsa-pqc.md)、
   [0066](0066-oidc-authorization-code-flow.md)、[0073](0073-build-and-feature-toggle.md)、[0083](0083-multi-realm.md)、

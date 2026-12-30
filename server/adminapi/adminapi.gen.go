@@ -2002,7 +2002,10 @@ type Client struct {
 	OfflineAccess *bool `json:"offline_access,omitempty"`
 
 	// OrgListing 入れる Org の一覧を読める連携先だけ true を返す（読めないなら省く）
-	OrgListing             *bool    `json:"org_listing,omitempty"`
+	OrgListing *bool `json:"org_listing,omitempty"`
+
+	// PkceOptional PKCE の無い認可要求も受ける連携先だけ true を返す（求めるなら省く）
+	PkceOptional           *bool    `json:"pkce_optional,omitempty"`
 	PostLogoutRedirectUris []string `json:"post_logout_redirect_uris"`
 	RedirectUris           []string `json:"redirect_uris"`
 
@@ -2078,7 +2081,11 @@ type ClientInput struct {
 	// OrgListing 本人のアクセストークンを添えて `POST /oauth2/orgs` を呼び、本人が今入れる Org の一覧（`id`・`kind`・`name`）を読める（ADR 0143）。
 	// 会社の名前とほかの所属先を連携先に見せることになるので、Org を選ぶ画面を持つ連携先だけに許す。フィーチャー `org` が
 	// 動いているときだけ true にできる。認証の無い連携先（`none`）は呼べない。省けば false
-	OrgListing             *bool     `json:"org_listing,omitempty"`
+	OrgListing *bool `json:"org_listing,omitempty"`
+
+	// PkceOptional PKCE の無い認可要求も受ける（ADR 0168）。PKCE に対応していない RP をつなぐときだけ true にする。機密の連携先だけで、
+	// `fapi2_security_profile` とは一緒に使えない。送ってきた `code_challenge` は、true でも必ず確かめる（S256 だけ）。省けば false
+	PkceOptional           *bool     `json:"pkce_optional,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`
 
 	// RedirectUris 1 つ以上。`device_authorization_grant` を許すか `backchannel_token_delivery_mode` を登録した連携先だけは空でよい

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -36,6 +37,7 @@ import (
 //	GET  /oauth2/keys                       JWKS（ML-DSA-65 と ES256）
 //	GET  /oauth2/authorize                  認可要求。ログインしていなければログイン画面へ
 //	GET  /oauth2/authorize/resume           ログイン画面から戻って認可コードを発行する
+//	GET  /oauth2/authorize/cancel           ログイン画面でやめて、連携先に access_denied で戻る（ADR 0169）
 //	POST /oauth2/token                      認可コードの交換、リフレッシュ、Token Exchange（RFC 8693。フィーチャー token_exchange）
 //	POST /oauth2/introspect                 イントロスペクション（RFC 7662。機密の連携先だけ）
 //	POST /oauth2/revoke                     失効（RFC 7009）
@@ -52,6 +54,7 @@ import (
 const (
 	oidcAuthorize  = "/oauth2/authorize"
 	oidcResume     = "/oauth2/authorize/resume"
+	oidcCancel     = "/oauth2/authorize/cancel"
 	oidcToken      = "/oauth2/token" // #nosec G101 -- パス
 	oidcUserinfo   = "/oauth2/userinfo"
 	oidcKeys       = "/oauth2/keys"
@@ -118,6 +121,7 @@ func newOIDCHandler(a *App) http.Handler {
 	}
 	mux.Handle(oidcAuthorize, a.withSession(authorize))
 	mux.Handle(oidcResume, a.withSession(http.HandlerFunc(srv.resume)))
+	mux.Handle(oidcCancel, a.withSession(http.HandlerFunc(srv.cancel)))
 	if a.formPost {
 		mux.Handle(oidcFormPost, a.withSession(http.HandlerFunc(srv.formPost)))
 	}
@@ -436,6 +440,10 @@ type opClient struct {
 	resourceErr error
 	// credentialScopes は OpenID4VCI の定義のスコープ（ADR 0119。フィーチャー openid4vci）。
 	credentialScopes []string
+	// objectErr は扱わない request・request_uri（Request Object。OIDC Core 6）のエラー。戻り先を確かめてから Authorize が戻り先に返す。
+	objectErr error
+	// pushed は PAR で預かった認可要求の鍵（ADR 0169）。
+	pushed string
 }
 
 func (s *oidcServer) opClient(c port.Client) opClient {
@@ -515,16 +523,21 @@ func (s *oidcServer) client(ctx context.Context, clientID string) (port.Client, 
 // VerifyAuthRequest は認可要求の連携先を確かめる。request_uri（PAR。RFC 9126 4）なら、預かったパラメーターだけを認可要求として
 // 読み替える。ここで返すエラーは戻り先に転送しない（画面に出す）。
 func (s *oidcServer) VerifyAuthRequest(ctx context.Context, r *op.Request[oidc.AuthRequest]) (*op.ClientRequest[oidc.AuthRequest], error) {
-	pushed := false
-	if uri := r.Form.Get("request_uri"); uri != "" {
+	pushed := ""
+	var objectErr error
+	if uri := r.Form.Get("request_uri"); uri != "" && (!s.a.par || !strings.HasPrefix(uri, provider.RequestURIPrefix)) {
+		objectErr = &oidc.Error{ErrorType: "request_uri_not_supported", Description: "request_uri is not supported"}
+	} else if uri != "" {
 		var err error
-		if r, err = s.pushedRequest(ctx, r, uri); err != nil {
+		if r, pushed, err = s.pushedRequest(ctx, r, uri); err != nil {
 			return nil, err
 		}
-		pushed = true
 	}
 	if r.Data.RequestParam != "" {
-		return nil, oidc.ErrRequestNotSupported()
+		objectErr = oidc.ErrRequestNotSupported()
+	}
+	if objectErr != nil && r.Data.RedirectURI == "" {
+		return nil, objectErr // 戻り先が Request Object の中にしか無い
 	}
 	if r.Data.ClientID == "" {
 		return nil, oidc.ErrInvalidRequest().WithDescription("client_id is required")
@@ -536,14 +549,40 @@ func (s *oidcServer) VerifyAuthRequest(ctx context.Context, r *op.Request[oidc.A
 	if err != nil {
 		return nil, s.fail(ctx, err)
 	}
-	if !pushed && s.parRequired(cl) {
+	if pushed == "" && s.parRequired(cl) {
 		return nil, oidc.ErrInvalidRequest().WithDescription("pushed authorization request required")
 	}
 	cr, err := s.clientRequest(ctx, r, cl)
-	if err == nil {
-		noteFormPost(ctx, cr.Data)
+	if err != nil {
+		return nil, err
 	}
-	return cr, err
+	if objectErr != nil || pushed != "" {
+		oc, _ := cr.Client.(opClient)
+		oc.objectErr, oc.pushed = objectErr, pushed
+		cr.Client = oc
+	}
+	if objectErr != nil && cr.Data.ResponseMode == "" {
+		// Request Object は受けないが、エラーは中の response_mode の返し方で返す。値は署名を確かめていないので、返し方を選ぶことにだけ使う。
+		cr.Data.ResponseMode = objectResponseMode(cr.Data.RequestParam)
+	}
+	noteFormPost(ctx, cr.Data)
+	return cr, nil
+}
+
+// objectResponseMode は、受けない Request Object（request）の中の response_mode が form_post ならそれを返す。
+func objectResponseMode(object string) oidc.ResponseMode {
+	parts := strings.Split(object, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	b, err := base64.RawURLEncoding.DecodeString(parts[1])
+	var c struct {
+		ResponseMode oidc.ResponseMode `json:"response_mode"`
+	}
+	if err != nil || json.Unmarshal(b, &c) != nil || c.ResponseMode != responseModeFormPost {
+		return ""
+	}
+	return c.ResponseMode
 }
 
 // clientRequest は認可要求に連携先を結び付ける。resource（RFC 8707）があれば、この連携先に許したリソースを引いておく
@@ -601,6 +640,9 @@ func (s *oidcServer) Authorize(ctx context.Context, r *op.ClientRequest[oidc.Aut
 }
 
 func (s *oidcServer) authorize(ctx context.Context, r *op.ClientRequest[oidc.AuthRequest]) (*op.Redirect, error) {
+	if oc, _ := r.Client.(opClient); oc.objectErr != nil {
+		return nil, oc.objectErr
+	}
 	req, err := s.authRequest(r)
 	if err != nil {
 		return nil, err
@@ -647,15 +689,17 @@ func (s *oidcServer) authRequest(r *op.ClientRequest[oidc.AuthRequest]) (provide
 	if d.ResponseMode != "" && d.ResponseMode != oidc.ResponseModeQuery && (!s.a.formPost || d.ResponseMode != responseModeFormPost) {
 		return provider.AuthRequest{}, oidc.ErrInvalidRequest().WithDescription("response_mode is not supported")
 	}
-	// PKCE は S256 だけで、どの連携先にも求める（OAuth 2.0 Security BCP）。
-	if d.CodeChallengeMethod != oidc.CodeChallengeMethodS256 || !provider.ValidPKCEValue(d.CodeChallenge) {
+	// PKCE は S256 だけで、どの連携先にも求める（OAuth 2.0 Security BCP）。pkce_optional の機密の連携先だけは、まったく送らなくてもよい
+	// （ADR 0168）。片方だけ・S256 でないものは、外した連携先からでも断る。
+	if (d.CodeChallenge != "" || d.CodeChallengeMethod != "" || !s.pkceOptional(oc.c)) &&
+		(d.CodeChallengeMethod != oidc.CodeChallengeMethodS256 || !provider.ValidPKCEValue(d.CodeChallenge)) {
 		return provider.AuthRequest{}, oidc.ErrInvalidRequest().WithDescription("code_challenge with S256 is required")
 	}
 	if oc.resourceErr != nil {
 		return provider.AuthRequest{}, oc.resourceErr
 	}
 	req := provider.AuthRequest{RealmID: s.a.realm.ID, ClientID: d.ClientID, RedirectURI: d.RedirectURI, State: d.State, Nonce: d.Nonce,
-		CodeChallenge: d.CodeChallenge, ResponseMode: string(d.ResponseMode), MaxAge: d.MaxAge, FAPI2: s.fapi2(oc.c)}
+		CodeChallenge: d.CodeChallenge, ResponseMode: string(d.ResponseMode), MaxAge: d.MaxAge, FAPI2: s.fapi2(oc.c), Pushed: oc.pushed}
 	allowed := s.scopes()
 	if oc.resource != nil {
 		// 自前の API に向けた認可（RFC 8707、ADR 0112）。リソースのスコープも選べ、アクセストークンの aud はリソースの URI。
@@ -788,6 +832,16 @@ func (s *oidcServer) complete(ctx context.Context, req provider.AuthRequest, au 
 		}
 		c.SelectedACR = v
 	}
+	if req.Pushed != "" {
+		// request_uri からは 1 回しか認可コードを出さない（ADR 0169）。
+		err := s.a.flow.SpendPushed(ctx, req.Pushed)
+		if errors.Is(err, provider.ErrRequestURI) {
+			return nil, errRequestURI()
+		}
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+	}
 	code, err := s.a.flow.IssueCode(ctx, c)
 	if err != nil {
 		return nil, s.fail(ctx, err)
@@ -851,40 +905,88 @@ func (s *oidcServer) errorRedirect(ctx context.Context, req provider.AuthRequest
 	return red, nil
 }
 
-// resume はログイン画面から戻ったブラウザに、預かった認可要求の認可コードを発行する。
-func (s *oidcServer) resume(w http.ResponseWriter, r *http.Request) {
+// held はログイン画面で待つ間に預かった認可要求を返す。無ければ応答して false。
+func (s *oidcServer) held(w http.ResponseWriter, r *http.Request) (provider.AuthRequest, string, bool) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
+		return provider.AuthRequest{}, "", false
 	}
-	ctx := r.Context()
 	rid := r.URL.Query().Get("request")
-	req, err := s.a.flow.Resume(ctx, s.a.realm.ID, rid)
+	req, err := s.a.flow.Resume(r.Context(), s.a.realm.ID, rid)
 	if errors.Is(err, provider.ErrRequestExpired) {
 		http.Error(w, "The sign-in request has expired. Please return to the application and try again.", http.StatusBadRequest)
-		return
+		return provider.AuthRequest{}, "", false
 	}
 	if err != nil {
 		s.a.unavailable(w, r, err)
+		return provider.AuthRequest{}, "", false
+	}
+	return req, rid, true
+}
+
+// stillRegistered は、待つ間に連携先の登録が変わっていないかを確かめ直す。変わっていれば応答して false。
+func (s *oidcServer) stillRegistered(w http.ResponseWriter, r *http.Request, req provider.AuthRequest) bool {
+	cl, err := s.client(r.Context(), req.ClientID)
+	if errors.Is(err, errs.NotFound) {
+		http.Error(w, "The application is no longer registered.", http.StatusBadRequest)
+		return false
+	}
+	if err != nil {
+		s.a.unavailable(w, r, err)
+		return false
+	}
+	if op.ValidateAuthReqRedirectURI(s.opClient(cl), req.RedirectURI, oidc.ResponseTypeCode) != nil {
+		http.Error(w, "The application's redirect URI is no longer registered.", http.StatusBadRequest)
+		return false
+	}
+	return true
+}
+
+// cancelURL は、ログイン画面の戻り先 returnTo が預かった認可要求の続きなら、それをやめる URL を返す。違えば空。
+func (a *App) cancelURL(returnTo string) string {
+	q, ok := strings.CutPrefix(returnTo, a.base+oidcResume+"?")
+	if !ok {
+		return ""
+	}
+	return a.base + oidcCancel + "?" + q
+}
+
+// cancel はログインをやめた利用者を、access_denied で連携先に戻す（RFC 6749 4.1.2.1。ADR 0169）。
+func (s *oidcServer) cancel(w http.ResponseWriter, r *http.Request) {
+	req, rid, ok := s.held(w, r)
+	if !ok || !s.stillRegistered(w, r, req) {
 		return
 	}
+	ctx := r.Context()
+	red, err := s.errorRedirect(ctx, req, oidc.ErrAccessDenied())
+	if err != nil {
+		op.WriteError(w, r, err, nil)
+		return
+	}
+	if req.Pushed != "" {
+		if err := s.a.flow.SpendPushed(ctx, req.Pushed); err != nil && !errors.Is(err, provider.ErrRequestURI) {
+			s.a.deps.Logger.WarnContext(ctx, "oidc: drop pushed authorization request", "error", err)
+		}
+	}
+	if err := s.a.flow.Drop(ctx, rid); err != nil {
+		s.a.deps.Logger.WarnContext(ctx, "oidc: drop authorization request", "error", err)
+	}
+	http.Redirect(w, r, red.URL, http.StatusFound)
+}
+
+// resume はログイン画面から戻ったブラウザに、預かった認可要求の認可コードを発行する。
+func (s *oidcServer) resume(w http.ResponseWriter, r *http.Request) {
+	req, rid, ok := s.held(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
 	au, ok := authFrom(ctx)
 	if !ok || !req.Fresh(au.AuthenticatedAt, s.a.deps.Clock.Now()) {
 		http.Redirect(w, r, s.a.loginURL(rid), http.StatusFound)
 		return
 	}
-	// 待つ間に連携先の登録が変わっていないかを確かめ直す。
-	cl, err := s.client(ctx, req.ClientID)
-	if errors.Is(err, errs.NotFound) {
-		http.Error(w, "The application is no longer registered.", http.StatusBadRequest)
-		return
-	}
-	if err != nil {
-		s.a.unavailable(w, r, err)
-		return
-	}
-	if op.ValidateAuthReqRedirectURI(s.opClient(cl), req.RedirectURI, oidc.ResponseTypeCode) != nil {
-		http.Error(w, "The application's redirect URI is no longer registered.", http.StatusBadRequest)
+	if !s.stillRegistered(w, r, req) {
 		return
 	}
 	red, err := s.complete(ctx, req, au)
@@ -978,6 +1080,11 @@ func (s *oidcServer) authenticate(ctx context.Context, cc *op.ClientCredentials,
 	return cl, nil
 }
 
+// pkceOptional は PKCE の無い認可要求を受ける連携先か（ADR 0168）。公開クライアントと FAPI 2.0 の連携先には、設定にかかわらず求める。
+func (s *oidcServer) pkceOptional(cl port.Client) bool {
+	return cl.PKCEOptional && cl.AuthMethod != port.ClientAuthNone && !s.fapi2(cl)
+}
+
 func (s *oidcServer) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.AccessTokenRequest]) (*op.Response, error) {
 	cl := r.Client.(opClient).c
 	b, err := s.tokenBinding(ctx, r.Method, r.URL.Path, r.Header, cl)
@@ -986,10 +1093,17 @@ func (s *oidcServer) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.
 	}
 	c, err := s.a.flow.Redeem(ctx, s.a.realm.ID, cl.PublicID, r.Data.Code, r.Data.RedirectURI, r.Data.CodeVerifier)
 	if errors.Is(err, provider.ErrInvalidGrant) {
+		if err := s.revokeReusedCode(ctx, r, cl); err != nil {
+			return nil, s.fail(ctx, err)
+		}
 		return nil, oidc.ErrInvalidGrant()
 	}
 	if err != nil {
 		return nil, s.fail(ctx, err)
+	}
+	if c.CodeChallenge == "" && !s.pkceOptional(cl) {
+		// PKCE の無いコードを出した後に、連携先の設定が変わった。
+		return nil, oidc.ErrInvalidGrant()
 	}
 	// token エンドポイントの resource（RFC 8707 2.2）は、認可要求で指定したものと同じ 1 つに限る（ADR 0112）。
 	if res := s.tokenResources(r.Form); len(res) > 0 && (len(res) != 1 || res[0] != c.Resource || c.Resource == "") {
@@ -1007,7 +1121,22 @@ func (s *oidcServer) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.
 	if err != nil {
 		return nil, s.fail(ctx, err)
 	}
+	if err := s.a.flow.Spend(ctx, r.Data.Code, c, out.Grant.ID); err != nil {
+		// トークンはもう発行した。記録できなくても、同じコードがもう一度使えることはない（使い回しで失効しないだけ）。
+		s.a.deps.Logger.WarnContext(ctx, "oidc: record the used authorization code", "error", err)
+	}
 	return tokenResponse(out), nil
+}
+
+// revokeReusedCode は、使えなかった認可コードが使用済みのものなら、そのコードから作った認可を失効させる（RFC 6749 4.1.2。ADR 0169）。
+func (s *oidcServer) revokeReusedCode(ctx context.Context, r *op.ClientRequest[oidc.AccessTokenRequest], cl port.Client) error {
+	grantID, err := s.a.flow.Spent(ctx, s.a.realm.ID, cl.PublicID, r.Data.Code, r.Data.RedirectURI, r.Data.CodeVerifier)
+	if err != nil || grantID == "" {
+		return err
+	}
+	return s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		return s.a.tokens.RevokeReusedCode(ctx, tx, cl, grantID, requestID(ctx))
+	})
 }
 
 // tokenResources は token エンドポイントの resource（RFC 8707）。フィーチャー resource_indicators がオフなら見ない。

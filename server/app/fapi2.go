@@ -28,14 +28,14 @@ func (s *oidcServer) fapi2(cl port.Client) bool { return cl.FAPI2 || s.a.realmFA
 func (a *App) realmFAPI2() bool { return a.fapi2 && a.settings.FAPI2SecurityProfile }
 
 // checkFAPI2Client は認証した連携先が FAPI 2.0 の条件を満たすかを確かめる（realm の設定で後から有効にしたときと、送信者制約の
-// 無効化で設定が外れたとき）。assertion は private_key_jwt の client_assertion（無ければ空）で、alg を確かめる。
+// 無効化で設定が外れたとき）。assertion は private_key_jwt の client_assertion（無ければ空）で、alg と aud を確かめる。
 // 満たさなければ invalid_client（理由はログにだけ出す）。
 func (s *oidcServer) checkFAPI2Client(ctx context.Context, cl port.Client, assertion string) error {
 	if !s.fapi2(cl) {
 		return nil
 	}
 	err := provider.CheckFAPI2(cl)
-	if err == nil && assertion != "" && !provider.FAPI2Assertion(assertion) {
+	if err == nil && assertion != "" && !provider.FAPI2Assertion(assertion, s.a.issuer) {
 		err = provider.ErrClientAuth
 	}
 	if err == nil {

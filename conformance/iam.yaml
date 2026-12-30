@@ -1,0 +1,36 @@
+# 適合試験で使う iam の設定。run.mjs が WORK_DIR と ISSUER を埋める。本番の設定の例ではない。
+dev: true
+server:
+  public_addr: "127.0.0.1:18080"
+  admin_addr: "127.0.0.1:18081"
+  public_url: "${ISSUER}"
+  trusted_proxies: ["127.0.0.1"]
+storage: { driver: sqlite, path: "${WORK_DIR}/iam.db" }
+ephemeral: { driver: memory }
+keystore: { driver: file, path: "${WORK_DIR}/keys.json" }
+event_sink: { driver: stdout }
+notifier: { driver: dev }
+features:
+  - org
+  - warnings
+  - password
+  - user_import
+  - custom_attributes
+  - standard_claims
+  - rs256
+  - form_post
+  - oidc_logout
+  - offline_access
+  - par
+  - dpop
+  - fapi2
+  - acr
+realm:
+  verified_via: [code, admin]
+outbox: { interval: 100ms }
+security:
+  operator: { require_passkey: false }
+  login:
+    rate_limit: { window: 10m, per_ip: 0, per_account: 0, per_account_total: 0 } # 同じ人が続けてログインする
+oidc:
+  backchannel_logout: { allow_private_networks: true } # 送り先の試験の本体は手元にある

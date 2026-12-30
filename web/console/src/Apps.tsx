@@ -28,6 +28,7 @@ const FLAGS: { key: string; label: string; description: string }[] = [
   { key: "dpop_bound_access_tokens", label: t("DPoP を求める"), description: t("盗まれたトークンを使わせない") },
   { key: "require_pushed_authorization_requests", label: t("PAR を求める"), description: t("ログインの要求を先にサーバーへ送らせる") },
   { key: "device_authorization_grant", label: t("別の端末での承認を許す"), description: t("テレビやコマンドラインのアプリに") },
+  { key: "pkce_optional", label: t("PKCE が無くても受ける"), description: t("PKCE に対応していないアプリをつなぐときだけ") },
 ];
 
 /** 応答だけの項目を除き、置き換え（PUT）に送る内容にする。画面で扱わない項目も、そのまま送り返して残す。 */

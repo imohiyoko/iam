@@ -538,6 +538,7 @@ func (t *Tokens) UserInfo(ctx context.Context, tx port.Tx, a Access) (map[string
 // 認可の失効の理由。
 const (
 	RevokeReasonRefreshReuse = "refresh_reuse"
+	RevokeReasonCodeReuse    = "code_reuse"
 	RevokeReasonClient       = "client_revoked"
 )
 
@@ -679,14 +680,33 @@ func (t *Tokens) revoke(ctx context.Context, tx port.Tx, cl port.Client, g port.
 		return err
 	}
 	typ, result := "oidc.grant_revoked", audit.ResultSuccess
-	if reason == RevokeReasonRefreshReuse {
+	switch reason {
+	case RevokeReasonRefreshReuse:
 		typ, result = "oidc.refresh_reused", audit.ResultFailure
+	case RevokeReasonCodeReuse:
+		typ, result = "oidc.code_reused", audit.ResultFailure
 	}
 	_, err = eventlog.Record(ctx, tx, t.Clock, audit.Event{
 		Type: typ, Result: result, RealmID: g.RealmID, Actor: audit.Actor{Type: "user", ID: u.PublicID}, SessionID: g.SID, SID: g.SID,
 		RequestID: requestID, Details: map[string]any{"client_id": cl.PublicID, "reason": reason},
 	})
 	return err
+}
+
+// RevokeReusedCode は、使い回された認可コードから作った認可を失効させる（RFC 6749 4.1.2）。無い・もう失効した認可なら何もしない。
+func (t *Tokens) RevokeReusedCode(ctx context.Context, tx port.Tx, cl port.Client, grantID, requestID string) error {
+	now := t.Clock.Now()
+	g, err := tx.Grants().Get(ctx, cl.RealmID, grantID)
+	if errors.Is(err, errs.NotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if g.ClientID != cl.ID || revoked(g, now) {
+		return nil
+	}
+	return t.revoke(ctx, tx, cl, g, RevokeReasonCodeReuse, requestID, now)
 }
 
 // Revoke は連携先が自分のトークンを失効させる（RFC 7009）。アクセストークンでもリフレッシュトークンでも、認可ごと失効させる。

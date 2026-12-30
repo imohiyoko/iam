@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rsa"
+	"encoding/json"
 	"net/url"
 	"slices"
 	"time"
@@ -46,6 +47,9 @@ func CheckFAPI2(cl port.Client) error {
 	}
 	if cl.DeviceGrant {
 		return invalidClient("fapi2_security_profile does not allow device_authorization_grant")
+	}
+	if cl.PKCEOptional {
+		return invalidClient("fapi2_security_profile does not allow pkce_optional")
 	}
 	for _, u := range cl.RedirectURIs {
 		if p, err := url.Parse(u); err != nil || p.Scheme != "https" {
@@ -94,12 +98,19 @@ func fapi2Keys(raw []byte) bool {
 	return true
 }
 
-// FAPI2Assertion は client_assertion（検証済みのもの）の alg が FAPI 2.0 のアルゴリズムかを返す。
-func FAPI2Assertion(assertion string) bool {
+// FAPI2Assertion は client_assertion（検証済みのもの）の alg が FAPI 2.0 のアルゴリズムで、aud が issuer だけの文字列かを返す
+// （FAPI 2.0 Security Profile 5.3.2.1、5.3.3.1。エンドポイントの URL や配列は、別の認可サーバーに向けた assertion の使い回しを許す）。
+func FAPI2Assertion(assertion, issuer string) bool {
 	msg, err := jws.Parse([]byte(assertion))
 	if err != nil || len(msg.Signatures()) != 1 {
 		return false
 	}
 	alg, ok := msg.Signatures()[0].ProtectedHeaders().Algorithm()
-	return ok && slices.Contains(FAPI2Algs, alg.String())
+	if !ok || !slices.Contains(FAPI2Algs, alg.String()) {
+		return false
+	}
+	var c struct {
+		Aud any `json:"aud"`
+	}
+	return json.Unmarshal(msg.Payload(), &c) == nil && c.Aud == any(issuer)
 }
