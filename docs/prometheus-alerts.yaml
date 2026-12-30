@@ -22,7 +22,7 @@ groups:
           max by (instance) (min_over_time(iam_storage_transactions_in_flight{kind="write"}[5m])) > 2
           or
           (sum by (instance) (min_over_time(iam_storage_transactions_in_flight[5m])) > 2
-            and on (instance) sum by (instance) (increase(iam_storage_transactions_total[5m])) == 0)
+            and on (instance) sum by (instance) (increase(iam_storage_transactions_total{outcome=~"committed|rolled_back"}[5m])) == 0)
         labels: { severity: critical }
         annotations: { summary: "保存先（DB）のトランザクションが 5 分の間溜まったままになっている" }
 

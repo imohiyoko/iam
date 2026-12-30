@@ -9,39 +9,76 @@ import (
 	"github.com/imohiyoko/iam/shared/port"
 )
 
-// touchHook は、Validate が判定の後に最後の利用の時刻を書く直前に before を 1 回だけ実行する Storage。
-type touchHook struct {
+// interleaved は、最初の View が内容を読み終えた後か、その次の Tx の直前に、ほかの要求の処理を 1 回だけ挟む Storage。
+type interleaved struct {
 	port.Storage
-	before func()
+	afterView, beforeTx func()
 }
 
-func (h *touchHook) Tx(ctx context.Context, fn func(context.Context, port.Tx) error) error {
-	if b := h.before; b != nil {
-		h.before = nil
-		b()
+func once(f *func()) {
+	if g := *f; g != nil {
+		*f = nil
+		g()
 	}
-	return h.Storage.Tx(ctx, fn)
 }
 
-// 判定の後、書き込みの順番を待つ間に失効したセッションは、次の要求から使えない（古い判定をキャッシュに残さない。ADR 0166）。
-func TestRevokeWhileValidateWaitsToTouch(t *testing.T) {
-	k, m, u := setup(t)
-	ctx := context.Background()
-	is := issue(t, k, m, u, "")
-	revoker := &session.Manager{Storage: k.Storage, Cache: k.Cache, Crypter: k.Crypter, Clock: k.Clock, Config: cfg}
-	hook := &touchHook{Storage: k.Storage, before: func() {
-		if err := revoker.Revoke(ctx, k.RealmID, is.Session.ID, "", session.ReasonLogout, audit.Actor{Type: "system"}, ""); err != nil {
-			t.Error(err)
+func (s *interleaved) View(ctx context.Context, fn func(context.Context, port.Tx) error) error {
+	err := s.Storage.View(ctx, fn)
+	once(&s.afterView)
+	return err
+}
+
+func (s *interleaved) Tx(ctx context.Context, fn func(context.Context, port.Tx) error) error {
+	once(&s.beforeTx)
+	return s.Storage.Tx(ctx, fn)
+}
+
+// 検証が読んでから結果をキャッシュするまでの間に失効や停止が確定したら、その検証の結果はキャッシュに残さず、次の要求で断る（ADR 0166）。
+func TestChangeDuringValidateIsNotCached(t *testing.T) {
+	changes := map[string]func(*testing.T, *session.Manager, port.Storage, port.Session){
+		"revoke": func(t *testing.T, m *session.Manager, _ port.Storage, s port.Session) {
+			if err := m.Revoke(context.Background(), s.RealmID, s.ID, "", session.ReasonLogout, audit.Actor{Type: "system"}, ""); err != nil {
+				t.Error(err)
+			}
+		},
+		// 停止はセッションを失効させず、キャッシュを消して判定し直させる。
+		"suspend": func(t *testing.T, m *session.Manager, st port.Storage, s port.Session) {
+			ctx := context.Background()
+			if err := st.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+				return tx.Suspensions().Create(ctx, port.Suspension{ID: "sus_race", RealmID: s.RealmID, TargetType: port.SuspensionTargetUser, TargetID: s.PrincipalID,
+					Category: "security_risk", StartsAt: s.AuthenticatedAt, CreatedAt: s.AuthenticatedAt})
+			}); err != nil {
+				t.Error(err)
+			}
+			m.Forget(ctx, s.RealmID, s.PrincipalID)
+		},
+	}
+	for name, change := range changes {
+		for _, at := range []string{"after the snapshot", "while waiting to write"} {
+			t.Run(name+" "+at, func(t *testing.T) {
+				k, m, u := setup(t)
+				ctx := context.Background()
+				is := issue(t, k, m, u, "")
+				other := &session.Manager{Storage: k.Storage, Cache: k.Cache, Crypter: k.Crypter, Clock: k.Clock, Config: cfg}
+				ran := false
+				hook := func() { ran = true; change(t, other, k.Storage, is.Session) }
+				st := &interleaved{Storage: k.Storage}
+				if at == "after the snapshot" {
+					st.afterView = hook
+				} else {
+					st.beforeTx = hook
+				}
+				m.Storage = st
+				if _, err := m.Validate(ctx, k.RealmID, is.Token); err != nil {
+					t.Fatalf("validated before the change: %v", err)
+				}
+				if !ran {
+					t.Fatal("the change did not run")
+				}
+				if _, err := m.Validate(ctx, k.RealmID, is.Token); err == nil {
+					t.Fatal("the session is still valid from the cache")
+				}
+			})
 		}
-	}}
-	m.Storage = hook
-	if _, err := m.Validate(ctx, k.RealmID, is.Token); err != nil {
-		t.Fatalf("validated before the revocation: %v", err)
-	}
-	if hook.before != nil {
-		t.Fatal("Validate did not write the last use")
-	}
-	if _, err := m.Validate(ctx, k.RealmID, is.Token); err == nil {
-		t.Fatal("a revoked session is still valid from the cache")
 	}
 }

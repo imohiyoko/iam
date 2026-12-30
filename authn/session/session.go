@@ -9,6 +9,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -881,6 +882,14 @@ type cached struct {
 // 「認証情報が無い」と読まないよう、名前空間を分ける（ADR 0126）。
 func cacheKey(realmID, sessionID string) string { return "session:v2:" + realmID + ":" + sessionID }
 
+// markKey は検証の途中の印のキー。forget が検証結果のキャッシュと一緒に消す。
+func markKey(realmID, sessionID string) string {
+	return "session:validating:v1:" + realmID + ":" + sessionID
+}
+
+// markTTL は印を残す時間。検証がこれより長くかかれば、結果をキャッシュしない。
+const markTTL = time.Minute
+
 // Validate はトークンを検証する。使えないセッションは ErrInvalid（理由はログにだけ出す）。
 // ストレージの障害では ErrInvalid 以外のエラーを返す（呼び出し側は Cookie を消さない）。
 func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validated, error) {
@@ -902,7 +911,10 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 		}
 	}
 
-	// 判定は読むだけのトランザクションで行い、書き込みの順番を待つのは最後の Touch だけにする（ADR 0166）。
+	// 判定は読むだけのトランザクションで行い、書き込みの順番を待つのは最後の Touch だけにする（ADR 0166）。失効や停止は判定の間にも
+	// 確定できるので、読む前に印を置き、forget に消されていなければ判定をキャッシュする（消した後に古い判定を書き戻さない）。
+	mark := []byte(rand.Text())
+	markErr := m.Cache.Set(ctx, markKey(realmID, sid), mark, markTTL)
 	var c cached
 	err := m.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		s, err := tx.Sessions().Get(ctx, realmID, sid)
@@ -947,6 +959,11 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 			ActiveOrgID: s.ActiveOrgID, OrgUnavailable: slices.Compact(orgUnavailable), MaxAuthAge: lim.MaxAuthAge, AuthMethods: s.AuthMethods, AuthenticatedAt: s.AuthenticatedAt, AuthCredentialIDs: s.AuthCredentialIDs, CreatedAt: s.CreatedAt, NextCheck: next, Restriction: s.Restriction}
 		return nil
 	})
+	if err == nil {
+		// 無操作の期限を延ばす。書き込みはキャッシュに外れたとき（最大でも ValidityMaxDelay ごと）だけ。
+		// 最後の利用の時刻は進むだけなので、判定の後に並行した利用や失効があっても、それを取り消さない。
+		err = m.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error { return tx.Sessions().Touch(ctx, realmID, sid, now) })
+	}
 	if errors.Is(err, errRejected) || errors.Is(err, errs.NotFound) {
 		m.logger().DebugContext(ctx, "session rejected", "session_id", sid, "reason", err.Error())
 		return Validated{}, ErrInvalid
@@ -955,22 +972,19 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 		return Validated{}, errs.Wrap(errs.KindUnavailable, err, "session: validate")
 	}
 	if ttl := c.NextCheck.Sub(now); ttl > 0 {
-		if b, err := json.Marshal(c); err == nil {
-			if err := m.Cache.Set(ctx, key, b, ttl); err != nil {
-				m.logger().WarnContext(ctx, "session cache write failed", "session_id", sid, "error", err)
+		b, err := json.Marshal(c)
+		if err == nil {
+			err = markErr
+		}
+		if err == nil {
+			var got []byte
+			if got, _, err = m.Cache.Take(ctx, markKey(realmID, sid)); err == nil && bytes.Equal(got, mark) {
+				err = m.Cache.Set(ctx, key, b, ttl)
 			}
 		}
-	}
-	// 無操作の期限を延ばす。書き込みはキャッシュに外れたとき（最大でも ValidityMaxDelay ごと）だけ。最後の利用の時刻は進むだけ
-	// なので、判定の後に並行した利用や失効があっても、それを取り消さない。キャッシュより後に書く：書き込みの順番を待つ間に
-	// 失効が入ると、消した後のキャッシュに古い判定を書き戻すため。
-	err = m.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error { return tx.Sessions().Touch(ctx, realmID, sid, now) })
-	if err != nil {
-		m.forget(ctx, realmID, sid)
-		if errors.Is(err, errs.NotFound) {
-			return Validated{}, ErrInvalid
+		if err != nil {
+			m.logger().WarnContext(ctx, "session cache write failed", "session_id", sid, "error", err)
 		}
-		return Validated{}, errs.Wrap(errs.KindUnavailable, err, "session: validate")
 	}
 	return m.validated(realmID, sid, c, now), nil
 }
@@ -1596,8 +1610,11 @@ func (m *Manager) EndUserTx(ctx context.Context, tx port.Tx, realmID, userID, re
 // forget はキャッシュを消す（ベストエフォート。失敗しても TTL で上限内に反映される。5.3）。
 // Storage に書いた後に呼ぶ。
 func (m *Manager) forget(ctx context.Context, realmID, sessionID string) {
-	if err := m.Cache.Delete(ctx, cacheKey(realmID, sessionID)); err != nil {
-		m.logger().WarnContext(ctx, "session cache delete failed", "session_id", sessionID, "error", err)
+	// 印を先に消す。逆の順だと、キャッシュを消した後に、途中の検証が印を確かめて古い判定を書ける。
+	for _, k := range []string{markKey(realmID, sessionID), cacheKey(realmID, sessionID)} {
+		if err := m.Cache.Delete(ctx, k); err != nil {
+			m.logger().WarnContext(ctx, "session cache delete failed", "session_id", sessionID, "error", err)
+		}
 	}
 }
 
