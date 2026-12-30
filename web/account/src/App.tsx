@@ -5,6 +5,7 @@ import { DataExport } from "./DataExport";
 import { Security } from "./Security";
 import { Terms, TermsError } from "./Terms";
 import { api, base, isOff, type Me, type TermsStatus } from "./api";
+import { t } from "./i18n";
 
 export function App() {
   const route = useHashRoute();
@@ -46,10 +47,10 @@ export function App() {
 
   const pending = terms?.documents.filter((d) => !d.accepted_at).length ?? 0;
   const nav = [
-    ...(historyOn ? [{ href: hashHref("activity"), label: "アクセス履歴" }] : []),
-    { href: hashHref("security"), label: "ログインと安全" },
-    ...(termsOn ? [{ href: hashHref("terms"), label: pending ? `規約（未同意 ${pending} 件）` : "規約" }] : []),
-    ...(me?.data_export ? [{ href: hashHref("data"), label: "データの書き出し" }] : []),
+    ...(historyOn ? [{ href: hashHref("activity"), label: t("アクセス履歴") }] : []),
+    { href: hashHref("security"), label: t("ログインと安全") },
+    ...(termsOn ? [{ href: hashHref("terms"), label: pending ? t("規約（未同意 {pending} 件）", { pending }) : t("規約") }] : []),
+    ...(me?.data_export ? [{ href: hashHref("data"), label: t("データの書き出し") }] : []),
   ];
   const ready = me && historyOn !== null && termsOn !== null;
   const page = route.page || (historyOn ? "activity" : "security");
@@ -74,7 +75,7 @@ export function App() {
       {error ? (
         <ErrorNotice error={error} />
       ) : !ready ? (
-        <p>読み込んでいます…</p>
+        <p>{t("読み込んでいます…")}</p>
       ) : page === "activity" && historyOn ? (
         <AccessHistory />
       ) : page === "security" ? (
@@ -86,8 +87,8 @@ export function App() {
       ) : page === "data" && me.data_export ? (
         <DataExport />
       ) : (
-        <Notice title="見つかりませんでした">
-          {nav[0] && <a href={nav[0].href}>{nav[0].label}へ戻る</a>}
+        <Notice title={t("見つかりませんでした")}>
+          {nav[0] && <a href={nav[0].href}>{t("{label}へ戻る", { label: nav[0].label })}</a>}
         </Notice>
       )}
     </AppShell>

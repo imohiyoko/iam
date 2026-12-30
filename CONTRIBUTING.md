@@ -41,7 +41,7 @@ export IAM_TEST_REDIS='redis://127.0.0.1:6379/0'
 scripts/modules.sh go test -race ./...
 ```
 
-画面（`web/account`・`web/console`）を変えたら、Node 22.12 以上で `npm ci && npm run build` が通ることも確かめてください。CI ではほかに、staticcheck・gosec・govulncheck、生成コードの一致、最小構成のビルド、ベンチマークを確かめます。
+画面（`web/account`・`web/console`）を変えたら、Node 22.12 以上で `npm ci && npm run build` が通ることも確かめてください。画面の言葉は `t("…")` で日本語のまま書き、同じ画面の `src/en.ts` に英語を足します（無ければビルドが止まります。[ADR 0167](docs/adr/0167-screens-in-japanese-and-english.md)）。CI ではほかに、staticcheck・gosec・govulncheck、生成コードの一致、最小構成のビルド、ベンチマークを確かめます。
 
 ## このリポジトリの決まり
 

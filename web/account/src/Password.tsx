@@ -2,6 +2,7 @@ import { Button, Dialog, Panel, TextField, formatDayTime, useToast } from "@imoh
 import { useState } from "react";
 import { StepForm } from "./StepForm";
 import { api, fail, type Methods } from "./api";
+import { t } from "./i18n";
 
 interface FormProps {
   onCancel?: () => void;
@@ -22,20 +23,20 @@ export function PasswordForm({ onCancel, onDone, email, hasPassword, minLength }
   const [again, setAgain] = useState("");
   return (
     <StepForm
-      submitLabel={hasPassword ? "変更する" : "設定する"}
+      submitLabel={hasPassword ? t("変更する") : t("設定する")}
       onCancel={onCancel}
       onSubmit={async () => {
         if (next !== again) fail("password_mismatch");
         await api("POST", "/me/password:set", { password: next, ...(hasPassword ? { current_password: current } : {}) });
-        toast(hasPassword ? "パスワードを変更しました。" : "パスワードを設定しました。");
+        toast(hasPassword ? t("パスワードを変更しました。") : t("パスワードを設定しました。"));
         onDone();
       }}
     >
-      <p>変えると、ほかの端末ではログアウトします。</p>
+      <p>{t("変えると、ほかの端末ではログアウトします。")}</p>
       <Username email={email} />
       {hasPassword && (
         <TextField
-          label="今のパスワード"
+          label={t("今のパスワード")}
           type="password"
           autoComplete="current-password"
           value={current}
@@ -46,8 +47,8 @@ export function PasswordForm({ onCancel, onDone, email, hasPassword, minLength }
         />
       )}
       <TextField
-        label="新しいパスワード"
-        description={`${minLength} 文字以上。いくつかの言葉をつなげると、長くても覚えやすくなります。`}
+        label={t("新しいパスワード")}
+        description={t("{minLength} 文字以上。いくつかの言葉をつなげると、長くても覚えやすくなります。", { minLength })}
         type="password"
         autoComplete="new-password"
         value={next}
@@ -57,7 +58,7 @@ export function PasswordForm({ onCancel, onDone, email, hasPassword, minLength }
         autoFocus={!hasPassword}
       />
       <TextField
-        label="新しいパスワード（もう一度）"
+        label={t("新しいパスワード（もう一度）")}
         type="password"
         autoComplete="new-password"
         value={again}
@@ -74,18 +75,18 @@ function RemoveForm({ onCancel, onDone, email }: FormProps) {
   const [current, setCurrent] = useState("");
   return (
     <StepForm
-      submitLabel="外す"
+      submitLabel={t("外す")}
       onCancel={onCancel}
       onSubmit={async () => {
         await api("POST", "/me/password:remove", { current_password: current });
-        toast("パスワードを外しました。");
+        toast(t("パスワードを外しました。"));
         onDone();
       }}
     >
-      <p>パスワードではログインできなくなり、ほかの端末ではログアウトします。</p>
+      <p>{t("パスワードではログインできなくなり、ほかの端末ではログアウトします。")}</p>
       <Username email={email} />
       <TextField
-        label="今のパスワード"
+        label={t("今のパスワード")}
         type="password"
         autoComplete="current-password"
         value={current}
@@ -111,22 +112,22 @@ export function Password({
 }) {
   return (
     <Panel
-      title="パスワード"
+      title={t("パスワード")}
       action={
         <span className="iam-row-actions">
           <Dialog
             trigger={
               password ? (
-                <Button variant="quiet" aria-label="パスワードを変更する">
-                  変更する
+                <Button variant="quiet" aria-label={t("パスワードを変更する")}>
+                  {t("変更する")}
                 </Button>
               ) : (
-                <Button variant="quiet" aria-label="パスワードを設定する">
-                  設定する
+                <Button variant="quiet" aria-label={t("パスワードを設定する")}>
+                  {t("設定する")}
                 </Button>
               )
             }
-            title={password ? "パスワードを変更する" : "パスワードを設定する"}
+            title={password ? t("パスワードを変更する") : t("パスワードを設定する")}
             isDismissable={false}
           >
             {(close) => (
@@ -145,11 +146,11 @@ export function Password({
           {password && (
             <Dialog
               trigger={
-                <Button variant="danger" aria-label="パスワードを外す">
-                  外す
+                <Button variant="danger" aria-label={t("パスワードを外す")}>
+                  {t("外す")}
                 </Button>
               }
-              title="パスワードを外す"
+              title={t("パスワードを外す")}
               isDismissable={false}
             >
               {(close) => (
@@ -168,7 +169,7 @@ export function Password({
       }
     >
       <p>
-        {password ? `${formatDayTime(password.created_at)} に設定しました。` : "設定していません。メールのコードや passkey でログインできます。"}
+        {password ? t("{created_at} に設定しました。", { created_at: formatDayTime(password.created_at) }) : t("設定していません。メールのコードや passkey でログインできます。")}
       </p>
     </Panel>
   );

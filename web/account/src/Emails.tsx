@@ -3,6 +3,7 @@ import type { DataColumn } from "@imohiyoko/ui";
 import { useState } from "react";
 import { StepForm } from "./StepForm";
 import { api, type MyEmail } from "./api";
+import { t } from "./i18n";
 
 function Add({ close, onChange }: { close: () => void; onChange: () => void }) {
   const toast = useToast();
@@ -13,12 +14,12 @@ function Add({ close, onChange }: { close: () => void; onChange: () => void }) {
     return (
       <StepForm
         key="email"
-        submitLabel="確認のコードを送る"
+        submitLabel={t("確認のコードを送る")}
         onCancel={close}
         onSubmit={async () => setFlow((await api<{ flow_id: string }>("POST", "/me/emails:start", { email })).flow_id)}
       >
         <TextField
-          label="足すメールアドレス"
+          label={t("足すメールアドレス")}
           type="email"
           autoComplete="email"
           value={email}
@@ -33,18 +34,18 @@ function Add({ close, onChange }: { close: () => void; onChange: () => void }) {
   return (
     <StepForm
       key="code"
-      submitLabel="確かめて足す"
+      submitLabel={t("確かめて足す")}
       onCancel={close}
       onSubmit={async () => {
         await api("POST", "/me/emails:verify", { flow_id: flow, code });
-        toast("メールアドレスを足しました。");
+        toast(t("メールアドレスを足しました。"));
         close();
         onChange();
       }}
     >
-      <p>{`${email} に 6 桁のコードを送りました。数分で期限が切れます。`}</p>
+      <p>{t("{email} に 6 桁のコードを送りました。数分で期限が切れます。", { email })}</p>
       <TextField
-        label="6 桁のコード"
+        label={t("6 桁のコード")}
         value={code}
         onChange={setCode}
         inputMode="numeric"
@@ -58,51 +59,51 @@ function Add({ close, onChange }: { close: () => void; onChange: () => void }) {
   );
 }
 
-const address = (e: MyEmail) => e.email || "（アドレスは保存していません）";
+const address = (e: MyEmail) => e.email || t("（アドレスは保存していません）");
 
 /** メールアドレス。替えるときは、足して、主にして、前のものを消す。 */
 export function Emails({ emails, available, onChange }: { emails: MyEmail[]; available: boolean; onChange: () => void }) {
   const toast = useToast();
   const columns: DataColumn<MyEmail>[] = [
-    { id: "email", name: "アドレス", isRowHeader: true, render: address },
+    { id: "email", name: t("アドレス"), isRowHeader: true, render: address },
     {
       id: "state",
-      name: "状態",
-      render: (e) => (e.primary ? <Tag kind="ok">主</Tag> : e.verified ? "確認済み" : <Tag kind="warn">未確認</Tag>),
+      name: t("状態"),
+      render: (e) => (e.primary ? <Tag kind="ok">{t("主")}</Tag> : e.verified ? t("確認済み") : <Tag kind="warn">{t("未確認")}</Tag>),
     },
-    { id: "created_at", name: "足した日時", render: (e) => formatDayTime(e.created_at) },
+    { id: "created_at", name: t("足した日時"), render: (e) => formatDayTime(e.created_at) },
     {
       id: "actions",
-      name: "操作",
+      name: t("操作"),
       render: (e) =>
         e.primary ? null : (
           <span className="iam-row-actions">
             {e.verified && (
               <ConfirmDialog
-                trigger={<Button variant="quiet" aria-label={`${address(e)} を主にする`}>主にする</Button>}
-                title="主なメールアドレスを変えますか"
-                confirmLabel="主にする"
+                trigger={<Button variant="quiet" aria-label={t("{email} を主にする", { email: address(e) })}>{t("主にする")}</Button>}
+                title={t("主なメールアドレスを変えますか")}
+                confirmLabel={t("主にする")}
                 onConfirm={async () => {
                   await api("POST", at("/me/emails", e.id, ":make-primary"));
-                  toast("主なメールアドレスを変えました。");
+                  toast(t("主なメールアドレスを変えました。"));
                   onChange();
                 }}
               >
-                {`${address(e)} を主なアドレスにします。使っているサービスにも、次からこのアドレスを伝えます。`}
+                {t("{email} を主なアドレスにします。使っているサービスにも、次からこのアドレスを伝えます。", { email: address(e) })}
               </ConfirmDialog>
             )}
             <ConfirmDialog
-              trigger={<Button variant="danger" aria-label={`${address(e)} を消す`}>消す</Button>}
-              title="メールアドレスを消しますか"
-              confirmLabel="消す"
+              trigger={<Button variant="danger" aria-label={t("{email} を消す", { email: address(e) })}>{t("消す")}</Button>}
+              title={t("メールアドレスを消しますか")}
+              confirmLabel={t("消す")}
               tone="danger"
               onConfirm={async () => {
                 await api("POST", at("/me/emails", e.id, ":remove"));
-                toast("メールアドレスを消しました。");
+                toast(t("メールアドレスを消しました。"));
                 onChange();
               }}
             >
-              {`${address(e)} ではログインできなくなり、お知らせも届かなくなります。`}
+              {t("{email} ではログインできなくなり、お知らせも届かなくなります。", { email: address(e) })}
             </ConfirmDialog>
           </span>
         ),
@@ -110,17 +111,17 @@ export function Emails({ emails, available, onChange }: { emails: MyEmail[]; ava
   ];
   return (
     <Panel
-      title="メールアドレス"
+      title={t("メールアドレス")}
       action={
         available ? (
-          <Dialog trigger={<Button variant="quiet">メールアドレスを足す</Button>} title="メールアドレスを足す" isDismissable={false}>
+          <Dialog trigger={<Button variant="quiet">{t("メールアドレスを足す")}</Button>} title={t("メールアドレスを足す")} isDismissable={false}>
             {(close) => <Add close={close} onChange={onChange} />}
           </Dialog>
         ) : undefined
       }
     >
-      <p>ログインとお知らせに使います。変えるときは、新しいアドレスを足して主にしてから、前のアドレスを消してください。</p>
-      <DataTable label="メールアドレス" columns={columns} rows={emails} emptyText="メールアドレスはありません。" />
+      <p>{t("ログインとお知らせに使います。変えるときは、新しいアドレスを足して主にしてから、前のアドレスを消してください。")}</p>
+      <DataTable label={t("メールアドレス")} columns={columns} rows={emails} emptyText={t("メールアドレスはありません。")} />
     </Panel>
   );
 }

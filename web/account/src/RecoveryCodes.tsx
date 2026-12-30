@@ -2,12 +2,13 @@ import { Button, Dialog, Panel, useToast } from "@imohiyoko/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StepForm } from "./StepForm";
 import { api } from "./api";
+import { t } from "./i18n";
 
 /** リカバリーコードを 1 回だけ見せる（ダイアログの中身）。 */
 export function RecoveryCodeList({
   codes,
   close,
-  closeLabel = "保存したので閉じる",
+  closeLabel = t("保存したので閉じる"),
 }: {
   codes: string[];
   close: () => void;
@@ -17,9 +18,9 @@ export function RecoveryCodeList({
   return (
     <div className="iam-form">
       <p>
-        リカバリーコードです。passkey や認証アプリを使えなくなったときに、1 つにつき 1 回だけ使えます。
-        <strong>この画面を閉じると、もう表示できません。</strong>
-        印刷するか、パスワードの管理アプリなどの安全な場所に保存してください。
+        {t("リカバリーコードです。passkey や認証アプリを使えなくなったときに、1 つにつき 1 回だけ使えます。")}
+        <strong>{t("この画面を閉じると、もう表示できません。")}</strong>
+        {t("印刷するか、パスワードの管理アプリなどの安全な場所に保存してください。")}
       </p>
       <ul className="iam-codes">
         {codes.map((c) => (
@@ -31,12 +32,12 @@ export function RecoveryCodeList({
           variant="quiet"
           onPress={() =>
             navigator.clipboard.writeText(codes.join("\n")).then(
-              () => toast("コピーしました。"),
-              () => toast("コピーできませんでした。書き写してください。"),
+              () => toast(t("コピーしました。")),
+              () => toast(t("コピーできませんでした。書き写してください。")),
             )
           }
         >
-          コピーする
+          {t("コピーする")}
         </Button>
         <Button onPress={close}>{closeLabel}</Button>
       </div>
@@ -78,13 +79,13 @@ export function EnrollBody({
 function Regenerate({ onCancel, onDone }: { onCancel: () => void; onDone: (codes: string[]) => void }) {
   return (
     <StepForm
-      submitLabel="作り直す"
+      submitLabel={t("作り直す")}
       onCancel={onCancel}
       onSubmit={async () =>
         onDone((await api<{ recovery_codes: string[] }>("POST", "/me/recovery-codes:regenerate")).recovery_codes)
       }
     >
-      <p>新しいリカバリーコードを作ります。今までのコードは、すべて使えなくなります。</p>
+      <p>{t("新しいリカバリーコードを作ります。今までのコードは、すべて使えなくなります。")}</p>
     </StepForm>
   );
 }
@@ -92,11 +93,11 @@ function Regenerate({ onCancel, onDone }: { onCancel: () => void; onDone: (codes
 export function RecoveryCodes({ remaining, onChange }: { remaining: number; onChange: () => void }) {
   return (
     <Panel
-      title="リカバリーコード"
+      title={t("リカバリーコード::list")}
       action={
         <Dialog
-          trigger={<Button variant="quiet">{remaining ? "作り直す" : "作る"}</Button>}
-          title="リカバリーコードを作る"
+          trigger={<Button variant="quiet">{remaining ? t("作り直す") : t("作る")}</Button>}
+          title={t("リカバリーコードを作る")}
           isDismissable={false}
         >
           {(close) => (
@@ -108,8 +109,8 @@ export function RecoveryCodes({ remaining, onChange }: { remaining: number; onCh
       }
     >
       <p>
-        ほかの手段でログインできなくなったときに使うコードです。
-        {remaining ? `使っていないコードが ${remaining} 個あります。` : "使えるコードはありません。"}
+        {t("ほかの手段でログインできなくなったときに使うコードです。")}
+        {remaining ? t("使っていないコードが {remaining} 個あります。", { remaining }) : t("使えるコードはありません。")}
       </p>
     </Panel>
   );

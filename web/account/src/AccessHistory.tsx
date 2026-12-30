@@ -6,44 +6,45 @@ import { AnswerTag, RiskActions } from "./RiskActions";
 import { RowActions } from "./RowActions";
 import { api, listAccessHistory, type AccessHistoryEntry, type MySession } from "./api";
 import { KIND_LABELS, networkText, placeText } from "./format";
+import { t } from "./i18n";
 
 /** 絞り込みの選択肢と、API の問い合わせの対応。 */
 const FILTERS: Record<string, { label: string; params: Record<string, string | boolean> }> = {
-  all: { label: "すべて", params: {} },
-  login: { label: "ログイン", params: { kind: "login" } },
-  service: { label: "サービスの利用", params: { kind: "service" } },
-  risk: { label: "ほかのサービスからの知らせ", params: { kind: "risk" } },
-  unusual: { label: "普段と違うものだけ", params: { unusual: true } },
-  proxy: { label: "本人以外（運営者）の操作だけ", params: { proxy: true } },
+  all: { label: t("すべて"), params: {} },
+  login: { label: t("ログイン::list"), params: { kind: "login" } },
+  service: { label: t("サービスの利用"), params: { kind: "service" } },
+  risk: { label: t("ほかのサービスからの知らせ::list"), params: { kind: "risk" } },
+  unusual: { label: t("普段と違うものだけ"), params: { unusual: true } },
+  proxy: { label: t("本人以外（運営者）の操作だけ"), params: { proxy: true } },
 };
 
 const columns: DataColumn<AccessHistoryEntry>[] = [
-  { id: "occurred_at", name: "日時", isRowHeader: true, render: (e) => formatDayTime(e.occurred_at) },
+  { id: "occurred_at", name: t("日時"), isRowHeader: true, render: (e) => formatDayTime(e.occurred_at) },
   {
     id: "kind",
-    name: "種類",
+    name: t("種類"),
     render: (e) => (
       <>
         <Tag>{KIND_LABELS[e.kind]}</Tag>
-        {e.unusual && e.kind !== "anomaly" && e.kind !== "risk" && <Status kind="warn">普段と違う</Status>}
-        {(e.kind === "anomaly" || (e.kind === "risk" && !e.answer)) && <Status kind="warn">確認してください</Status>}
+        {e.unusual && e.kind !== "anomaly" && e.kind !== "risk" && <Status kind="warn">{t("普段と違う")}</Status>}
+        {(e.kind === "anomaly" || (e.kind === "risk" && !e.answer)) && <Status kind="warn">{t("確認してください")}</Status>}
         <AnswerTag entry={e} />
-        {e.proxy && <Status kind="warn">運営者が代わりに操作</Status>}
+        {e.proxy && <Status kind="warn">{t("運営者が代わりに操作")}</Status>}
       </>
     ),
   },
-  { id: "service", name: "サービス", render: (e) => e.client_name || e.client_id || e.source || "" },
+  { id: "service", name: t("サービス"), render: (e) => e.client_name || e.client_id || e.source || "" },
   {
     id: "place",
-    name: "場所",
+    name: t("場所"),
     render: (e) => {
       const place = placeText(e);
       if (!place) return "";
-      return e.location_inherited ? `${place}（ログインしたときの場所）` : place;
+      return e.location_inherited ? t("{place}（ログインしたときの場所）", { place }) : place;
     },
   },
-  { id: "network", name: "回線", render: networkText },
-  { id: "browser", name: "ブラウザ", render: (e) => e.browser ?? "" },
+  { id: "network", name: t("回線"), render: networkText },
+  { id: "browser", name: t("ブラウザ"), render: (e) => e.browser ?? "" },
 ];
 
 /**
@@ -78,7 +79,7 @@ export function AccessHistory() {
             ...columns,
             {
               id: "actions",
-              name: "操作",
+              name: t("操作"),
               render: (e) =>
                 e.kind === "risk" ? (
                   <RiskActions entry={e} answered={answered.has(e.id)} onDone={refresh} />
@@ -93,15 +94,12 @@ export function AccessHistory() {
 
   return (
     <>
-      <Panel title="アクセス履歴">
+      <Panel title={t("アクセス履歴")}>
         <p>
-          {"いつ・どのサービスを・どこから使ったかを新しい順に出します。" +
-            "身に覚えのないログインが今も続いていれば、その行の「自分ではない」で終わらせ、パスワードや passkey を見直してください。" +
-            "ほかのサービスから「いつもと違う使い方」の知らせが届いたときは、自分の操作だったかどうかを答えてください。" +
-            "履歴は数秒遅れて出ます。"}
+          {t("いつ・どのサービスを・どこから使ったかを新しい順に出します。身に覚えのないログインが今も続いていれば、その行の「自分ではない」で終わらせ、パスワードや passkey を見直してください。ほかのサービスから「いつもと違う使い方」の知らせが届いたときは、自分の操作だったかどうかを答えてください。履歴は数秒遅れて出ます。")}
         </p>
         <Select
-          label="表示する種類"
+          label={t("表示する種類")}
           options={Object.entries(FILTERS).map(([value, f]) => ({ value, label: f.label }))}
           value={filter}
           onChange={setFilter}
@@ -110,13 +108,13 @@ export function AccessHistory() {
           <ErrorNotice error={list.error} onRetry={list.reload} />
         ) : (
           <DataTable
-            label="アクセス履歴"
+            label={t("アクセス履歴")}
             columns={allColumns}
             rows={list.items}
-            emptyText={list.isLoading ? "読み込んでいます…" : "まだ履歴がありません。"}
+            emptyText={list.isLoading ? t("読み込んでいます…") : t("まだ履歴がありません。")}
             onLoadMore={list.hasMore ? list.loadMore : undefined}
             isLoadingMore={list.isLoadingMore}
-            loadMoreLabel="もっと見る"
+            loadMoreLabel={t("もっと見る")}
           />
         )}
       </Panel>
