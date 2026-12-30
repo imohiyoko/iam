@@ -1509,7 +1509,10 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 
 ### 13.5 脅威モデルと不変条件
 
-`docs/threat-model.md` を設計変更のたびに更新する。次の不変条件はそれぞれテストを持ち、テストを消す・弱める変更は CI で検出してレビュー必須にする。設定でも外せない。
+[threat-model.md](threat-model.md) を設計変更のたびに更新する。次の不変条件はそれぞれテストを持ち、対応はそこの表にある。設定でも外せない。
+
+テストの本体のハッシュを `docs/threat-model.sum` に置き、テストを消す・変えると CI（`scripts/invariants`）が失敗する。作り直した分は差分に出るので、
+弱めていないかをレビューで見る。realm の分離は、realm に属する表の問い合わせがすべて `realm_id` で絞ることも確かめる（`TestQueriesAreBoundToRealm`）。
 
 - 未ログインでメールが一致しても自動リンクしない（4.2）
 - 最後の認証手段・最後の確認済みメールは本人が削除できない（4.3）
