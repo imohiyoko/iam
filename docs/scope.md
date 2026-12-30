@@ -24,7 +24,7 @@ iam が最終的に持つ機能の一覧（ADR [0089](adr/0089-enterprise-full-s
 | 項目 | 出どころ | 状態 | メモ |
 | --- | --- | --- | --- |
 | メールのコード・マジックリンク | P | ✅ | |
-| パスワード | S（SP 800-63B）P | ✅ | 漏洩の確認（HIBP）も |
+| パスワード | S（SP 800-63B）P | ✅ | 漏洩の確認（HIBP）も。ホスト型のログイン画面でも使える |
 | passkey（WebAuthn L3） | S（W3C、FIDO2） | ✅ | Related Origin Requests も |
 | WebAuthn の attestation、AAGUID の許可リスト、FIDO MDS | S C | ✅ | 企業が認めた鍵だけを通す。フィーチャー `passkey_attestation`（ADR 0096） |
 | TOTP | S（RFC 6238） | ✅ | |

@@ -19,6 +19,9 @@
       <input id="email" name="email" type="email" autocomplete="username" required maxlength="254">
       <button type="submit">{{.T.SendCode}}</button>
     </form>
+    {{if .Password}}
+    <p><button type="button" id="use-password" class="link">{{.T.UsePassword}}</button></p>
+    {{end}}
     {{if .Passkey}}
     <p class="or">{{.T.Or}}</p>
     <p><button type="button" id="passkey-login">{{.T.PasskeySignIn}}</button></p>
@@ -31,6 +34,19 @@
     </ul>
     {{end}}
   </section>
+
+  {{if .Password}}
+  <section data-step="password" hidden>
+    <form id="password-form">
+      <label for="password-email">{{.T.Email}}</label>
+      <input id="password-email" name="email" type="email" autocomplete="username" required maxlength="254">
+      <label for="password">{{.T.Password}}</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024">
+      <button type="submit">{{.T.Verify}}</button>
+    </form>
+    <p><button type="button" id="use-code" class="link">{{.T.UseCode}}</button></p>
+  </section>
+  {{end}}
 
   <section data-step="code" hidden>
     <p>{{.T.CodeSent}}</p>

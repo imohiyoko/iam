@@ -248,6 +248,47 @@
     });
   }
 
+  // メール + パスワード（フィーチャー password が動いているときだけ画面にある）。入力したアドレスは、切り替えても引き継ぐ。
+  const passwordForm = document.getElementById("password-form");
+  if (passwordForm) {
+    const codeEmail = document.getElementById("email");
+    const email = document.getElementById("password-email");
+    const password = document.getElementById("password");
+    document.getElementById("use-password").addEventListener("click", () => {
+      email.value = codeEmail.value;
+      say("", false);
+      show("password");
+      (email.value ? password : email).focus();
+    });
+    document.getElementById("use-code").addEventListener("click", () => {
+      codeEmail.value = email.value;
+      password.value = "";
+      say("", false);
+      show("email");
+      codeEmail.focus();
+    });
+    passwordForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const submit = passwordForm.querySelector("button[type=submit]");
+      submit.disabled = true; // 照合には時間がかかるので、続けて押して回数の制限を使い切らせない
+      say("", false);
+      let r;
+      try {
+        r = await post("/v1/login/password", { email: email.value, password: password.value });
+      } catch (_) {
+        return say("error", true);
+      } finally {
+        submit.disabled = false;
+      }
+      password.value = "";
+      if (!r.ok) {
+        password.focus();
+        return say(r.status === 401 ? "password_failed" : (r.data && r.data.error) || "error", true);
+      }
+      done(r);
+    });
+  }
+
   const codeForm = document.getElementById("code-form");
   if (codeForm) {
     codeForm.addEventListener("submit", async (e) => {
