@@ -1497,11 +1497,15 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 - OpenID Foundation の適合試験：`conformance/` で公式の試験を手元と CI（`.github/workflows/conformance.yml`）で動かす。対象は Basic OP、
   Form Post、Discovery、RP-Initiated / Back-Channel / Front-Channel Logout、FAPI 2.0 Security Profile。受け入れた差異は理由を付けて
   `conformance/expected.json` に書き、ほかの指摘が出たら失敗する。観点と差異は [oidc-conformance.md](oidc-conformance.md)
-- FIDO の WebAuthn 適合試験を回す。公式の道具は FIDO Alliance への登録が要る
+- WebAuthn：Relying Party の確かめ（Level 3 の 7.1・7.2）を 1 手順ずつ破る自動テストと、Chromium の仮想の認証器での登録・ログインを CI で
+  動かす（[webauthn-conformance.md](webauthn-conformance.md)）。FIDO Alliance の公式の道具は、使うのに登録が要るので運営者が動かす
 
 ### 13.4 継続的な検査
 
-govulncheck、OSV-Scanner、Dependabot / Renovate、staticcheck、gosec、CodeQL、ファジング（JWT、WebAuthn の応答、OAuth のパラメータ、SAML、LDAP の絞り込みと属性、設定ファイル）、OpenSSF Scorecard。
+- 変更ごと（`ci.yml`）：staticcheck、gosec、govulncheck
+- 毎週（`security.yml`）：CodeQL、ファジング（外から来る入力を読む `Fuzz…` を `scripts/fuzz.sh` で順に）、OSV-Scanner（npm の依存）
+- 依存の更新：Dependabot
+- まだ無いもの：OpenSSF Scorecard、設定ファイルのファジング
 
 ### 13.5 脅威モデルと不変条件
 

@@ -1,7 +1,7 @@
 {
   "name": "iam-conformance",
   "private": true,
-  "description": "OpenID Foundation の適合試験（conformance suite）を、手元と CI で iam に対して動かす（docs/oidc-conformance.md）",
+  "description": "OpenID Foundation の適合試験と、本物のブラウザでの passkey の試験を、手元と CI で iam に対して動かす（docs/oidc-conformance.md、docs/webauthn-conformance.md）",
   "license": "Apache-2.0",
   "type": "module",
   "engines": {
