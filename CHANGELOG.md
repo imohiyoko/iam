@@ -4,13 +4,14 @@
 
 ## 未公開
 
+- 読むだけの処理（イントロスペクション、UserInfo、認可の判定、一覧など）が、書き込みの順番を待たずに同時に進むようにした。インスタンスを足すと読み取りが速くなる。書き込みも、PostgreSQL との往復を減らして速くした（ADR 0166）
+- **変更**：メトリクス `iam_storage_transaction_wait_seconds`・`iam_storage_transaction_duration_seconds`・`iam_storage_transactions_in_flight` に、ラベル `kind`（`write`・`read`）を足した。アラートは [docs/prometheus-alerts.yaml](docs/prometheus-alerts.yaml) のものに替える
+- **変更**：保存先のポート（`port.Storage`・`entitlements.Store`）に、読むだけのトランザクション `View` を足した。アダプタを自分で作っているなら実装が要る
+
 ## v0.1.1（2026-12-30）
 
 - ロック（停止）を、パスワードの変更で本人が外せるようにした（`self_release` の `password_changed`）。長さを `duration_seconds` で秒から指定できるようにした
 - Release に、バイナリ・利用者の CLI・署名・SBOM を付けた。v0.1.0 の Release には付いていない（イメージは出ている）
-- 読むだけの処理（イントロスペクション、UserInfo、認可の判定、一覧など）が、書き込みの順番を待たずに同時に進むようにした。インスタンスを足すと読み取りが速くなる。書き込みも、PostgreSQL との往復を減らして速くした（ADR 0166）
-- **変更**：メトリクス `iam_storage_transaction_wait_seconds`・`iam_storage_transaction_duration_seconds`・`iam_storage_transactions_in_flight` に、ラベル `kind`（`write`・`read`）を足した。アラートは [docs/prometheus-alerts.yaml](docs/prometheus-alerts.yaml) のものに替える
-- **変更**：保存先のポート（`port.Storage`・`entitlements.Store`）に、読むだけのトランザクション `View` を足した。アダプタを自分で作っているなら実装が要る
 
 ## v0.1.0（2026-12-30）
 
