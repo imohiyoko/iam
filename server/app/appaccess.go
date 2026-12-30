@@ -54,7 +54,7 @@ func (a *App) appDenied(ctx context.Context, app appaccess.App, au auth, orgID s
 // clientDenied は OIDC の連携先 clientID（公開の client_id）の appDenied。
 func (a *App) clientDenied(ctx context.Context, clientID string, au auth, orgID string) (bool, error) {
 	var cl port.Client
-	err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		cl, err = tx.Clients().GetByPublicID(ctx, a.realm.ID, clientID)
 		return err

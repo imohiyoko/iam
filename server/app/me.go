@@ -17,7 +17,7 @@ func (s publicServer) GetMe(ctx context.Context, _ publicapi.GetMeRequestObject)
 		return publicapi.GetMe401JSONResponse{UnauthenticatedJSONResponse: unauthenticated()}, nil
 	}
 	var out publicapi.GetMe200JSONResponse
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		u, err := tx.Users().Get(ctx, s.a.realm.ID, au.PrincipalID)
 		if err != nil {
 			return err

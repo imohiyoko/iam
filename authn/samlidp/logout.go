@@ -132,7 +132,7 @@ func (s *Service) Matches(ctx context.Context, lp LogoutPending, userID, orgID, 
 	}
 	var want string
 	var editable bool
-	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		vals, err := s.Tokens.SubjectClaims(ctx, tx, lp.RealmID, userID, orgID, cfg.NameIDSource == SourceEmail, s.Attributes)
 		if err != nil {
 			return err

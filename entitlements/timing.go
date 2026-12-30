@@ -93,7 +93,7 @@ func (s *Service) ExpireDue(ctx context.Context, batch int) ([]Entitlement, erro
 	afterRealm, afterID := "", ""
 	for {
 		var page []Entitlement
-		if err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+		if err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 			var err error
 			page, err = tx.ListDueEntitlements(ctx, s.Clock.Now(), afterRealm, afterID, batch)
 			return err

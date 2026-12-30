@@ -57,7 +57,7 @@ func (r *DomainRechecker) Run(ctx context.Context) {
 func (r *DomainRechecker) Sweep(ctx context.Context) (Rechecked, error) {
 	var n Rechecked
 	var due []port.OrgDomain
-	if err := r.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := r.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		due, err = tx.OrgDomains().ListToRecheck(ctx, r.Clock.Now().Add(-r.Every), r.Batch)
 		return err

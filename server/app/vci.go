@@ -57,7 +57,7 @@ func (s *oidcServer) vciMetadata(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var out map[string]any
-	err := s.a.deps.Storage.Tx(r.Context(), func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(r.Context(), func(ctx context.Context, tx port.Tx) error {
 		var err error
 		out, err = s.a.vci.Metadata(ctx, tx, s.a.realm.ID)
 		return err
@@ -164,7 +164,7 @@ func (s *oidcServer) vciCredential(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	} else {
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			a, err := s.a.tokens.Validate(ctx, tx, s.a.realm.ID, token)
 			if err != nil {
 				return err
@@ -269,7 +269,7 @@ func (s *oidcServer) credentialScopes(ctx context.Context) ([]string, error) {
 		return nil, nil
 	}
 	var out []string
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		cs, err := tx.VCI().ListConfigurations(ctx, s.a.realm.ID)
 		for _, c := range cs {
 			if c.Scope != "" {

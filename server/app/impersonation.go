@@ -416,7 +416,7 @@ func (s publicServer) ListMyImpersonationRequests(ctx context.Context, _ publica
 		return publicapi.ListMyImpersonationRequests404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	out := publicapi.ListMyImpersonationRequests200JSONResponse{Requests: []publicapi.MyImpersonationRequest{}}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		// 通知を保留している依頼を除いた後で maxMyImpersonationList 件になるように、多めに読む。
 		rs, err := tx.ImpersonationRequests().ListByUser(ctx, s.a.realm.ID, au.PrincipalID, maxAdminImpersonationList)
 		if err != nil {

@@ -150,7 +150,7 @@ func (d *Deliverer) Flush(ctx context.Context) (int, error) {
 func (d *Deliverer) deliver(ctx context.Context, sub port.EventSubscription) (int, error) {
 	var secret []byte
 	var rs []audit.Record
-	err := d.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := d.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		if secret, err = d.Service.Secret(ctx, tx, sub); err != nil {
 			return err

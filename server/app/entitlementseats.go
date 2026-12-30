@@ -32,7 +32,7 @@ func (f *entFollower) transferMergedSeats(ctx context.Context, e audit.Event) er
 		return nil
 	}
 	var orgs []string
-	err := f.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := f.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		orgs = orgs[:0]
 		u, err := tx.Users().GetByPublicID(ctx, e.RealmID, from)
 		if errors.Is(err, errs.NotFound) {
@@ -173,7 +173,7 @@ func (f *entFollower) sweepSeats(ctx context.Context) error {
 			return err
 		}
 		var stale []entitlements.MemberSeat
-		if err := f.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		if err := f.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			stale = stale[:0]
 			now := f.Clock.Now()
 			for _, a := range page {

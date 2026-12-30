@@ -72,7 +72,7 @@ func (s *Service) Verify(ctx context.Context, realmID, token, accountID, request
 	// 署名を確かめる前に、iss で発行者を引く。知らない・止めた発行者ではネットワークに出ない。
 	var p port.WorkloadIdentityProvider
 	var bindings []port.WorkloadIdentityBinding
-	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		if p, err = tx.WorkloadIdentity().GetProviderByIssuer(ctx, realmID, pre.Issuer); err != nil {
 			return err

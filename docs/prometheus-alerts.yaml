@@ -15,14 +15,19 @@ groups:
         labels: { severity: critical }
         annotations: { summary: "保存先（DB）のトランザクションが失敗し続けている" }
 
-      # DB が応答しないと、トランザクションは終わらずに溜まる（失敗としては数えられない）。要求が無くても、定期の処理の 4 つが待ったままになる。
+      # DB が応答しないと、トランザクションは終わらずに溜まる（失敗としては数えられない）。要求が無くても、定期の処理が待ったままになる。
+      # 読むだけのもの（kind="read"）は同時に進むので、混んでいるだけでも 2 を超える。1 つも終わっていないことも合わせて見る。
       - alert: IamStorageStuck
-        expr: min_over_time(iam_storage_transactions_in_flight[5m]) > 2
+        expr: |
+          max by (instance) (min_over_time(iam_storage_transactions_in_flight{kind="write"}[5m])) > 2
+          or
+          (sum by (instance) (min_over_time(iam_storage_transactions_in_flight[5m])) > 2
+            and on (instance) sum by (instance) (increase(iam_storage_transactions_total[5m])) == 0)
         labels: { severity: critical }
         annotations: { summary: "保存先（DB）のトランザクションが 5 分の間溜まったままになっている" }
 
       - alert: IamStorageWaitHigh
-        expr: histogram_quantile(0.95, sum by (instance, le) (rate(iam_storage_transaction_wait_seconds_bucket[5m]))) > 0.5
+        expr: histogram_quantile(0.95, sum by (instance, le) (rate(iam_storage_transaction_wait_seconds_bucket{kind="write"}[5m]))) > 0.5
         for: 10m
         labels: { severity: warning }
         annotations: { summary: "トランザクションの順番待ちの 95 パーセンタイルが 0.5 秒を超えている" }

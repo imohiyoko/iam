@@ -104,7 +104,7 @@ func (s *Service) sync(ctx context.Context, c port.Connection, requestID string)
 	var idents []port.Identity
 	for after := ""; ; {
 		var page []port.Identity
-		if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		if err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			var err error
 			page, err = tx.Identities().ListActiveByConnection(ctx, c.RealmID, c.ID, after, batch)
 			return err
@@ -365,7 +365,7 @@ func (s *Service) syncGroups(ctx context.Context, c port.Connection, cfg Config,
 		}
 	}
 	var links []port.DirectoryGroup
-	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		links, err = tx.DirectoryGroups().ListByConnection(ctx, c.RealmID, c.ID)
 		return err

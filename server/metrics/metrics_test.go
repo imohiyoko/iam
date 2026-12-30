@@ -116,15 +116,20 @@ func TestStorageOutcomes(t *testing.T) {
 	if err := down.Tx(ctx, func(context.Context, port.Tx) error { return nil }); err == nil {
 		t.Fatal("no error")
 	}
+	if err := s.View(ctx, func(ctx context.Context, tx port.Tx) error { _, err := tx.Realms().List(ctx); return err }); err != nil {
+		t.Fatal(err)
+	}
 	want(t, scrape(t, m),
 		`iam_events_total{result="failure",type="login.failed"} 1`,
-		`iam_storage_transactions_total{outcome="committed"} 1`,
+		`iam_storage_transactions_total{outcome="committed"} 2`,
 		`iam_storage_transactions_total{outcome="rolled_back"} 2`,
 		`iam_storage_transactions_total{outcome="canceled"} 1`,
 		`iam_storage_transactions_total{outcome="error"} 3`,
-		`iam_storage_transaction_wait_seconds_count 7`,
-		`iam_storage_transaction_duration_seconds_count 6`,
-		`iam_storage_transactions_in_flight 0`)
+		`iam_storage_transaction_wait_seconds_count{kind="write"} 7`,
+		`iam_storage_transaction_duration_seconds_count{kind="write"} 6`,
+		`iam_storage_transactions_in_flight{kind="write"} 0`,
+		`iam_storage_transaction_wait_seconds_count{kind="read"} 1`,
+		`iam_storage_transactions_in_flight{kind="read"} 0`)
 }
 
 type sqlState struct{}

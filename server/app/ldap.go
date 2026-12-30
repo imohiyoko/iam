@@ -358,7 +358,7 @@ func (s adminServer) SyncLDAPConnection(ctx context.Context, req adminapi.SyncLD
 		return adminapi.SyncLDAPConnection404JSONResponse(adminError("ldap_disabled", "")), nil
 	}
 	var c port.Connection
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		c, err = tx.Connections().Get(ctx, s.a.realm.ID, req.Id)
 		if err == nil && c.Type != dirldap.Type {
@@ -412,7 +412,7 @@ const maxLDAPSyncsPerSweep = 10
 func (a *App) sweepLDAPSync(ctx context.Context) error {
 	var failed error
 	var realms []port.Realm
-	if err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		realms, err = tx.Realms().List(ctx)
 		return err
@@ -427,7 +427,7 @@ func (a *App) sweepLDAPSync(ctx context.Context) error {
 			continue
 		}
 		var cs []port.Connection
-		if err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		if err := a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			var err error
 			cs, err = tx.Connections().List(ctx, r.ID)
 			return err

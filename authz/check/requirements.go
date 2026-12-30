@@ -227,7 +227,7 @@ type reqEntry struct {
 func (c *Checker) cachedRequirements(ctx context.Context, realmID, ns, orgID string) (requirements, error) {
 	load := func() (requirements, error) {
 		var r requirements
-		err := c.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err := c.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			var err error
 			r, err = c.Requirements(ctx, tx, realmID, ns, orgID)
 			return err

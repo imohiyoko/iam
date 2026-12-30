@@ -518,7 +518,7 @@ func featuresPlan(ctx context.Context, args []string, stdout, stderr io.Writer) 
 	}
 	defer s.Close()
 	var ledger []port.FeatureRecord
-	if err := s.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		ledger, err = tx.Features().List(ctx)
 		return err

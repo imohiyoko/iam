@@ -76,7 +76,7 @@ func (s *Scheduler) Fire(ctx context.Context) (int, error) {
 		s.Prepare(ctx)
 	}
 	var due []port.ScheduledEvent
-	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		due, err = tx.ScheduledEvents().Due(ctx, s.Clock.Now(), s.batch())
 		return err

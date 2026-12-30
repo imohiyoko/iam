@@ -92,7 +92,7 @@ func (s adminServer) ListOrgChildren(ctx context.Context, req adminapi.ListOrgCh
 		if o, off := s.hierarchyOff(); off {
 			return o, nil
 		}
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			cur, err := tx.Orgs().GetByPublicID(ctx, s.a.realm.ID, req.Id)
 			if err != nil {
 				return err

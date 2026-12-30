@@ -902,8 +902,9 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 		}
 	}
 
+	// 判定は読むだけのトランザクションで行い、書き込みの順番を待つのは最後の Touch だけにする（ADR 0166）。
 	var c cached
-	err := m.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := m.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		s, err := tx.Sessions().Get(ctx, realmID, sid)
 		if err != nil {
 			return err
@@ -913,10 +914,6 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 		}
 		next, u, lim, err := m.check(ctx, tx, s, now)
 		if err != nil {
-			return err
-		}
-		// 無操作の期限を延ばす。書き込みはキャッシュに外れたとき（最大でも ValidityMaxDelay ごと）だけ。
-		if err := tx.Sessions().Touch(ctx, realmID, sid, now); err != nil {
 			return err
 		}
 		if lim.IdleTimeout > 0 {
@@ -963,6 +960,17 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 				m.logger().WarnContext(ctx, "session cache write failed", "session_id", sid, "error", err)
 			}
 		}
+	}
+	// 無操作の期限を延ばす。書き込みはキャッシュに外れたとき（最大でも ValidityMaxDelay ごと）だけ。最後の利用の時刻は進むだけ
+	// なので、判定の後に並行した利用や失効があっても、それを取り消さない。キャッシュより後に書く：書き込みの順番を待つ間に
+	// 失効が入ると、消した後のキャッシュに古い判定を書き戻すため。
+	err = m.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error { return tx.Sessions().Touch(ctx, realmID, sid, now) })
+	if err != nil {
+		m.forget(ctx, realmID, sid)
+		if errors.Is(err, errs.NotFound) {
+			return Validated{}, ErrInvalid
+		}
+		return Validated{}, errs.Wrap(errs.KindUnavailable, err, "session: validate")
 	}
 	return m.validated(realmID, sid, c, now), nil
 }
@@ -1610,7 +1618,7 @@ func (m *Manager) Forget(ctx context.Context, realmID, userID string) {
 func (m *Manager) List(ctx context.Context, realmID, userID string) ([]port.Session, error) {
 	now := m.Clock.Now()
 	var out []port.Session
-	err := m.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := m.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		all, err := tx.Sessions().ListByPrincipal(ctx, realmID, port.PrincipalUser, userID)
 		if err != nil {
 			return err

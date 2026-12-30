@@ -59,6 +59,10 @@ func (s sealingStorage) Tx(ctx context.Context, fn func(ctx context.Context, tx 
 	return s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error { return fn(ctx, sealingTx{tx, s.c}) })
 }
 
+func (s sealingStorage) View(ctx context.Context, fn func(ctx context.Context, tx port.Tx) error) error {
+	return s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error { return fn(ctx, sealingTx{tx, s.c}) })
+}
+
 type sealingTx struct {
 	port.Tx
 	c *ClientSealer

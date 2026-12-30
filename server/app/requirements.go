@@ -88,7 +88,7 @@ func (s adminServer) GetActionNamespace(ctx context.Context, req adminapi.GetAct
 	_, o, ok, err := s.authorizeNamespace(ctx, req.Name)
 	var out adminapi.ActionNamespace
 	if ok {
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			ns, row, err := namespaceAt(ctx, tx, s.a.realm.ID, req.Name)
 			out = namespaceOut(req.Name, ns, row)
 			return err

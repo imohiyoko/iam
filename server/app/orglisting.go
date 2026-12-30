@@ -47,7 +47,7 @@ func (s *oidcServer) orgListing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var orgs []port.Org
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		orgs, err = s.a.tokens.EnterableOrgs(ctx, tx, cl, r.PostForm.Get("token"))
 		return err

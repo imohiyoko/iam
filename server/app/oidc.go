@@ -190,7 +190,7 @@ func (s *oidcServer) cors(w http.ResponseWriter, r *http.Request) bool {
 // browserOrigin は origin が公開クライアントの戻り先のオリジンかを返す。
 func (s *oidcServer) browserOrigin(ctx context.Context, origin string) bool {
 	var ok bool
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		cs, err := tx.Clients().List(ctx, s.a.realm.ID)
 		if err != nil {
 			return err
@@ -336,7 +336,7 @@ func (s *oidcServer) Discovery(ctx context.Context, _ *op.Request[struct{}]) (*o
 // metadata は Discovery と Authorization Server Metadata（RFC 8414）の中身。
 func (s *oidcServer) metadata(ctx context.Context) (discovery, error) {
 	var algs []string
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		algs, err = s.a.keys.Advertised(ctx, tx, s.a.realm.ID)
 		return err
@@ -504,7 +504,7 @@ func (opClient) ClockSkew() time.Duration             { return 0 }
 
 func (s *oidcServer) client(ctx context.Context, clientID string) (port.Client, error) {
 	var cl port.Client
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		cl, err = tx.Clients().GetByPublicID(ctx, s.a.realm.ID, clientID)
 		return err
@@ -575,7 +575,7 @@ func (s *oidcServer) resource(ctx context.Context, res []string, clientID string
 		return port.OAuthResource{}, provider.ErrInvalidTarget
 	}
 	var x port.OAuthResource
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		x, err = provider.ResourceForClient(ctx, tx, s.a.realm.ID, res[0], clientID)
 		return err
@@ -939,7 +939,7 @@ func (s *oidcServer) VerifyClient(ctx context.Context, r *op.Request[op.ClientCr
 // authenticate は連携先を認証する。confidential なら client_secret か private_key_jwt を求める。
 func (s *oidcServer) authenticate(ctx context.Context, cc *op.ClientCredentials, audiences []string, confidential bool) (port.Client, error) {
 	var cl port.Client
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		switch {
 		case cc.ClientAssertion != "":
@@ -1061,7 +1061,7 @@ func (s *oidcServer) Introspect(ctx context.Context, r *op.Request[op.Introspect
 		return nil, err
 	}
 	var out provider.Introspection
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.patTx(r.Data.Token)(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		switch {
 		case serviceaccount.IsAccessToken(r.Data.Token):
@@ -1115,7 +1115,7 @@ func (s *oidcServer) userinfo(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	var claims map[string]any
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		a, err := s.a.tokens.Validate(ctx, tx, s.a.realm.ID, strings.TrimSpace(token))
 		if err != nil {
 			return err

@@ -10,6 +10,9 @@ import (
 type Store interface {
 	// Tx は fn を 1 つのトランザクションで実行する。トランザクションは直列で、fn が誤りを返せば何も残さない。
 	Tx(ctx context.Context, fn func(context.Context, Tx) error) error
+	// View は読むだけの fn を、ある1時点の確定した内容で実行する。Tx の順番を待たない。書き込めば誤りになり何も残らない
+	// （IAM の Storage の View と同じ。ADR 0166）。
+	View(ctx context.Context, fn func(context.Context, Tx) error) error
 }
 
 // Tx はトランザクションの中の操作。見つからなければ errs.NotFound を返す。

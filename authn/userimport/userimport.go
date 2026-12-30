@@ -159,7 +159,7 @@ func (s *Service) existing(ctx context.Context, realmID, email string) (publicID
 	if email, err = account.NormalizeEmail(email); err != nil {
 		return "", err
 	}
-	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		m, err := s.Accounts.FindByEmail(ctx, tx, realmID, email)
 		if err != nil {
 			return err

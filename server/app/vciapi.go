@@ -346,7 +346,7 @@ func (s publicServer) ListMyVerifiableCredentialConfigurations(ctx context.Conte
 		return publicapi.ListMyVerifiableCredentialConfigurations404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	out := []publicapi.VerifiableCredentialConfiguration{}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		cs, err := tx.VCI().ListConfigurations(ctx, s.a.realm.ID)
 		if err != nil {
 			return err
@@ -430,7 +430,7 @@ func (s publicServer) ListMyVerifiableCredentials(ctx context.Context, _ publica
 		return publicapi.ListMyVerifiableCredentials404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	out := []publicapi.VerifiableCredential{}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		cs, err := tx.VCI().ListCredentialsByUser(ctx, s.a.realm.ID, au.PrincipalID)
 		for _, c := range cs {
 			out = append(out, publicapi.VerifiableCredential{Id: c.ID, ConfigurationId: c.ConfigurationID, IssuedAt: c.IssuedAt,

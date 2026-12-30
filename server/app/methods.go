@@ -56,7 +56,7 @@ func (s publicServer) ListMyMethods(ctx context.Context, _ publicapi.ListMyMetho
 	}
 	out := publicapi.ListMyMethods200JSONResponse{Emails: []publicapi.MyEmail{}, Identities: []publicapi.MyIdentity{}, Passkeys: []publicapi.MyPasskey{}, Totp: []publicapi.MyTOTP{},
 		Credentials: []publicapi.MyCredential{}, Available: s.a.availableMethods()}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		m, err := s.a.accounts.ListMethods(ctx, tx, s.a.realm.ID, au.PrincipalID)
 		if err != nil {
 			return err
@@ -183,7 +183,7 @@ func (s publicServer) VerifyAddEmail(ctx context.Context, req publicapi.VerifyAd
 		return nil, err
 	}
 	var out publicapi.MyEmail
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		out, err = s.myEmail(ctx, tx, e)
 		return err
@@ -315,7 +315,7 @@ func (s publicServer) CompleteLinkIdentity(ctx context.Context, req publicapi.Co
 		return nil, err
 	}
 	var slug string
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		conn, err := tx.Connections().Get(ctx, s.a.realm.ID, ident.ConnectionID)
 		slug = conn.Slug
 		return err

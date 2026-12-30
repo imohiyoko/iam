@@ -12,7 +12,6 @@ import (
 	"embed"
 	"errors"
 	"io/fs"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -21,6 +20,7 @@ import (
 	"github.com/pressly/goose/v3/lock"
 
 	"github.com/imohiyoko/iam/adapters/storage/postgres/entstore/db"
+	"github.com/imohiyoko/iam/adapters/storage/postgres/internal/pgtx"
 	"github.com/imohiyoko/iam/entitlements"
 	"github.com/imohiyoko/iam/shared/errs"
 )
@@ -45,6 +45,7 @@ type Options struct {
 // Store は PostgreSQL の entitlements.Store。
 type Store struct {
 	db *sql.DB
+	tx *pgtx.DB
 }
 
 var _ entitlements.Store = (*Store)(nil)
@@ -87,7 +88,7 @@ func New(ctx context.Context, d *sql.DB, opt Options) (*Store, error) {
 	} else if pending {
 		return nil, errors.New("entitlements postgres: pending migrations; run `iam migrate`")
 	}
-	return &Store{db: d}, nil
+	return &Store{db: d, tx: pgtx.New(d, opt.MaxOpenConns, txLockKey, mapErr)}, nil
 }
 
 // Migrations は goose のプロバイダを返す。複数のインスタンスが同時に起動しても、セッションロックで 1 つずつ適用する。
@@ -109,79 +110,14 @@ func (s *Store) DB() *sql.DB { return s.db }
 // Close は DB を閉じる。
 func (s *Store) Close() error { return s.db.Close() }
 
-// Tx は fn を 1 つのトランザクションで実行する。始めに advisory lock を取り、ほかの entitlements のトランザクションと直列にする。
-func (s *Store) Tx(ctx context.Context, fn func(context.Context, entitlements.Tx) error) (err error) {
-	t, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return mapErr(err)
-	}
-	defer func() {
-		if p := recover(); p != nil {
-			_ = t.Rollback()
-			panic(p)
-		}
-		if err != nil {
-			_ = t.Rollback()
-			return
-		}
-		err = mapErr(t.Commit())
-	}()
-	if _, err := t.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, txLockKey); err != nil {
-		return mapErr(err)
-	}
-	return fn(ctx, &tx{q: db.New(stmtTx{t})})
+// Tx は fn を 1 つのトランザクションで実行する。始めに advisory lock を取り、ほかの entitlements の Tx と直列にする。
+func (s *Store) Tx(ctx context.Context, fn func(context.Context, entitlements.Tx) error) error {
+	return s.tx.Tx(ctx, func(ctx context.Context, c *pgtx.Conn) error { return fn(ctx, &tx{q: db.New(c)}) })
 }
 
-// stmtTx は書き込みの文を SAVEPOINT で囲む。PostgreSQL では文の失敗でトランザクション全体が使えなくなるが、
-// ポートでは一意制約の違反（errs.Conflict）を受けてから同じトランザクションを続けてよい（SQLite と同じ。IAM の Storage と同じ形）。
-type stmtTx struct{ t *sql.Tx }
-
-func (s stmtTx) ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error) {
-	if !isWrite(q) {
-		return s.t.ExecContext(ctx, q, args...)
-	}
-	if _, err := s.t.ExecContext(ctx, `SAVEPOINT ent_stmt`); err != nil {
-		return nil, err
-	}
-	r, err := s.t.ExecContext(ctx, q, args...)
-	if err != nil {
-		if _, rerr := s.t.ExecContext(ctx, `ROLLBACK TO SAVEPOINT ent_stmt`); rerr != nil {
-			return nil, errors.Join(err, rerr)
-		}
-	}
-	if _, rerr := s.t.ExecContext(ctx, `RELEASE SAVEPOINT ent_stmt`); rerr != nil && err == nil {
-		return nil, rerr
-	}
-	return r, err
-}
-
-func (s stmtTx) PrepareContext(ctx context.Context, q string) (*sql.Stmt, error) {
-	return s.t.PrepareContext(ctx, q)
-}
-
-func (s stmtTx) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
-	return s.t.QueryContext(ctx, q, args...)
-}
-
-func (s stmtTx) QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row {
-	return s.t.QueryRowContext(ctx, q, args...)
-}
-
-// isWrite は sqlc のクエリ（先頭は "-- name: ..." の行）が INSERT・UPDATE・DELETE かを返す。
-func isWrite(q string) bool {
-	for {
-		q = strings.TrimSpace(q)
-		if !strings.HasPrefix(q, "--") {
-			break
-		}
-		_, q, _ = strings.Cut(q, "\n")
-	}
-	head, _, _ := strings.Cut(q, " ")
-	switch strings.ToUpper(head) {
-	case "INSERT", "UPDATE", "DELETE":
-		return true
-	}
-	return false
+// View は fn を読むだけのトランザクションで実行する。ロックを取らず、1 つの時点の内容を読む（ADR 0166）。
+func (s *Store) View(ctx context.Context, fn func(context.Context, entitlements.Tx) error) error {
+	return s.tx.View(ctx, func(ctx context.Context, c *pgtx.Conn) error { return fn(ctx, &tx{q: db.New(c)}) })
 }
 
 func mapErr(err error) error {

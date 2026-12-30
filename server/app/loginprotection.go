@@ -66,7 +66,7 @@ func (s publicServer) ListMyDevices(ctx context.Context, _ publicapi.ListMyDevic
 		return publicapi.ListMyDevices404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var vs []device.View
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		vs, err = s.a.devices.List(ctx, tx, s.a.realm.ID, au.PrincipalID, cookie(ctx, s.a.cookie(deviceCookie)))
 		return err
@@ -157,7 +157,7 @@ func (s adminServer) userLockout(ctx context.Context, publicID string, unlock bo
 	}
 	var u port.User
 	var subjects []string
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		if u, err = tx.Users().GetByPublicID(ctx, s.a.realm.ID, publicID); err != nil {
 			return err

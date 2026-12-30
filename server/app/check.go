@@ -142,7 +142,7 @@ func (a *App) weakForOrg(ctx context.Context, r check.Request) (*check.Decision,
 	if !a.orgs.LoginPolicies {
 		return nil, nil
 	}
-	err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, err := tx.Orgs().Get(ctx, a.realm.ID, r.OrgID)
 		if err != nil {
 			return err
@@ -172,7 +172,11 @@ func (s adminServer) checkResult(dec check.Decision) adminapi.CheckResult {
 func (s adminServer) checkSubject(ctx context.Context, caller adminPrincipal, sa bool, b *adminapi.CheckRequest, orgID *string) (check.Request, []string, error) {
 	var r check.Request
 	var reasons []string
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	token := ""
+	if b.AccessToken != nil {
+		token = *b.AccessToken
+	}
+	err := s.a.patTx(token)(ctx, func(ctx context.Context, tx port.Tx) error {
 		var principal check.Principal
 		var err error
 		if sa {
@@ -304,7 +308,7 @@ func (s publicServer) CheckMyAuthz(ctx context.Context, req publicapi.CheckMyAut
 	// realm の範囲の付与は所属を見ないので、判定の文脈の Org（指定したか、active な Org）に使える所属があるかを確かめる。
 	if s.a.orgs != nil && (orgID != nil || r.OrgID != "") {
 		member := false
-		err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			if orgID != nil {
 				o, err := tx.Orgs().GetByPublicID(ctx, s.a.realm.ID, *orgID)
 				if err != nil {

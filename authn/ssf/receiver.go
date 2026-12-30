@@ -368,7 +368,7 @@ type Received struct {
 func (r *Receiver) Receive(ctx context.Context, realmID, tid, bearer string, body []byte, requestID string) (Received, error) {
 	var t port.SSFTransmitter
 	var cfg TransmitterConfig
-	err := r.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := r.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		t, err = tx.SSFTransmitters().Get(ctx, realmID, tid)
 		return err

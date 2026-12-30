@@ -759,7 +759,7 @@ func (a *App) EnableFeature(ctx context.Context, name string) (bool, error) {
 		return false, fmt.Errorf("feature: %s is disabled in config; enable it in `features` first", name)
 	}
 	var ledger []port.FeatureRecord
-	if err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		ledger, err = tx.Features().List(ctx)
 		return err
@@ -810,7 +810,7 @@ func (a *App) EnableFeature(ctx context.Context, name string) (bool, error) {
 func prepareOrg(ctx context.Context, a *App) error {
 	svc := &org.Service{Clock: a.deps.Clock}
 	var realms []port.Realm
-	if err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		realms, err = tx.Realms().List(ctx)
 		return err

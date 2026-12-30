@@ -7,7 +7,9 @@ package memory
 import (
 	"cmp"
 	"context"
+	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -59,6 +61,20 @@ func (st *Store) Tx(ctx context.Context, fn func(context.Context, entitlements.T
 		return err
 	}
 	st.s = t.s
+	return nil
+}
+
+// View は fn を写しの上で実行し、写しは捨てる。書き込みがあれば誤りを返す（ほかのアダプタは DB が書き込みを拒む）。
+func (st *Store) View(ctx context.Context, fn func(context.Context, entitlements.Tx) error) error {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	t := &tx{s: st.s.clone()}
+	if err := fn(ctx, t); err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(t.s, st.s) {
+		return errors.New("entitlements memory: write in a read-only transaction")
+	}
 	return nil
 }
 

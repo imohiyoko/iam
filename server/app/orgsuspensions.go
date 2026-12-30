@@ -175,7 +175,7 @@ func (s publicServer) ListOrgMemberSuspensions(ctx context.Context, req publicap
 		return publicapi.ListOrgMemberSuspensions404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	out := publicapi.ListOrgMemberSuspensions200JSONResponse{Suspensions: []publicapi.OrgSuspension{}}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, _, err := s.orgMember(ctx, tx, au, req.Id, role.PermOrgSuspend)
 		if err != nil {
 			return err

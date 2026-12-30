@@ -136,7 +136,7 @@ func (d *Direct) one(ctx context.Context, n port.Notification) (finished bool, e
 // delivery は文面の材料をそろえる。
 func (d *Direct) delivery(ctx context.Context, n port.Notification, sec Secret) (port.Delivery, error) {
 	x := port.Delivery{To: sec.To, Code: sec.Code, Token: sec.Token}
-	err := d.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := d.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		if x.Issuer, err = d.Issuer(ctx, tx, n.RealmID); err != nil || n.OrgID == "" {
 			return err

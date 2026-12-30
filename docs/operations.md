@@ -208,7 +208,7 @@ server:
 | 見つけたい障害 | 見るもの | 対応 |
 |---|---|---|
 | DB に届かない・書けない | `iam_storage_transactions_total{outcome="error"}` が増える。応答が無いときは `iam_storage_transactions_in_flight` が溜まる | 7 章の「Storage に届かない」 |
-| DB が詰まっている | `iam_storage_transaction_wait_seconds`（順番待ち）と `iam_storage_transaction_duration_seconds`（実行）。トランザクションは 1 つずつ進むので、1 つが遅いと全体の順番待ちが伸びる。接続のプールは `go_sql_*{db_name="storage"}` | DB の負荷とロックを調べる |
+| DB が詰まっている | `iam_storage_transaction_wait_seconds`（順番待ち）と `iam_storage_transaction_duration_seconds`（実行）。ラベル `kind` は `write`（書き込みを含む）と `read`（読むだけ）。`write` は全インスタンスで 1 つずつ進むので、1 つが遅いと全体の順番待ちが伸びる。`read` は順番を待たないので、`read` の待ちが伸びたら接続（`max_open_conns`）が足りない（ADR 0166）。接続のプールは `go_sql_*{db_name="storage"}` | DB の負荷とロックを調べる |
 | Redis に届かない | `iam_ephemeral_operations_total{outcome="error"}` が増える | 7 章の「Redis に届かない」 |
 | 5xx や遅い応答 | `iam_http_requests_total` と `iam_http_request_duration_seconds`（`listener`・`route` ごと） | 同じ時刻のアプリケーションログを見る |
 | 監査ログ・通知が外に出ない | `iam_outbox_oldest_pending_age_seconds{topic="audit"}`・`{topic="notification"}` が伸びる | 7 章の「SIEM にイベントが届かない」「通知が届かない」 |

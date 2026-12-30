@@ -270,7 +270,7 @@ func (s publicServer) GetMyAttributes(ctx context.Context, _ publicapi.GetMyAttr
 		return publicapi.GetMyAttributes404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var out publicapi.MyAttributes
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		u, err := tx.Users().Get(ctx, s.a.realm.ID, au.PrincipalID)
 		if err != nil {
 			return err

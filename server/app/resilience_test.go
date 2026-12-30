@@ -20,6 +20,10 @@ func (downStorage) Tx(context.Context, func(context.Context, port.Tx) error) err
 	return errors.New("db down")
 }
 
+func (downStorage) View(context.Context, func(context.Context, port.Tx) error) error {
+	return errors.New("db down")
+}
+
 // ストレージの障害では 503 を返し、セッションの Cookie を消さない。
 func TestSessionStorageErrorKeepsCookie(t *testing.T) {
 	l := newLoginEnv(t)

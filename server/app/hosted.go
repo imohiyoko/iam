@@ -262,7 +262,7 @@ func (h *hosted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *hosted) connections(ctx context.Context) ([]string, map[string]string, error) {
 	var out []string
 	types := map[string]string{}
-	err := h.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := h.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		cs, err := tx.Connections().List(ctx, h.a.realm.ID)
 		for _, c := range cs {
 			// Org 専用 SSO はドメインから探す（ADR 0077）。LDAP は名前とパスワードの画面がまだ無いので出さない（ADR 0102）。

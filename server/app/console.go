@@ -323,7 +323,7 @@ func consoleTokenShape(key string) bool {
 func (a *App) consolePrincipal(r *http.Request, scheme, key string) (adminPrincipal, string, bool, error) {
 	var acc provider.Access
 	var user port.User
-	err := a.deps.Storage.Tx(r.Context(), func(ctx context.Context, tx port.Tx) error {
+	err := a.deps.Storage.View(r.Context(), func(ctx context.Context, tx port.Tx) error {
 		var err error
 		if acc, err = a.tokens.Validate(ctx, tx, a.realm.ID, key); err != nil {
 			return err

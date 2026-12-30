@@ -310,7 +310,7 @@ func (s *Service) start(ctx context.Context) error {
 	if s.next > 0 {
 		return nil
 	}
-	return s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	return s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		pos, err := tx.AccessHistory().Position(ctx)
 		if err != nil {
 			return err
@@ -344,7 +344,7 @@ func (s *Service) start(ctx context.Context) error {
 // （1 人の鍵の不具合などで、全員の履歴を止めない）。Storage の障害は飛ばさずに読み直す。
 func (s *Service) step(ctx context.Context) (n int, more bool, err error) {
 	var rs []audit.Record
-	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		rs, err = tx.Audit().Scan(ctx, s.next, s.batch())
 		return err
@@ -495,7 +495,7 @@ func (s *Service) project(ctx context.Context, r audit.Record, cutoff time.Time)
 	var u port.User
 	var fullIP string
 	skip := false
-	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		u, err = tx.Users().GetByPublicID(ctx, e.RealmID, c.userPublicID)
 		if errors.Is(err, errs.NotFound) || (err == nil && u.Status != port.UserActive) {

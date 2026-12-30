@@ -39,6 +39,14 @@ func patContext(a pat.Authenticated) *check.AuthContext {
 		Scopes: slices.Clone(a.Scopes)}
 }
 
+// patTx は token を確かめるトランザクションの始め方を返す。PAT は最後に使った時刻を書きうるので Tx、ほかは読むだけの View（ADR 0166）。
+func (a *App) patTx(token string) func(context.Context, func(context.Context, port.Tx) error) error {
+	if pat.Looks(token) {
+		return a.deps.Storage.Tx
+	}
+	return a.deps.Storage.View
+}
+
 // authenticatePAT は PAT を確かめる。フィーチャーが動いていなければ pat.ErrInvalid。
 func (a *App) authenticatePAT(ctx context.Context, tx port.Tx, token string) (pat.Authenticated, error) {
 	if a.pats == nil {
@@ -129,7 +137,7 @@ func (s publicServer) ListMyPersonalAccessTokens(ctx context.Context, _ publicap
 		return publicapi.ListMyPersonalAccessTokens404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var ts []port.PersonalAccessToken
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		ts, err = s.a.pats.List(ctx, tx, s.a.realm.ID, au.PrincipalID)
 		return err
@@ -219,7 +227,7 @@ func (s publicServer) GetMyPersonalAccessTokenPolicy(ctx context.Context, _ publ
 		return publicapi.GetMyPersonalAccessTokenPolicy404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var p pat.Policy
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		p, err = s.a.pats.Policy(ctx, tx, s.a.realm.ID)
 		return err
@@ -255,7 +263,7 @@ func (s adminServer) ListUserPersonalAccessTokens(ctx context.Context, req admin
 	}
 	out := adminapi.ListUserPersonalAccessTokens200JSONResponse{PersonalAccessTokens: []adminapi.PersonalAccessToken{}}
 	if ok {
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			u, err := tx.Users().GetByPublicID(ctx, s.a.realm.ID, req.Id)
 			if err != nil {
 				return err
@@ -338,7 +346,7 @@ func (s adminServer) GetPersonalAccessTokenPolicy(ctx context.Context, _ adminap
 	}
 	var p pat.Policy
 	if ok {
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			var err error
 			p, err = s.a.pats.Policy(ctx, tx, s.a.realm.ID)
 			return err

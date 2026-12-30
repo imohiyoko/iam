@@ -236,7 +236,7 @@ func (s *oidcServer) logout(w http.ResponseWriter, r *http.Request, l string, e 
 func (s *oidcServer) finishLogout(w http.ResponseWriter, r *http.Request, l string, e provider.EndSession, sid string) {
 	ctx := r.Context()
 	var frames []string
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		frames, err = s.a.tokens.FrontChannelURLs(ctx, tx, s.a.realm.ID, sid)
 		return err

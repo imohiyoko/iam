@@ -25,7 +25,7 @@ func (s publicServer) CreateMyMergeToken(ctx context.Context, _ publicapi.Create
 		return publicapi.CreateMyMergeToken401JSONResponse{UnauthenticatedJSONResponse: publicapi.UnauthenticatedJSONResponse{Error: "reauthentication_required"}}, nil
 	}
 	var t merge.Token
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		u, err := tx.Users().Get(ctx, s.a.realm.ID, au.PrincipalID)
 		if err != nil {
 			return err

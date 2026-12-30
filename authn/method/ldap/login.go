@@ -58,7 +58,7 @@ func (s *Service) guarded(c port.Connection) bool {
 // connection は slug の LDAP の connection を返す。Org 専用のものは、Org 専用 SSO が使えるときだけ。
 func (s *Service) connection(ctx context.Context, realmID, slug string) (port.Connection, Config, error) {
 	var c port.Connection
-	err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		c, err = tx.Connections().GetBySlug(ctx, realmID, slug)
 		return err
@@ -264,7 +264,7 @@ func (s *Service) UserBy(ctx context.Context, realmID, slug, attribute, value st
 		return "", errs.New(errs.KindNotFound, "account disabled in the directory")
 	}
 	var userID string
-	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		i, err := tx.Identities().GetBySubject(ctx, realmID, c.ID, e.Subject)
 		userID = i.UserID
 		return err

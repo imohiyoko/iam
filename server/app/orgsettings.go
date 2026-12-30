@@ -220,7 +220,7 @@ func (s publicServer) GetMyOrgSettings(ctx context.Context, req publicapi.GetMyO
 		return publicapi.GetMyOrgSettings404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var out publicapi.OrgSettingsView
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, _, err := s.orgMember(ctx, tx, au, req.Id, role.PermOrgSettings)
 		if err != nil {
 			return err
@@ -340,7 +340,7 @@ func (s adminServer) getOrgSettings(ctx context.Context, publicID string, out *p
 	if o, off := s.orgsOff(true); off {
 		return o, nil
 	}
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		cur, _, err := s.adminOrg(ctx, tx, publicID)
 		if err != nil {
 			return err

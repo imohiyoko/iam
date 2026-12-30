@@ -28,6 +28,7 @@ func Run(t *testing.T, newStore func(t *testing.T) entitlements.Store) {
 	t.Run("SeatRoundTrip", func(t *testing.T) { seatRoundTrip(t, newStore(t)) })
 	t.Run("RealmIsolation", func(t *testing.T) { realmIsolation(t, newStore(t)) })
 	t.Run("Rollback", func(t *testing.T) { rollback(t, newStore(t)) })
+	t.Run("View", func(t *testing.T) { view(t, newStore(t)) })
 	t.Run("AssignSeatConcurrent", func(t *testing.T) { assignSeatConcurrent(t, newStore(t)) })
 	t.Run("Cursor", func(t *testing.T) { cursor(t, newStore(t)) })
 	t.Run("BenefitRules", func(t *testing.T) { benefitRules(t, newStore(t)) })
@@ -45,6 +46,23 @@ func tx(t *testing.T, s entitlements.Store, fn func(context.Context, entitlement
 }
 
 func ptr(t time.Time) *time.Time { return &t }
+
+// View は確定した内容を読み、書き込みは失敗して何も残らない（ADR 0166）。
+func view(t *testing.T, s entitlements.Store) {
+	ctx := context.Background()
+	tx(t, s, func(ctx context.Context, x entitlements.Tx) error { return x.PutCursor(ctx, "c", 3) })
+	if err := s.View(ctx, func(ctx context.Context, x entitlements.Tx) error { return x.PutCursor(ctx, "c", 9) }); err == nil {
+		t.Error("a write in View succeeded")
+	}
+	if err := s.View(ctx, func(ctx context.Context, x entitlements.Tx) error {
+		if n, err := x.GetCursor(ctx, "c"); err != nil || n != 3 {
+			t.Errorf("cursor = %d, %v; want 3", n, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func planRoundTrip(t *testing.T, s entitlements.Store) {
 	p := entitlements.Plan{ID: "pln_1", RealmID: "rlm_1", Service: "docs", Name: "Team", Features: []string{"docs.a", "docs.b"},

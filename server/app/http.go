@@ -152,7 +152,7 @@ func (s publicServer) ListMySessions(ctx context.Context, _ publicapi.ListMySess
 		return nil, err
 	}
 	out := make([]publicapi.Session, 0, len(list))
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		for _, x := range list {
 			v := publicapi.Session{Id: x.ID, AuthenticatedAt: x.AuthenticatedAt, LastSeenAt: x.LastSeenAt,
 				ExpiresAt: x.ExpiresAt, AuthMethods: x.AuthMethods, Current: x.ID == au.SessionID}
@@ -226,7 +226,7 @@ const codeReauthRequired = "reauthentication_required"
 func (s publicServer) mayEnd(ctx context.Context, au auth, targetID string, allowStale bool) (string, error) {
 	var caller, target port.Session
 	var stale bool
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		if target, err = tx.Sessions().Get(ctx, s.a.realm.ID, targetID); err != nil {
 			return err

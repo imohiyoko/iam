@@ -54,7 +54,7 @@ func (s *Service) CreateBenefitRule(ctx context.Context, r BenefitRule) (Benefit
 // BenefitRule は規則を返す。
 func (s *Service) BenefitRule(ctx context.Context, realmID, ruleID string) (BenefitRule, error) {
 	var r BenefitRule
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
 		r, err = tx.GetBenefitRule(ctx, realmID, ruleID)
 		return err
@@ -65,7 +65,7 @@ func (s *Service) BenefitRule(ctx context.Context, realmID, ruleID string) (Bene
 // OrgBenefitRules は負担する Org の規則を作成の順に返す（終えたものも含む）。
 func (s *Service) OrgBenefitRules(ctx context.Context, realmID, orgID string) ([]BenefitRule, error) {
 	var out []BenefitRule
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
 		out, err = tx.ListBenefitRulesByOrg(ctx, realmID, orgID)
 		return err
@@ -76,7 +76,7 @@ func (s *Service) OrgBenefitRules(ctx context.Context, realmID, orgID string) ([
 // ActiveBenefitRules は全 realm の終えていない規則を、realm と ID の順に afterRealm・afterID の後から最大 limit 件返す。
 func (s *Service) ActiveBenefitRules(ctx context.Context, afterRealm, afterID string, limit int) ([]BenefitRule, error) {
 	var out []BenefitRule
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
 		out, err = tx.ListActiveBenefitRules(ctx, afterRealm, afterID, limit)
 		return err

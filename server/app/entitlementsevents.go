@@ -97,7 +97,7 @@ func (f *entFollower) Flush(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	var rs []audit.Record
-	err = f.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = f.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		if !ok {
 			last, err := tx.Audit().Last(ctx)
 			if last != nil {

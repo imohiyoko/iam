@@ -38,7 +38,7 @@ func (s publicServer) ListOrgDomains(ctx context.Context, req publicapi.ListOrgD
 		return publicapi.ListOrgDomains404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	out := publicapi.ListOrgDomains200JSONResponse{Domains: []publicapi.OrgDomain{}}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, _, err := s.orgMember(ctx, tx, au, req.Id, role.PermOrgSettings)
 		if err != nil {
 			return err
@@ -99,7 +99,7 @@ func (s publicServer) AddOrgDomain(ctx context.Context, req publicapi.AddOrgDoma
 // verifyDomain は DNS をトランザクションの外で引く。load は各トランザクションで Org を読み直し、呼び出し側の権限を確かめる。
 // 読む・引く・書くの間に消されたら errs.NotFound。DNS の障害だけを dnsDown で返す（Storage の errs.Unavailable と分ける）。
 func (a *App) verifyDomain(ctx context.Context, load func(ctx context.Context, tx port.Tx) (port.Org, error), domainID string, actor audit.Actor) (d port.OrgDomain, dnsDown bool, err error) {
-	err = a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, err := load(ctx, tx)
 		if err != nil {
 			return err
@@ -231,7 +231,7 @@ func (s adminServer) AdminListOrgDomains(ctx context.Context, req adminapi.Admin
 	out := adminapi.AdminListOrgDomains200JSONResponse{Domains: []adminapi.OrgDomain{}}
 	_, o, ok, err := s.manageOrgDomains(ctx)
 	if ok {
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			org, err := s.adminDomainOrg(ctx, tx, req.Id)
 			if err != nil {
 				return err

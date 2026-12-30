@@ -145,7 +145,7 @@ func (s publicServer) CompleteLinkSAMLIdentity(ctx context.Context, req publicap
 		return nil, err
 	}
 	var slug string
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		conn, err := tx.Connections().Get(ctx, s.a.realm.ID, ident.ConnectionID)
 		slug = conn.Slug
 		return err
@@ -182,7 +182,7 @@ func (s publicServer) AddOrgSAMLConnection(ctx context.Context, req publicapi.Ad
 		return o, err
 	}
 	var o port.Org
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		o, err = member(ctx, tx)
 		return err

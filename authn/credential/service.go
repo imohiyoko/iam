@@ -186,7 +186,7 @@ func (p principals) EmailUser(ctx context.Context, email string) (string, error)
 		return "", notFoundUser()
 	}
 	var userID string
-	err = p.s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = p.s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		e, err := p.s.Accounts.FindByEmail(ctx, tx, p.realmID, addr)
 		if err != nil {
 			return err
@@ -210,7 +210,7 @@ func (p principals) DirectoryUser(ctx context.Context, connection, attribute, va
 		return "", err
 	}
 	var userID string
-	err = p.s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = p.s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		userID, err = activeUser(ctx, tx, p.realmID, id)
 		return err
 	})
@@ -280,7 +280,7 @@ func (l *loginUsers) LoginUser(ctx context.Context, identifier string) (string, 
 			l.subject = subject
 		}
 	}
-	err = l.s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = l.s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		e, err := l.s.Accounts.FindByEmail(ctx, tx, l.realmID, email)
 		if err != nil {
 			return err
@@ -986,7 +986,7 @@ func (s *Service) EnrollBegin(ctx context.Context, realmID, userID, name string,
 	if o.Recovery {
 		e.Usage = port.UsageRecovery
 	}
-	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		e.Account, e.UserPublicID, err = s.accountName(ctx, tx, realmID, userID)
 		return err

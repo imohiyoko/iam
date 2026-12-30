@@ -23,7 +23,7 @@ func (s publicServer) GetMyTerms(ctx context.Context, _ publicapi.GetMyTermsRequ
 		return publicapi.GetMyTerms404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var st terms.Status
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) (err error) {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) (err error) {
 		st, err = s.a.terms.StatusOf(ctx, tx, s.a.realm.ID, au.PrincipalID)
 		return err
 	})

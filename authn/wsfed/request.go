@@ -114,7 +114,7 @@ func (s *Service) Lookup(ctx context.Context, realmID, wtrealm, wreply string) (
 		return port.WSFedRelyingParty{}, "", ErrUnknownRealm
 	}
 	var rp port.WSFedRelyingParty
-	err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		rp, err = tx.WSFed().GetRelyingPartyByRealm(ctx, realmID, wtrealm)
 		return err

@@ -476,7 +476,7 @@ func (a *App) resolveBackchannel(ctx context.Context, req provider.BackchannelRe
 // userActor は本人の監査ログの主体（公開 ID）。
 func (a *App) userActor(ctx context.Context, userID string) (audit.Actor, error) {
 	var actor audit.Actor
-	err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		u, err := tx.Users().Get(ctx, a.realm.ID, userID)
 		actor = audit.Actor{Type: "user", ID: u.PublicID}
 		return err
@@ -527,7 +527,7 @@ func (a *App) recordCIBAIn(ctx context.Context, typ string, result audit.Result,
 // ポーリングできる。送り先は今の登録（変わっていれば新しい方、外されていれば送らない）。
 func (a *App) notifyBackchannel(ctx context.Context, req provider.BackchannelRequest) {
 	var cl port.Client
-	err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		cl, err = tx.Clients().GetByPublicID(ctx, a.realm.ID, req.ClientID)
 		return err
@@ -573,7 +573,7 @@ func (a *App) notifyBackchannel(ctx context.Context, req provider.BackchannelReq
 
 func (s publicServer) backchannelView(ctx context.Context, rs []provider.BackchannelRequest) ([]publicapi.BackchannelRequest, error) {
 	names := map[string]string{}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		for _, r := range rs {
 			if _, ok := names[r.ClientID]; ok {
 				continue
@@ -706,7 +706,7 @@ func (s publicServer) myBackchannel(ctx context.Context, au auth, id string) (pr
 	if err != nil {
 		return r, err
 	}
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		cl, err := tx.Clients().GetByPublicID(ctx, s.a.realm.ID, r.ClientID)
 		if errors.Is(err, errs.NotFound) || (err == nil && cl.CIBAMode == "") {
 			return provider.ErrBackchannelRequest

@@ -111,7 +111,7 @@ func (a *App) ssfCall(next ssfHandler) http.HandlerFunc {
 		}
 		var c ssf.Caller
 		var scoped bool
-		err := a.deps.Storage.Tx(r.Context(), func(ctx context.Context, tx port.Tx) error {
+		err := a.deps.Storage.View(r.Context(), func(ctx context.Context, tx port.Tx) error {
 			t, au, err := a.serviceAccounts.ResourceToken(ctx, tx, a.realm.ID, bearer, a.deps.Clock.Now())
 			if err != nil {
 				return err

@@ -321,7 +321,7 @@ func (s adminServer) listSuspensions(ctx context.Context, needOrg bool, resolve 
 		return adminapi.Suspensions{}, o, nil
 	}
 	out := adminapi.Suspensions{Suspensions: []adminapi.Suspension{}}
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		sub, err := resolve(ctx, tx)
 		if err != nil && !errors.Is(err, org.ErrPersonalOrg) {
 			return err
@@ -482,7 +482,7 @@ func (s adminServer) LiftSuspension(ctx context.Context, req adminapi.LiftSuspen
 	}
 	var sp port.Suspension
 	var sub subject
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		if sp, err = tx.Suspensions().GetByPublicID(ctx, s.a.realm.ID, req.Id); err != nil {
 			return err

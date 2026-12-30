@@ -112,7 +112,7 @@ func (a *App) withAdminAuth(next http.Handler) http.Handler {
 			w = &consoleChallenge{ResponseWriter: w, maxAge: a.cfg.Security.Session.MaxAuthAge.Default.D()}
 		} else {
 			var sa serviceaccount.Authenticated
-			err := a.deps.Storage.Tx(r.Context(), func(ctx context.Context, tx port.Tx) error {
+			err := a.deps.Storage.View(r.Context(), func(ctx context.Context, tx port.Tx) error {
 				var err error
 				sa, err = a.serviceAccounts.Authenticate(ctx, tx, a.realm.ID, key, a.deps.Clock.Now())
 				return err
@@ -186,7 +186,7 @@ func (a *App) authorizeOn(ctx context.Context, perm string, res check.Resource, 
 	if cached {
 		allowed, err = a.authz.Check(ctx, a.realm.ID, check.Request{Principal: check.Principal{Type: p.Type, ID: p.ID}, Action: perm, Resource: res, Context: p.Context})
 	} else {
-		err = a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			var err error
 			// 運営者の操作は数が少なく、取り消しをすぐに効かせたいので、キャッシュを使わずに判定する。
 			allowed, err = a.authz.CheckTx(ctx, tx, a.realm.ID, check.Request{Principal: check.Principal{Type: p.Type, ID: p.ID}, Action: perm, Resource: res, Context: p.Context})
@@ -260,7 +260,7 @@ func (a *App) operatorEnrollDenied(ctx context.Context, au auth, method string) 
 		return false, nil
 	}
 	var gs []check.Grant
-	err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		gs, err = a.authz.Grants(ctx, tx, a.realm.ID, check.Principal{Type: port.PrincipalUser, ID: au.PrincipalID}, "")
 		return err
