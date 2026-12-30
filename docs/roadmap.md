@@ -918,7 +918,7 @@ realm ごとの規則で iam のユーザーに結び付く。
 ## v1.0 の条件
 
 - [ ] OIDC の適合試験と WebAuthn の適合試験に合格（既知の差異を明記。手元と CI の分は [OIDC](oidc-conformance.md)・[WebAuthn](webauthn-conformance.md)。残りは、公開した環境での実行と、FIDO Alliance の道具での実行）。M8 以降の範囲は、v1.0 の時点で完成しているフィーチャーに限る（ADR 0089）
-- [ ] 脅威モデルと不変条件のテストが揃っている（13.5）
+- [x] 脅威モデルと不変条件のテストが揃っている（13.5。[threat-model.md](threat-model.md)）
 - [ ] 第三者のセキュリティ監査を完了し、指摘に対応した
 - [ ] 公開 API・Webhook・トークンのクレーム・Go ライブラリのポートの v1 を凍結した（11.10）
 - [ ] 運用文書が揃っている

@@ -47,6 +47,8 @@ jobs:
         run: scripts/modules.sh go test -race -count=1 ./...
       - name: gofmt
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: invariants (docs/threat-model.md)
+        run: go run ./scripts/invariants
 
   generated:
     # 生成コード（sqlc、oapi-codegen）が定義と一致しているか。

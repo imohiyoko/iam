@@ -47,6 +47,7 @@ scripts/modules.sh go test -race ./...
 
 - 設計上の重要な判断は ADR に残します。決まりは [docs/adr/README.md](docs/adr/README.md)、今の仕様は [docs/design.md](docs/design.md)
 - 新しいフィーチャーは既定でオフにします。機能の範囲は [docs/scope.md](docs/scope.md)、順番は [docs/roadmap.md](docs/roadmap.md)
+- 不変条件を守るテスト（[docs/threat-model.md](docs/threat-model.md) の表）を変えたら、弱めていないことを確かめてから `go run ./scripts/invariants -write` で `docs/threat-model.sum` を作り直します
 - 生成コード（sqlc・oapi-codegen）は手で直さず、定義を直して作り直します。コマンドは [.github/workflows/ci.yml](.github/workflows/ci.yml) の `generated` にあります
 
 ## ライセンス

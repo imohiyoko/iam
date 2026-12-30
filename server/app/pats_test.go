@@ -151,6 +151,9 @@ func TestPersonalAccessTokens(t *testing.T) {
 	if len(created) != 1 || created[0].Details["token_id"] != tokenID || len(revoked) != 1 || revoked[0].Details["reason"] != pat.ReasonUser {
 		t.Fatalf("audit: %+v %+v", created, revoked)
 	}
+	if n, err := l.a.relay.Flush(context.Background()); err != nil || n == 0 {
+		t.Fatalf("event sink: %d, %v", n, err)
+	}
 	if strings.Contains(l.e.out.String(), token[len(pat.Prefix)+27:]) {
 		t.Fatal("the secret leaked to the event sink")
 	}

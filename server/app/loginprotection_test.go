@@ -105,6 +105,9 @@ func TestAccountLockoutPassword(t *testing.T) {
 	if len(locked) != 1 || locked[0].Details["user_id"] != patID || locked[0].Details["scope"] != "login_id" {
 		t.Fatalf("account.locked = %+v", locked)
 	}
+	if n, err := l.a.relay.Flush(context.Background()); err != nil || n == 0 {
+		t.Fatalf("event sink: %d, %v", n, err)
+	}
 	if strings.Contains(l.e.out.String(), "nobody@example.com") {
 		t.Fatal("unknown address leaked to the event sink")
 	}
