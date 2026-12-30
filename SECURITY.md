@@ -31,4 +31,4 @@
 
 ## 継続的な検査
 
-CI で govulncheck、staticcheck、gosec を実行しています。今後 OSV-Scanner、CodeQL、ファジング、OpenSSF Scorecard を追加します（design.md 13.4）。
+変更ごとに govulncheck、staticcheck、gosec を、毎週 CodeQL、ファジング、OSV-Scanner を実行しています。今後 OpenSSF Scorecard を追加します（design.md 13.4）。

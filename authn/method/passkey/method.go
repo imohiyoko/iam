@@ -146,6 +146,9 @@ func New(cfg Config, att *Attestation) (*Method, error) {
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID: cfg.RPID, RPDisplayName: cfg.RPName, RPOrigins: cfg.Origins,
 		AttestationPreference: protocol.PreferNoAttestation,
+		// 拡張は求めず、結果も使わない。頼んでいない拡張の結果を足すブラウザやパスワード管理のソフトがあるので、断らずに無視する
+		// （どちらでもよい。WebAuthn 7.1・7.2）。
+		ExtensionsUnsolicitedOutputPolicy: protocol.UnsolicitedOutputPolicyIgnore,
 		Timeouts: webauthn.TimeoutsConfig{
 			Login:        webauthn.TimeoutConfig{Timeout: cfg.TTL, TimeoutUVD: cfg.TTL},
 			Registration: webauthn.TimeoutConfig{Timeout: cfg.TTL, TimeoutUVD: cfg.TTL},
