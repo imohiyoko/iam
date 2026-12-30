@@ -18,3 +18,5 @@ button.secondary { background: transparent; color: var(--fg); border: 1px solid 
 .warning { color: var(--muted); font-size: .9rem; }
 .client { color: var(--muted); }
 p.error { color: var(--error); }
+.recover { margin-top: 2rem; }
+.recover a { color: var(--accent); }

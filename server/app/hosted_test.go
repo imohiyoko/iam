@@ -156,3 +156,28 @@ func TestSafeReturnTo(t *testing.T) {
 		}
 	}
 }
+
+// 2要素目の登録の続きと復旧への入口は、本人の画面がビルドされているときだけ出す（ADR 0163）。
+func TestHostedLoginAccountLinks(t *testing.T) {
+	l := newLoginEnv(t)
+	off := newLoginEnvWith(t, func(c *config.Config) { c.Security.Recovery.Methods = []string{recoveryByLink} }, nil)
+	for name, tc := range map[string]struct {
+		env              *loginEnv
+		built            bool
+		account, recover bool
+	}{
+		"built":        {l, true, true, true},
+		"not built":    {l, false, false, false},
+		"no self help": {off, true, true, false},
+	} {
+		h, err := newHosted(tc.env.a, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.accountUI = tc.built
+		body := tc.env.do(t, h, "GET", "/login", nil).Body.String()
+		if strings.Contains(body, `data-account="1"`) != tc.account || strings.Contains(body, `/account/#/recover`) != tc.recover {
+			t.Errorf("%s:\n%s", name, body)
+		}
+	}
+}

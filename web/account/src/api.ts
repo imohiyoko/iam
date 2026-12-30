@@ -22,6 +22,8 @@ function toLogin(reason?: string): Promise<never> {
 /** コードの照合に失敗したときも 401 を返す API。ログイン切れと見分ける。 */
 const VERIFY_PATHS = ["/v1/me/emails:verify", "/v1/me/totp:confirm", "/v1/me/passkeys:finish"];
 
+const RECOVERY_PATHS = ["/v1/recovery/email:verify", "/v1/recovery/code:redeem"];
+
 const failure = (status: number, code: string) =>
   new Response(JSON.stringify({ reasons: [code] }), { status, headers: { "Content-Type": "application/json" } });
 
@@ -32,9 +34,12 @@ async function unauthorized(input: RequestInfo | URL, r: Response): Promise<Resp
     .json()
     .catch(() => null)) as { error?: string } | null;
   if (body?.error === "reauthentication_required" || body?.error === "passkey_required") return toLogin(body.error);
+  // 復旧の本人確認（ログインの前）
+  if (RECOVERY_PATHS.some((p) => input === base + p)) return failure(400, "verification_failed");
   if (VERIFY_PATHS.some((p) => input === base + p)) {
-    const me = await fetch(base + "/v1/me");
-    if (me.ok) return failure(400, "verification_failed");
+    // 登録だけ・復旧専用のセッションでも読めるもので確かめる
+    const methods = await fetch(base + "/v1/me/methods");
+    if (methods.ok) return failure(400, "verification_failed");
   }
   return r;
 }
@@ -80,6 +85,9 @@ const reasons: Record<string, string> = {
   passkey_revoked: "この passkey は前に無効にしたので、もう一度は登録できません。新しく作り直してください。",
   passkey_not_allowed: "この種類の passkey は、ここでは使えません。",
   passkey_failed: "passkey を作れませんでした。取りやめたか、この端末ではもう登録済みです。",
+  passkey_get_failed: "passkey で確認できませんでした。もう一度試してください。",
+  bot_check_required: "今はこの操作を受け付けられません。しばらくしてからもう一度試してください。",
+  new_method_required: "先に、新しいログインの手段を登録してください。",
   invalid_name: "名前は 1〜64 文字で入力してください。",
   totp_exists: "認証アプリはもう登録されています。替えるときは、先に今のものを外してください。",
   password_too_short: "パスワードが短すぎます。",
