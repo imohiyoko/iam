@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/url"
+	"reflect"
 	"testing"
 	"time"
 
@@ -260,5 +261,26 @@ func TestUnlinkLastMethod(t *testing.T) {
 	// code が無効なら、メールの追加は始められない。
 	if status, res := l.mePost(t, cookie, "/v1/me/emails:start", map[string]string{"email": "lee@home.example"}); status != 400 || res["error"] != "verification_method_disabled" {
 		t.Fatalf("add email with code disabled: %d %v", status, res)
+	}
+}
+
+// 本人が足せる認証手段は、この realm で動いているものだけを返す（ADR 0162）。
+func TestMyMethodsAvailable(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env  *loginEnv
+		want map[string]any
+	}{
+		"default":  {newLoginEnv(t), map[string]any{"email": true, "passkey": false, "totp": true, "password": false, "recovery_codes": true}},
+		"passkey":  {newPasskeyEnv(t), map[string]any{"email": true, "passkey": true, "totp": true, "password": false, "recovery_codes": true}},
+		"password": {newPasswordEnv(t), map[string]any{"email": true, "passkey": false, "totp": true, "password": true, "password_min_length": 15.0, "recovery_codes": true}},
+		"disabled": {newLoginEnvWith(t, func(c *config.Config) { c.Realm.DisabledMethods = []string{"totp"} }, nil),
+			map[string]any{"email": true, "passkey": false, "totp": false, "password": false, "recovery_codes": true}},
+	} {
+		_, cookie := tc.env.login(t, "pat@example.com")
+		w := tc.env.do(t, tc.env.a.PublicHandler(), "GET", "/v1/me/methods", nil, "Cookie", tc.env.a.cookie(sessionCookie)+"="+cookie)
+		var got struct{ Available map[string]any }
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || !reflect.DeepEqual(got.Available, tc.want) {
+			t.Errorf("%s: %v %v, want %v", name, err, got.Available, tc.want)
+		}
 	}
 }

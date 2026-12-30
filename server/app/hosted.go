@@ -73,6 +73,7 @@ var catalog = map[string]texts{
 			"outside_validity":           "This account cannot be used at this time.",
 			"password_failed":            "The email address or password is incorrect.",
 			"passkey_failed":             "The passkey could not be used. Please try again.",
+			"reauthentication_required":  "For your security, sign in again to continue.",
 			"passkey_required":           "Sign in with a passkey registered here to continue.",
 		},
 	},
@@ -100,6 +101,7 @@ var catalog = map[string]texts{
 			"outside_validity":           "このアカウントは今は使えません。",
 			"password_failed":            "メールアドレスかパスワードが違います。",
 			"passkey_failed":             "passkey を使えませんでした。もう一度お試しください。",
+			"reauthentication_required":  "安全のため、続けるにはもう一度ログインしてください。",
 			"passkey_required":           "続けるには、ここに登録した passkey でログインしてください。",
 		},
 	},
@@ -153,6 +155,18 @@ type pageData struct {
 	Passkey bool
 	// Password はメール + パスワードでログインできるか（フィーチャー password）。
 	Password bool
+	// Reason はログイン中の人をここに送った理由（loginReason）。画面が最初に伝える。
+	Reason string
+}
+
+// loginReason は、ログイン中の人にもう一度ログインを求める理由。決まったコードだけを受け、ほかは空にする。
+func loginReason(r *http.Request) string {
+	switch s := r.URL.Query().Get("reason"); s {
+	case "reauthentication_required", errPasskeyRequired:
+		return s
+	default:
+		return ""
+	}
 }
 
 // lang は Accept-Language から対応する言語を選ぶ。対応するものが無ければ英語。
@@ -217,8 +231,9 @@ func (h *hosted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	l := lang(r)
 	d.Lang, d.Page, d.Base, d.T, d.Messages, d.ReturnTo = l, page, h.a.base, catalog[l], catalog[l].Messages, safeReturnTo(r.URL.Query().Get("return_to"))
-	d.Passkey, d.Password = h.a.passkey() != nil, h.a.password != nil
+	d.Passkey, d.Password = h.a.passkey() != nil, h.a.availableMethods().Password
 	if page == "login" {
+		d.Reason = loginReason(r)
 		var err error
 		if d.Connections, d.ConnectionTypes, err = h.connections(r.Context()); err != nil {
 			h.a.deps.Logger.ErrorContext(r.Context(), "hosted login: list connections", "error", err)

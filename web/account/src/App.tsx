@@ -2,6 +2,7 @@ import { AppShell, ErrorNotice, Notice, hashHref, useHashRoute } from "@imohiyok
 import { useCallback, useEffect, useState } from "react";
 import { AccessHistory } from "./AccessHistory";
 import { DataExport } from "./DataExport";
+import { Security } from "./Security";
 import { Terms, TermsError } from "./Terms";
 import { api, base, isOff, type Me, type TermsStatus } from "./api";
 
@@ -46,11 +47,12 @@ export function App() {
   const pending = terms?.documents.filter((d) => !d.accepted_at).length ?? 0;
   const nav = [
     ...(historyOn ? [{ href: hashHref("activity"), label: "アクセス履歴" }] : []),
+    { href: hashHref("security"), label: "ログインと安全" },
     ...(termsOn ? [{ href: hashHref("terms"), label: pending ? `規約（未同意 ${pending} 件）` : "規約" }] : []),
     ...(me?.data_export ? [{ href: hashHref("data"), label: "データの書き出し" }] : []),
   ];
   const ready = me && historyOn !== null && termsOn !== null;
-  const page = route.page || (historyOn ? "activity" : termsOn ? "terms" : "data");
+  const page = route.page || (historyOn ? "activity" : "security");
   // 失敗したら移らずに理由を出す（セッションが残ったまま、ログアウトしたと思わせない）
   async function logout() {
     try {
@@ -75,6 +77,8 @@ export function App() {
         <p>読み込んでいます…</p>
       ) : page === "activity" && historyOn ? (
         <AccessHistory />
+      ) : page === "security" ? (
+        <Security email={me.primary_email?.email} onEmailChange={() => void api<Me>("GET", "/me").then(setMe, setError)} />
       ) : page === "terms" && termsError ? (
         <TermsError error={termsError} onRetry={loadTerms} />
       ) : page === "terms" && terms ? (

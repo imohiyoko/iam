@@ -14,3 +14,60 @@
   flex-wrap: wrap;
   gap: 0.5rem;
 }
+
+/* ダイアログの中の入力 */
+.iam-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.iam-form p {
+  margin: 0;
+}
+
+.iam-error {
+  color: var(--bad);
+  font-weight: 700;
+}
+
+.iam-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.625rem;
+}
+
+/* QR コードは、配色によらず白地に黒でないと読み取れない */
+.iam-qr {
+  align-self: center;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: #fff;
+  line-height: 0;
+}
+
+.iam-secret {
+  font-family: ui-monospace, monospace;
+  word-break: break-all;
+}
+
+.iam-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.375rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: ui-monospace, monospace;
+}
+
+/* 狭い画面でも、表の短い言葉が 1 文字ずつ折り返さないようにする */
+.iam-name {
+  display: inline-block;
+  min-width: 7em;
+}
+
+.iam-nowrap {
+  white-space: nowrap;
+}

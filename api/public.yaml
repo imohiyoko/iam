@@ -1482,8 +1482,9 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [emails, identities, passkeys, totp, credentials, recovery_codes_remaining]
+                required: [emails, identities, passkeys, totp, credentials, recovery_codes_remaining, available]
                 properties:
+                  available: { $ref: "#/components/schemas/AvailableMethods" }
                   recovery_codes_remaining: { type: integer, description: 未使用のリカバリーコードの数 }
                   emails:
                     type: array
@@ -5117,6 +5118,17 @@ components:
         verified: { type: boolean }
         verified_via: { type: string, description: "`code`、`oauth_provider`、`admin` など" }
         created_at: { type: string, format: date-time }
+    AvailableMethods:
+      type: object
+      description: この realm で本人が足せる認証手段（画面が、使えない操作を出さないため。今持っているかは問わない。ADR 0162）
+      required: [email, passkey, totp, password, recovery_codes]
+      properties:
+        email: { type: boolean, description: コードで所有を確かめてメールを足せるか }
+        passkey: { type: boolean }
+        totp: { type: boolean }
+        password: { type: boolean, description: パスワードを設定できるか（フィーチャー password） }
+        password_min_length: { type: integer, description: パスワードの最低長（password が真のとき） }
+        recovery_codes: { type: boolean, description: リカバリーコードで復旧できるか（4.12） }
     MyIdentity:
       type: object
       required: [id, connection, created_at]

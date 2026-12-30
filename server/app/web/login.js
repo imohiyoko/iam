@@ -383,5 +383,6 @@
     }
     default:
       show("email");
+      if (app.dataset.reason) say(app.dataset.reason, false);
   }
 })();

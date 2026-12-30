@@ -8,6 +8,8 @@ import (
 
 	"github.com/imohiyoko/iam/authn/account"
 	"github.com/imohiyoko/iam/authn/emailflow"
+	pwm "github.com/imohiyoko/iam/authn/method/password"
+	totpm "github.com/imohiyoko/iam/authn/method/totp"
 	"github.com/imohiyoko/iam/authn/oauth"
 	"github.com/imohiyoko/iam/authn/recovery"
 	"github.com/imohiyoko/iam/authz/role"
@@ -53,7 +55,7 @@ func (s publicServer) ListMyMethods(ctx context.Context, _ publicapi.ListMyMetho
 		return publicapi.ListMyMethods401JSONResponse{UnauthenticatedJSONResponse: unauthenticated()}, nil
 	}
 	out := publicapi.ListMyMethods200JSONResponse{Emails: []publicapi.MyEmail{}, Identities: []publicapi.MyIdentity{}, Passkeys: []publicapi.MyPasskey{}, Totp: []publicapi.MyTOTP{},
-		Credentials: []publicapi.MyCredential{}}
+		Credentials: []publicapi.MyCredential{}, Available: s.a.availableMethods()}
 	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		m, err := s.a.accounts.ListMethods(ctx, tx, s.a.realm.ID, au.PrincipalID)
 		if err != nil {
@@ -98,6 +100,17 @@ func (s publicServer) ListMyMethods(ctx context.Context, _ publicapi.ListMyMetho
 		return nil, err
 	}
 	return out, nil
+}
+
+// availableMethods は本人が足せる認証手段（この realm で動いているもの）。
+func (a *App) availableMethods() publicapi.AvailableMethods {
+	has := func(name string) bool { _, ok := a.methods.Get(name); return ok }
+	out := publicapi.AvailableMethods{Email: a.accounts.Allows(port.VerifiedViaCode), Passkey: a.passkey() != nil, Totp: has(totpm.Name),
+		Password: a.password != nil && has(pwm.Name), RecoveryCodes: a.recoveryAllows(recoveryByCode)}
+	if out.Password {
+		out.PasswordMinLength = new(a.password.Method.MinimumLength())
+	}
+	return out
 }
 
 func connectionSlugs(ctx context.Context, tx port.Tx, realmID string) (map[string]string, error) {

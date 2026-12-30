@@ -78,6 +78,13 @@ func TestHostedLoginPage(t *testing.T) {
 			}
 		}
 	}
+	// もう一度のログインを求める理由は、決まったコードだけを画面に渡す。
+	for reason, want := range map[string]bool{"reauthentication_required": true, "passkey_required": true, "suspended": false, "x%22%3E": false} {
+		w := l.do(t, l.a.PublicHandler(), "GET", "/login?reason="+reason, nil)
+		if got := strings.Contains(w.Body.String(), "data-reason="); got != want {
+			t.Fatalf("reason %q: %v", reason, got)
+		}
+	}
 	for _, path := range []string{"/login/assets/login.html", "/login/assets/../app.go", "/login/nope"} {
 		if w := l.do(t, l.a.PublicHandler(), "GET", path, nil); w.Code != 404 {
 			t.Fatalf("%s: %d", path, w.Code)

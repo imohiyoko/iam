@@ -1070,6 +1070,23 @@ type AccessReviews struct {
 	Reviews []AccessReview `json:"reviews"`
 }
 
+// AvailableMethods この realm で本人が足せる認証手段（画面が、使えない操作を出さないため。今持っているかは問わない。ADR 0162）
+type AvailableMethods struct {
+	// Email コードで所有を確かめてメールを足せるか
+	Email   bool `json:"email"`
+	Passkey bool `json:"passkey"`
+
+	// Password パスワードを設定できるか（フィーチャー password）
+	Password bool `json:"password"`
+
+	// PasswordMinLength パスワードの最低長（password が真のとき）
+	PasswordMinLength *int `json:"password_min_length,omitempty"`
+
+	// RecoveryCodes リカバリーコードで復旧できるか（4.12）
+	RecoveryCodes bool `json:"recovery_codes"`
+	Totp          bool `json:"totp"`
+}
+
 // BackchannelRequest 本人宛ての CIBA の要求（ADR 0114）。`auth_req_id` は含めない
 type BackchannelRequest struct {
 	// BindingMessage 連携先が付けた確認の文言（無ければ省く）
@@ -12304,6 +12321,9 @@ type ListMyMethodsResponseObject interface {
 }
 
 type ListMyMethods200JSONResponse struct {
+	// Available この realm で本人が足せる認証手段（画面が、使えない操作を出さないため。今持っているかは問わない。ADR 0162）
+	Available AvailableMethods `json:"available"`
+
 	// Credentials 認証方式のプラグインの、無効化していない認証情報（ADR 0092）
 	Credentials []MyCredential `json:"credentials"`
 	Emails      []MyEmail      `json:"emails"`
