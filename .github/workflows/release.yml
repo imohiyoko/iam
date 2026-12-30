@@ -2,9 +2,11 @@ name: Release
 
 # タグ（v*）で公式イメージ（全部入り・最小構成）とバイナリを作り、署名・SBOM・provenance を付ける（design.md 13.8、ADR 0073）。
 
+# 版は CI の publish が出し、そのタグでここを動かす（VERSIONING.md）。やり直すときは、Actions の画面でタグを選んで動かす。
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -14,6 +16,7 @@ env:
 
 jobs:
   image:
+    if: github.ref_type == 'tag' # ブランチからは出さない
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -72,6 +75,7 @@ jobs:
           push-to-registry: true
 
   binaries:
+    if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -136,9 +140,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Release の画面から版を出したときは、もう Release があるので、できたものを足すだけにする
+          # CI の publish か Release の画面から版を出したときは、もう Release があるので、できたものを足すだけにする
           if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            gh release upload "${GITHUB_REF_NAME}" dist/*
+            gh release upload "${GITHUB_REF_NAME}" --clobber dist/*
           else
             # 変更の記録（CHANGELOG.md）のこの版の部分を載せる
             awk -v v="${GITHUB_REF_NAME}（" '/^## /{p = index($2, v) == 1; next} p' CHANGELOG.md >/tmp/notes.md
