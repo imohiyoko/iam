@@ -104,19 +104,12 @@ func (s *Service) set(ctx context.Context, realmID, userID string, in map[string
 	if err != nil {
 		return port.Credential{}, err
 	}
-	// 前と同じパスワードを入れ直しただけなら、変えたことにしない。
-	differs := false
-	if changed != nil {
-		if differs, err = s.differs(ctx, realmID, userID, in["password"]); err != nil {
-			return port.Credential{}, err
-		}
-	}
 	var en credential.Enrolled
 	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		en, err = s.Credentials.EnrollComplete(ctx, tx, credential.EnrollInput{RealmID: realmID, UserID: userID, Method: pwm.Name,
 			FlowID: ch.FlowID, Actor: actor, RequestID: requestID, KeepSession: keepSession})
-		if err != nil || !differs {
+		if err != nil || !en.Changed || changed == nil {
 			return err
 		}
 		return changed(ctx, tx)
@@ -126,28 +119,6 @@ func (s *Service) set(ctx context.Context, realmID, userID string, in map[string
 	}
 	s.Sessions.ForgetIDs(ctx, realmID, en.RevokedSessions)
 	return en.Credential, nil
-}
-
-// differs は、ユーザーに今のパスワードがあり、newPassword がそれと違うかを返す。
-func (s *Service) differs(ctx context.Context, realmID, userID, newPassword string) (bool, error) {
-	var mc port.MethodCredential
-	err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
-		var err error
-		_, mc, err = s.active(ctx, tx, realmID, userID)
-		return err
-	})
-	if errors.Is(err, ErrNoPassword) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	// 照合（重い計算）はトランザクションの外で行う。
-	err = s.Method.Matches(mc, newPassword)
-	if errors.Is(err, pwm.ErrCurrentPassword) {
-		return true, nil
-	}
-	return false, err
 }
 
 // active はユーザーの有効なパスワードを復号して返す。無ければ ErrNoPassword。

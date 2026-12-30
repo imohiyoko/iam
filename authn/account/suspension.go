@@ -148,7 +148,7 @@ func (s *Service) Suspend(ctx context.Context, tx port.Tx, realmID string, t Tar
 		end := start.Add(in.Duration)
 		in.EndsAt = &end
 	}
-	if in.EndsAt != nil && (!in.EndsAt.After(start) || !in.EndsAt.After(now)) {
+	if in.EndsAt != nil && (!in.EndsAt.After(start) || !in.EndsAt.After(now) || in.EndsAt.UTC().Year() > 9999) { // RFC 3339 で書けない時刻は、保存すると読めなくなる
 		return port.Suspension{}, false, ErrInvalidPeriod
 	}
 	if in.ExternalRef != "" {

@@ -248,6 +248,8 @@ type enrollState struct {
 	Hash           string `json:"hash"`
 	Replaces       string `json:"replaces,omitempty"`
 	ReplacesSealed []byte `json:"replaces_sealed,omitempty"`
+	// Changed は、置き換えるパスワードと違うものか。
+	Changed bool `json:"changed,omitempty"`
 }
 
 // EnrollBegin は新しいパスワードの長さと漏洩を確かめ、置き換えなら今のパスワードを照合し、ハッシュを作る。設定は EnrollComplete で
@@ -280,6 +282,12 @@ func (m *Method) EnrollBegin(ctx context.Context, env port.MethodEnv, in port.Me
 			if err := m.Matches(cs[0], req.CurrentPassword); err != nil {
 				return port.MethodChallenge{}, err
 			}
+		}
+		switch err := m.Matches(cs[0], req.Password); {
+		case errors.Is(err, ErrCurrentPassword):
+			st.Changed = true
+		case err != nil:
+			return port.MethodChallenge{}, err
 		}
 		st.Replaces, st.ReplacesSealed = cs[0].ID, cs[0].Sealed
 	case !env.RecentAuth && !reset:
@@ -334,7 +342,7 @@ func (m *Method) EnrollComplete(ctx context.Context, env port.MethodEnv, in port
 	if err != nil {
 		return port.MethodEnrollment{}, err
 	}
-	return port.MethodEnrollment{Credential: c}, nil
+	return port.MethodEnrollment{Credential: c, Changed: st.Changed}, nil
 }
 
 // Revoke は方式の外に片付けるものが無いので何もしない。

@@ -1028,6 +1028,8 @@ type Enrolled struct {
 	Payload    json.RawMessage
 	// RevokedSessions は、知識の要素の登録で失効させた、ほかのセッションの ID（確定の後に Sessions.ForgetIDs に渡す）。
 	RevokedSessions []string
+	// Changed は port.MethodEnrollment の Changed。
+	Changed bool
 }
 
 // EnrollInput は登録の完了の入力。
@@ -1104,7 +1106,7 @@ func (s *Service) EnrollComplete(ctx context.Context, tx port.Tx, in EnrollInput
 	}); err != nil {
 		return Enrolled{}, err
 	}
-	out := Enrolled{Credential: c, Payload: payload(en.Payload)}
+	out := Enrolled{Credential: c, Payload: payload(en.Payload), Changed: en.Changed}
 	if a.Info().Kind == port.FactorKnowledge && !f.Recovery {
 		out.RevokedSessions, err = s.Sessions.RevokeAllTx(ctx, tx, realmID, userID, in.KeepSession, session.ReasonCredentialChanged, in.Actor, in.RequestID)
 	}

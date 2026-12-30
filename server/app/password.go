@@ -80,17 +80,7 @@ func (s publicServer) SetMyPassword(ctx context.Context, req publicapi.SetMyPass
 	if au.Restriction != port.RestrictionRecovery && !recent && !s.meets(ctx, au, role.ActionMePassword) {
 		return publicapi.SetMyPassword401JSONResponse{UnauthenticatedJSONResponse: reauthRequired()}, nil
 	}
-	// パスワードの変更で本人が解除できるロックがあれば、解除のリンクを送る（ADR 0164）。パスワードだけのログインでは送らない。
-	var changed password.Changed
-	if !onlyPassword(au.AuthMethods) {
-		changed = func(ctx context.Context, tx port.Tx) error {
-			u, err := tx.Users().Get(ctx, s.a.realm.ID, au.PrincipalID)
-			if err != nil {
-				return err
-			}
-			return s.a.lockReleaseTrigger(ctx, tx, u, lockrelease.TriggerPasswordChanged)
-		}
-	}
+	changed := func(ctx context.Context, tx port.Tx) error { return s.a.passwordChanged(ctx, tx, au) }
 	var err error
 	if au.Restriction == port.RestrictionRecovery {
 		// 復旧では今のパスワードを求めない（忘れたときの再設定。4.12）。
@@ -112,6 +102,19 @@ func (s publicServer) SetMyPassword(ctx context.Context, req publicapi.SetMyPass
 		return nil, err
 	}
 	return publicapi.SetMyPassword204Response{}, nil
+}
+
+// passwordChanged は、本人がパスワードを違うものに変えたのと同じトランザクションで呼ぶ。変更で本人が解除できるロックがあれば、
+// 解除のリンクを送る（ADR 0164）。パスワードだけのログインでは送らない。
+func (a *App) passwordChanged(ctx context.Context, tx port.Tx, au auth) error {
+	if onlyPassword(au.AuthMethods) {
+		return nil
+	}
+	u, err := tx.Users().Get(ctx, a.realm.ID, au.PrincipalID)
+	if err != nil {
+		return err
+	}
+	return a.lockReleaseTrigger(ctx, tx, u, lockrelease.TriggerPasswordChanged)
 }
 
 // onlyPassword は、ログインに使った方式がパスワードだけか（分からないときも真）。

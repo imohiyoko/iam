@@ -312,6 +312,12 @@ func TestFlagSuspension(t *testing.T) {
 // TestPasswordChangeRelease は、復旧でパスワードを変えると解除のリンクが届き（ADR 0164）、同じパスワードの入れ直しと、
 // パスワードだけのログインでの変更では届かないことを確かめる。
 func TestPasswordChangeRelease(t *testing.T) {
+	for name, generic := range map[string]bool{"password:set": false, "enroll": true} {
+		t.Run(name, func(t *testing.T) { testPasswordChangeRelease(t, generic) })
+	}
+}
+
+func testPasswordChangeRelease(t *testing.T, generic bool) {
 	l := newPasswordEnv(t)
 	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
 	_, cookie := l.login(t, "gina@example.com")
@@ -369,10 +375,34 @@ func TestPasswordChangeRelease(t *testing.T) {
 	if released() {
 		t.Fatal("link sent for the same password")
 	}
-	if status, out := l.mePost(t, rec, "/v1/me/password:set", map[string]string{"password": "a third long passphrase"}); status != 204 {
-		t.Fatalf("reset: %d %v", status, out)
+	// 汎用の登録のパスでも、専用のパスと同じ。
+	enroll := func(pw string) {
+		t.Helper()
+		status, ch := l.mePost(t, rec, "/v1/me/credentials/password:enroll-begin", map[string]any{"payload": map[string]string{"password": pw}})
+		if status != 200 {
+			t.Fatalf("enroll-begin: %d %v", status, ch)
+		}
+		if status, out := l.mePost(t, rec, "/v1/me/credentials/password:enroll-complete", map[string]any{"flow_id": ch["flow_id"]}); status != 200 {
+			t.Fatalf("enroll-complete: %d %v", status, out)
+		}
+		l.flushNotes(t)
 	}
-	l.flushNotes(t)
+	enroll(next)
+	if released() {
+		t.Fatal("link sent for the same password (generic path)")
+	}
+	viaSet := func(pw string) {
+		t.Helper()
+		if status, out := l.mePost(t, rec, "/v1/me/password:set", map[string]string{"password": pw}); status != 204 {
+			t.Fatalf("reset: %d %v", status, out)
+		}
+		l.flushNotes(t)
+	}
+	if generic {
+		enroll("a third long passphrase")
+	} else {
+		viaSet("a third long passphrase")
+	}
 	if !released() {
 		t.Fatalf("no link: %+v", l.notes.last(t))
 	}
@@ -400,7 +430,8 @@ func TestSuspensionDuration(t *testing.T) {
 	}
 	now := l.a.deps.Clock.Now()
 	for _, b := range []map[string]any{body("duration_seconds", 0), body("duration_seconds", -1), body("duration_seconds", 315360001),
-		body("duration_seconds", 1, "ends_at", now.Add(time.Hour))} {
+		body("duration_seconds", 1, "ends_at", now.Add(time.Hour)),
+		body("duration_seconds", 1, "starts_at", "9999-12-31T23:59:59Z")} {
 		if status, out := l.admin(t, path, owner, b); status != 400 {
 			t.Fatalf("%v: %d %v", b, status, out)
 		}
