@@ -69,13 +69,13 @@ keystore:
 
 event_sink:
   driver: stdout  # 監査ログの外部出力：stdout / syslog / otlp / webhook（ADR 0071）
-  # options:
-  #   format: iam                          # iam（独自の JSON）か ocsf
-  #   pii: pseudonymize                    # IP と UA：raw / pseudonymize / omit（省けば、鍵があれば pseudonymize、無ければ omit）
-  #   pseudonym_key_env: IAM_PSEUDONYM_KEY # 仮名化の鍵（32 バイト以上、16進か base64）を持つ環境変数
-  #   # syslog: address: siem.example:6514, network: tls（既定。tcp / udp は平文）, facility: "13"
-  #   # otlp:   endpoint: https://collector:4318/v1/logs, headers_env: IAM_OTLP_HEADERS（"Name=value,..."）
-  #   # webhook: url: https://siem.example/iam, secret_env: IAM_WEBHOOK_SECRET（X-IAM-Signature で署名）
+  # format: iam                          # iam（独自の JSON）か ocsf
+  # pii: pseudonymize                    # IP と UA：raw / pseudonymize / omit（省けば、鍵があれば pseudonymize、無ければ omit）
+  # pseudonym_key_env: IAM_PSEUDONYM_KEY # 仮名化の鍵（32 バイト以上、16進か base64）を持つ環境変数
+  # 送り先ごとの項目も、driver と同じ段に書く:
+  #   syslog:  address: siem.example:6514, network: tls（既定。tcp / udp は平文）, facility: "13"
+  #   otlp:    endpoint: https://collector:4318/v1/logs, headers_env: IAM_OTLP_HEADERS（"Name=value,..."）
+  #   webhook: url: https://siem.example/iam, secret_env: IAM_WEBHOOK_SECRET（X-IAM-Signature で署名）
 
 notifier:
   driver: dev
@@ -134,7 +134,7 @@ realm:
 #       - aaguid: 00000000-0000-0000-0000-000000000000
 #         name: Corp Key
 #         root_files: [/etc/iam/corp-key-root.pem]
-# fido_mds:                         # MDS3 の BLOB の取得。driver: file（options.path）/ http（options.url、options.timeout）
+# fido_mds:                         # MDS3 の BLOB の取得。driver: file（path）/ http（url、timeout）
 #   driver: http
 # realm.passkey_policy に realm の段の認証器のポリシーを置ける（allowed_aaguids・denied_aaguids・min_certification_level・require_attestation）
 
@@ -142,14 +142,14 @@ realm:
 # SMS の事業者には宛先の番号とコードを入れた本文を、プッシュの中継には端末の宛先を渡す（0031 の例外）。
 # sms_sender:                       # driver: dev（開発モードのみ）/ twilio
 #   driver: twilio
-#   options:
-#     account_sid: ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-#     auth_token_env: IAM_TWILIO_AUTH_TOKEN   # 読んだ後に消す。api_key_sid を置けば API Key の Secret
-#     from: "+15005550006"                    # か messaging_service_sid（音声は from が要る）
-#     sms_body: "Your verification code is {code}"
+#   account_sid: ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+#   auth_token_env: IAM_TWILIO_AUTH_TOKEN     # 読んだ後に消す。api_key_sid を置けば API Key の Secret
+#   from: "+15005550006"                      # か messaging_service_sid（音声は from が要る）
+#   sms_body: "Your verification code is {code}"
 # push_sender:                      # driver: dev（開発モードのみ）/ webhook（運用者のプッシュの中継へ署名付きで POST）
 #   driver: webhook
-#   options: { url: https://push-relay.internal.example/iam, secret_env: IAM_PUSH_WEBHOOK_SECRET }
+#   url: https://push-relay.internal.example/iam
+#   secret_env: IAM_PUSH_WEBHOOK_SECRET
 # methods:
 #   sms:  { code_ttl: 5m, digits: "6", channels: "sms,voice", allowed_country_codes: "81,1", per_user: "5", per_number: "5", per_ip: "20", resend_interval: 30s }
 #   push: { challenge_ttl: 2m, per_user: "5", per_ip: "20", deny_limit: "3", deny_window: 30m }
