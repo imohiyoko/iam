@@ -45,7 +45,7 @@ func (s publicServer) ListMyOrgs(ctx context.Context, _ publicapi.ListMyOrgsRequ
 		return publicapi.ListMyOrgs404JSONResponse{NotFoundJSONResponse: publicapi.NotFoundJSONResponse{Error: "not_found"}}, nil
 	}
 	out := publicapi.ListMyOrgs200JSONResponse{Orgs: []publicapi.MyOrg{}}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		js, err := s.a.orgs.ListForUser(ctx, tx, s.a.realm.ID, au.PrincipalID)
 		if err != nil {
 			return err
@@ -206,7 +206,7 @@ func (s adminServer) GetOrg(ctx context.Context, req adminapi.GetOrgRequestObjec
 		return adminapi.GetOrg404JSONResponse(adminError("org_disabled", "")), nil
 	}
 	var out adminapi.Org
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		_, out, err = s.adminOrg(ctx, tx, req.Id)
 		return err
@@ -241,7 +241,7 @@ func (s adminServer) ListOrgMemberships(ctx context.Context, req adminapi.ListOr
 		return adminapi.ListOrgMemberships400JSONResponse{ErrorJSONResponse: adminapi.ErrorJSONResponse(adminError("invalid_request", "limit must be within [1, 200]"))}, nil
 	}
 	out := adminapi.ListOrgMemberships200JSONResponse{Memberships: []adminapi.Membership{}}
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, _, err := s.adminOrg(ctx, tx, req.Id)
 		if err != nil {
 			return err
@@ -488,7 +488,7 @@ func (s publicServer) ListOrgMembers(ctx context.Context, req publicapi.ListOrgM
 		return publicapi.ListOrgMembers400JSONResponse{BadRequestJSONResponse: publicapi.BadRequestJSONResponse{Error: "invalid_request"}}, nil
 	}
 	out := publicapi.ListOrgMembers200JSONResponse{Members: []publicapi.OrgMember{}}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, _, err := s.orgMember(ctx, tx, au, req.Id, role.PermOrgRemove)
 		if err != nil {
 			return err
@@ -571,7 +571,7 @@ func (s publicServer) ListOrgInvitations(ctx context.Context, req publicapi.List
 	}
 	now := s.a.deps.Clock.Now()
 	out := publicapi.ListOrgInvitations200JSONResponse{Invitations: []publicapi.OrgInvitation{}}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, _, err := s.orgMember(ctx, tx, au, req.Id, role.PermOrgInvite)
 		if err != nil {
 			return err
@@ -796,7 +796,7 @@ func (s publicServer) SwitchMyOrg(ctx context.Context, req publicapi.SwitchMyOrg
 		return publicapi.SwitchMyOrg404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var orgID string
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		// 所属していない Org は無いものとして扱う（存在を明かさない）。入れない理由（停止など）は所属している人にだけ返す。
 		o, err := tx.Orgs().GetByPublicID(ctx, s.a.realm.ID, req.Id)
 		if err != nil {

@@ -230,7 +230,7 @@ func (c *Checker) source(ctx context.Context, realmID string, r Request) source 
 	return source{
 		bands: func() (Bands, error) {
 			var b Bands
-			err := c.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+			err := c.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 				var err error
 				b, err = RealmBands(ctx, tx, realmID)
 				return err
@@ -430,7 +430,7 @@ func (c *Checker) cached(ctx context.Context, realmID string, p Principal, orgID
 	load := func() ([]Grant, []string, error) {
 		var gs []Grant
 		var locked []string
-		err := c.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err := c.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			var err error
 			if gs, err = c.Grants(ctx, tx, realmID, p, orgID); err != nil {
 				return err

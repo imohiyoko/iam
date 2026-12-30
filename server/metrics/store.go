@@ -21,6 +21,12 @@ const (
 	outcomeError      = "error"
 )
 
+// トランザクションの種類（ラベル kind）：順番に進む Tx と、順番を待たない読むだけの View（ADR 0166）。
+const (
+	kindWrite = "write"
+	kindRead  = "read"
+)
+
 // Storage は s のトランザクションの結果・待ち時間・時間と、確定した監査イベントを数える Storage を返す。
 func (m *Metrics) Storage(s port.Storage) port.Storage { return storage{s, m} }
 
@@ -32,22 +38,32 @@ type storage struct {
 type eventKey struct{ typ, result string }
 
 func (s storage) Tx(ctx context.Context, fn func(ctx context.Context, tx port.Tx) error) error {
-	s.m.storageInFlight.Inc()
-	defer s.m.storageInFlight.Dec()
+	return s.observe(ctx, kindWrite, s.Storage.Tx, fn)
+}
+
+func (s storage) View(ctx context.Context, fn func(ctx context.Context, tx port.Tx) error) error {
+	return s.observe(ctx, kindRead, s.Storage.View, fn)
+}
+
+type txFunc func(ctx context.Context, fn func(ctx context.Context, tx port.Tx) error) error
+
+func (s storage) observe(ctx context.Context, kind string, run txFunc, fn func(ctx context.Context, tx port.Tx) error) error {
+	s.m.storageInFlight.WithLabelValues(kind).Inc()
+	defer s.m.storageInFlight.WithLabelValues(kind).Dec()
 	start := time.Now()
 	var turn time.Time
 	var fnErr error
 	var events []eventKey
-	err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := run(ctx, func(ctx context.Context, tx port.Tx) error {
 		turn, events = time.Now(), nil
 		fnErr = fn(ctx, countingTx{tx, &events})
 		return fnErr
 	})
 	if turn.IsZero() {
-		s.m.storageWait.Observe(time.Since(start).Seconds()) // 始められなかった
+		s.m.storageWait.WithLabelValues(kind).Observe(time.Since(start).Seconds()) // 始められなかった
 	} else {
-		s.m.storageWait.Observe(turn.Sub(start).Seconds())
-		s.m.storageDuration.Observe(time.Since(turn).Seconds())
+		s.m.storageWait.WithLabelValues(kind).Observe(turn.Sub(start).Seconds())
+		s.m.storageDuration.WithLabelValues(kind).Observe(time.Since(turn).Seconds())
 	}
 	s.m.storageTx.WithLabelValues(txOutcome(err, fnErr)).Inc()
 	if err == nil {

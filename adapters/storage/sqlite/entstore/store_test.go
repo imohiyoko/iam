@@ -35,7 +35,7 @@ func TestSameFileAsIAMStorage(t *testing.T) {
 	}
 	defer iam.DB().Close()
 	s := open(t, path)
-	if _, err := entstore.New(ctx, iam.DB(), entstore.Options{}); err != nil {
+	if _, err := entstore.New(ctx, iam.DB(), iam.DB(), entstore.Options{}); err != nil {
 		t.Fatalf("entitlements migrations are pending on the shared file: %v", err)
 	}
 	if _, err := iamsqlite.Open(ctx, path, iamsqlite.Options{}); err != nil {

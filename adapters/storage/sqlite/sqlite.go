@@ -12,6 +12,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/pressly/goose/v3"
@@ -57,6 +58,8 @@ type Options struct {
 // Storage は SQLite の Storage。
 type Storage struct {
 	db *sql.DB
+	// ro は View 用の接続（書き込みを拒む）。WAL なので、書き込み中でも確定した内容を読める。
+	ro *sql.DB
 }
 
 var _ port.Storage = (*Storage)(nil)
@@ -76,15 +79,25 @@ func DSN(path string) string {
 	return "file:" + path + "?" + q.Encode()
 }
 
+// ReadDSN は path を読むだけの接続文字列（書き込みの文は SQLITE_READONLY で失敗する）。トランザクションは書き込みのロックを取らない。
+func ReadDSN(path string) string {
+	return strings.Replace(DSN(path), "_txlock=immediate", "_txlock=deferred", 1) + "&_pragma=" + url.QueryEscape("query_only(1)")
+}
+
 // Open は path の DB を開く。
 func Open(ctx context.Context, path string, opt Options) (*Storage, error) {
 	d, err := sql.Open("sqlite", DSN(path))
 	if err != nil {
 		return nil, err
 	}
-	s := &Storage{db: d}
-	if err := s.migrate(ctx, opt.AutoMigrate); err != nil {
+	ro, err := sql.Open("sqlite", ReadDSN(path))
+	if err != nil {
 		_ = d.Close()
+		return nil, err
+	}
+	s := &Storage{db: d, ro: ro}
+	if err := s.migrate(ctx, opt.AutoMigrate); err != nil {
+		_ = s.Close()
 		return nil, err
 	}
 	return s, nil
@@ -118,8 +131,17 @@ func Migrations(d *sql.DB) (*goose.Provider, error) {
 }
 
 // Tx は fn を1つのトランザクションで実行する。
-func (s *Storage) Tx(ctx context.Context, fn func(context.Context, port.Tx) error) (err error) {
-	t, err := s.db.BeginTx(ctx, nil)
+func (s *Storage) Tx(ctx context.Context, fn func(context.Context, port.Tx) error) error {
+	return run(ctx, s.db, fn)
+}
+
+// View は fn を読むだけのトランザクションで実行する。書き込みのロックを取らず、1つの時点の内容を読む（ADR 0166）。
+func (s *Storage) View(ctx context.Context, fn func(context.Context, port.Tx) error) error {
+	return run(ctx, s.ro, fn)
+}
+
+func run(ctx context.Context, d *sql.DB, fn func(context.Context, port.Tx) error) (err error) {
+	t, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return mapErr(err)
 	}
@@ -147,7 +169,7 @@ func (s *Storage) Now(ctx context.Context) (time.Time, error) {
 	return time.Parse("2006-01-02T15:04:05.000Z", v)
 }
 
-func (s *Storage) Close() error { return s.db.Close() }
+func (s *Storage) Close() error { return errors.Join(s.ro.Close(), s.db.Close()) }
 
 // Checkpoint は WAL の内容を本体に書き戻して WAL を空にする。
 // 削除したデータが WAL のフレームに残る期間を縮めるため、データ鍵の削除などの後に呼ぶ。

@@ -331,6 +331,10 @@ func (downStorage) Tx(context.Context, func(context.Context, port.Tx) error) err
 	return errors.New("db down")
 }
 
+func (downStorage) View(context.Context, func(context.Context, port.Tx) error) error {
+	return errors.New("db down")
+}
+
 // ストレージの障害は ErrInvalid にしない（呼び出し側が有効なセッションの Cookie を消さないため）。
 func TestValidateStorageErrorIsNotInvalid(t *testing.T) {
 	k, m, u := setup(t)

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"io"
 	"slices"
@@ -67,16 +68,13 @@ ORDER BY c.table_name, c.ordinal_position`)
 	},
 }
 
-// Export は中身を書き出す（advisory lock を取ったトランザクションの中で。書き込みと直列なので一貫した時点）。
+// Export は中身を書き出す（読むだけのトランザクションで。1つの時点の内容で、書き出す間も書き込みを止めない。ADR 0166）。
 func (s *Storage) Export(ctx context.Context, w io.Writer) (map[string]int, error) {
-	t, err := s.db.BeginTx(ctx, nil)
+	t, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return nil, mapErr(err)
 	}
 	defer func() { _ = t.Rollback() }()
-	if _, err := t.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, txLockKey); err != nil {
-		return nil, mapErr(err)
-	}
 	return sqldump.Export(ctx, t, dialect, w)
 }
 

@@ -391,7 +391,7 @@ func (s publicServer) ListMyGroupsInOrg(ctx context.Context, req publicapi.ListM
 		return publicapi.ListMyGroupsInOrg404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var out []publicapi.MyGroup
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, _, err := s.orgMember(ctx, tx, au, req.Id, "")
 		if err != nil {
 			return err

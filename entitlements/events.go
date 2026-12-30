@@ -101,7 +101,7 @@ type MemberSeat struct {
 // 利用権の Org と合わせて返す（所属の見直し。IAM の側で Membership が使えるかを確かめる）。
 func (s *Service) OpenSeats(ctx context.Context, afterRealm, afterID string, limit int) ([]MemberSeat, error) {
 	var out []MemberSeat
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		out = out[:0]
 		seats, err := tx.ListOpenSeats(ctx, afterRealm, afterID, limit)
 		if err != nil {
@@ -155,7 +155,7 @@ func (s *Service) ReleaseStaleSeat(ctx context.Context, realmID, seatID string) 
 // Notices は送信待ちの知らせを、残した順に最大 limit 件返す。
 func (s *Service) Notices(ctx context.Context, limit int) ([]Notice, error) {
 	var out []Notice
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
 		out, err = tx.ListNotices(ctx, limit)
 		return err
@@ -171,7 +171,7 @@ func (s *Service) DeleteNotice(ctx context.Context, realmID, id string) error {
 // EndOrgEntitlements は Org orgID の終わっていない利用権をすべて今終え、終えた数を返す（Org の削除）。
 func (s *Service) EndOrgEntitlements(ctx context.Context, realmID, orgID string) (int, error) {
 	var ids []string
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		ents, err := tx.ListEntitlementsByOrg(ctx, realmID, orgID)
 		ids = ids[:0]
 		for _, e := range ents {
@@ -202,7 +202,7 @@ func (s *Service) EndOrgEntitlements(ctx context.Context, realmID, orgID string)
 
 // Cursor は名前 name の読み進めた位置を返す。無ければ ok は false。
 func (s *Service) Cursor(ctx context.Context, name string) (seq int64, ok bool, err error) {
-	err = s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err = s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		seq, err = tx.GetCursor(ctx, name)
 		return err
 	})

@@ -115,7 +115,7 @@ func Info(c port.Connection) (ConnectionInfo, error) {
 
 // managedByOwner は、ユーザー（内部 ID）が connection を持つ Org の管理ユーザーかを確かめる。
 func (s *Service) managedByOwner(ctx context.Context, realmID string, c port.Connection, userID string) error {
-	return s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	return s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		u, err := tx.Users().Get(ctx, realmID, userID)
 		if err != nil {
 			return err

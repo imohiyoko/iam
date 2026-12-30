@@ -102,7 +102,7 @@ func (s publicServer) ListMyDeviceBlocks(ctx context.Context, _ publicapi.ListMy
 		return publicapi.ListMyDeviceBlocks404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var bs []port.DeviceBlock
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		bs, err = s.a.takeover.Active(ctx, tx, s.a.realm.ID, au.PrincipalID)
 		return err
@@ -187,7 +187,7 @@ func (s adminServer) ListUserDeviceBlocks(ctx context.Context, req adminapi.List
 	}
 	if ok {
 		var bs []port.DeviceBlock
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			u, err := tx.Users().GetByPublicID(ctx, s.a.realm.ID, req.Id)
 			if err != nil {
 				return err

@@ -33,7 +33,7 @@ func usableMembership(m port.Membership, now time.Time) bool {
 // benefitTargets は共有 Org（外部 ID）の使えるメンバーの個人 Org の写しを返す。Org が無いか削除していれば空。
 func benefitTargets(ctx context.Context, st port.Storage, realmID, orgPublicID string, now time.Time) ([]entitlements.Org, error) {
 	var out []entitlements.Org
-	err := st.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := st.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		out = out[:0]
 		o, err := liveOrg(ctx, tx, realmID, orgPublicID)
 		if errors.Is(err, errs.NotFound) {
@@ -126,7 +126,7 @@ func (f *entFollower) sweepBenefits(ctx context.Context, now time.Time) error {
 // personalOrgOf はユーザー（外部 ID）の個人 Org の外部 ID を返す。無ければ空。
 func personalOrgOf(ctx context.Context, st port.Storage, realmID, userPublicID string) (string, error) {
 	var out string
-	err := st.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := st.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		u, err := tx.Users().GetByPublicID(ctx, realmID, userPublicID)
 		if errors.Is(err, errs.NotFound) {
 			return nil
@@ -200,7 +200,7 @@ func (s adminServer) CreateBenefitRule(ctx context.Context, req adminapi.CreateB
 func (s adminServer) ListBenefitRules(ctx context.Context, req adminapi.ListBenefitRulesRequestObject) (adminapi.ListBenefitRulesResponseObject, error) {
 	out := adminapi.BenefitRules{Rules: []adminapi.BenefitRule{}}
 	o, err := s.entOp(ctx, func(ctx context.Context) (*entAudit, error) {
-		if err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		if err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			_, err := liveOrg(ctx, tx, s.a.realm.ID, req.OrgId)
 			return err
 		}); err != nil {

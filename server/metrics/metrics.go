@@ -33,9 +33,9 @@ type Metrics struct {
 	httpInFlight *prometheus.GaugeVec
 
 	storageTx       *prometheus.CounterVec
-	storageWait     prometheus.Histogram
-	storageDuration prometheus.Histogram
-	storageInFlight prometheus.Gauge
+	storageWait     *prometheus.HistogramVec
+	storageDuration *prometheus.HistogramVec
+	storageInFlight *prometheus.GaugeVec
 
 	ephemeralOps      *prometheus.CounterVec
 	ephemeralDuration *prometheus.HistogramVec
@@ -70,12 +70,12 @@ func New(clk clock.Clock, version string) *Metrics {
 		storageTx: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "iam_storage_transactions_total",
 			Help: "Storage transactions by outcome (committed, rolled_back: the operation itself was refused, canceled: the caller went away, error: the storage failed)."},
 			[]string{"outcome"}),
-		storageWait: prometheus.NewHistogram(prometheus.HistogramOpts{Name: "iam_storage_transaction_wait_seconds",
-			Help: "Time a transaction waited for a connection and for its turn (transactions are serialized).", Buckets: storageBuckets}),
-		storageDuration: prometheus.NewHistogram(prometheus.HistogramOpts{Name: "iam_storage_transaction_duration_seconds",
-			Help: "Time a transaction took from its turn to commit or rollback, excluding the wait.", Buckets: storageBuckets}),
-		storageInFlight: prometheus.NewGauge(prometheus.GaugeOpts{Name: "iam_storage_transactions_in_flight",
-			Help: "Storage transactions waiting or running."}),
+		storageWait: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "iam_storage_transaction_wait_seconds",
+			Help: "Time a transaction waited for a connection and for its turn, by kind (write: serialized with other writes, read: read-only, takes no turn).", Buckets: storageBuckets}, []string{"kind"}),
+		storageDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "iam_storage_transaction_duration_seconds",
+			Help: "Time a transaction took from its turn to commit or rollback, excluding the wait, by kind (write, read).", Buckets: storageBuckets}, []string{"kind"}),
+		storageInFlight: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "iam_storage_transactions_in_flight",
+			Help: "Storage transactions waiting or running, by kind (write, read)."}, []string{"kind"}),
 
 		ephemeralOps: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "iam_ephemeral_operations_total",
 			Help: "Ephemeral store (Redis or in-memory) operations by outcome (ok, rejected, canceled, error: the store failed)."}, []string{"operation", "outcome"}),
@@ -104,6 +104,9 @@ func New(clk clock.Clock, version string) *Metrics {
 	// 一度も起きていない失敗も 0 として出す（最初の 1 回の増加を increase で見落とさないように）。
 	for _, o := range []string{outcomeCommitted, outcomeRolledBack, outcomeCanceled, outcomeError} {
 		m.storageTx.WithLabelValues(o)
+	}
+	for _, k := range []string{kindWrite, kindRead} {
+		m.storageInFlight.WithLabelValues(k)
 	}
 	for _, op := range []string{"get", "set", "delete", "take", "incr"} {
 		m.ephemeralOps.WithLabelValues(op, outcomeError)

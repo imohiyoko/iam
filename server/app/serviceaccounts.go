@@ -108,7 +108,7 @@ func (s adminServer) ListServiceAccounts(ctx context.Context, req adminapi.ListS
 	}
 	out := adminapi.ListServiceAccounts200JSONResponse{ServiceAccounts: []adminapi.ServiceAccount{}}
 	if ok {
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			// 1件多く取り、続きがあるかを知る。
 			ss, err := tx.ServiceAccounts().List(ctx, s.a.realm.ID, deref(req.Params.After), limit+1)
 			if err != nil {

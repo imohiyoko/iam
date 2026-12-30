@@ -146,7 +146,7 @@ func (s *Service) Remove(ctx context.Context, realmID, userID, current, keepSess
 		}
 	}
 	var mc port.MethodCredential
-	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		_, mc, err = s.active(ctx, tx, realmID, userID)
 		return err

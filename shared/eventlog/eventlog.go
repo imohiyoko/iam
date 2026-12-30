@@ -96,7 +96,7 @@ func VerifyWith(ctx context.Context, s port.Storage, keys port.AuditKeyStore) (l
 	if err != nil {
 		return nil, 0, err
 	}
-	if err := s.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		cp, err := tx.Audit().Checkpoint(ctx)
 		if cp != nil {
 			c.Prev, c.Next, c.Keyed = cp.Hash, cp.Seq+1, cp.KeyID != ""
@@ -107,7 +107,7 @@ func VerifyWith(ctx context.Context, s port.Storage, keys port.AuditKeyStore) (l
 	}
 	for {
 		var rs []audit.Record
-		err := s.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err := s.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			var err error
 			rs, err = tx.Audit().Scan(ctx, c.Next, page)
 			return err
@@ -209,7 +209,7 @@ func (r *Relay) Run(ctx context.Context) {
 // Flush は未配送の分を1回送る。送った件数を返す。
 func (r *Relay) Flush(ctx context.Context) (n int, err error) {
 	var pending []port.OutboxMessage
-	err = r.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = r.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		pending, err = tx.Outbox().Pending(ctx, r.topic(), r.batch())
 		return err

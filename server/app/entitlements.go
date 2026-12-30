@@ -162,7 +162,7 @@ func liveOrg(ctx context.Context, tx port.Tx, realmID, publicID string) (port.Or
 // 前でも、付けるときに写しがあるようにする。
 func (s adminServer) syncOrgs(ctx context.Context, publicIDs ...string) error {
 	var orgs []entitlements.Org
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		for _, pid := range publicIDs {
 			o, err := liveOrg(ctx, tx, s.a.realm.ID, pid)
 			if err != nil {
@@ -186,7 +186,7 @@ func (s adminServer) syncOrgs(ctx context.Context, publicIDs ...string) error {
 // usableMember は、ユーザー（外部 ID）が Org（外部 ID）の使えるメンバーかを IAM で確かめる。個人 Org は持ち主だけ、共有 Org は
 // active な Membership。使えなければ 409 not_a_member。ユーザーか Org が無ければ errs.NotFound。
 func (s adminServer) usableMember(ctx context.Context, orgPublicID, userPublicID string) error {
-	return s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	return s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		// Org・ユーザーが無ければ 404（見直しの memberUsable は false として扱う）。
 		if _, err := liveOrg(ctx, tx, s.a.realm.ID, orgPublicID); err != nil {
 			return err
@@ -206,7 +206,7 @@ func (s adminServer) usableMember(ctx context.Context, orgPublicID, userPublicID
 // IAM で確かめる（ADR 0148）。realm に属するものやほかの Org のものは 409 not_a_member。サービスアカウントか Org が無ければ
 // errs.NotFound。
 func (s adminServer) usableOrgServiceAccount(ctx context.Context, orgPublicID, saID string) error {
-	return s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	return s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		if _, err := tx.ServiceAccounts().Get(ctx, s.a.realm.ID, saID); err != nil {
 			return err
 		}
@@ -226,7 +226,7 @@ func (s adminServer) CreateEntitlementPlan(ctx context.Context, req adminapi.Cre
 			return nil, errs.WithCode(errs.KindInvalid, entitlements.CodeInvalidPlan, "body is required")
 		}
 		// 連携先の名前は、登録済みのカタログの接頭辞の下に置く（ADR 0121・0131）。
-		err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			_, err := tx.PermissionCatalogs().Get(ctx, s.a.realm.ID, b.Service)
 			return err
 		})
@@ -367,7 +367,7 @@ func (s adminServer) ListOrgEntitlements(ctx context.Context, req adminapi.ListO
 	out := adminapi.Entitlements{Entitlements: []adminapi.Entitlement{}}
 	o, err := s.entOp(ctx, func(ctx context.Context) (*entAudit, error) {
 		// 写しの無い Org も 404 にするため、IAM で確かめる（削除した Org の利用権は返さない）。
-		if err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		if err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			_, err := liveOrg(ctx, tx, s.a.realm.ID, req.OrgId)
 			return err
 		}); err != nil {

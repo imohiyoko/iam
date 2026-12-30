@@ -1,7 +1,7 @@
 // Package postgres は PostgreSQL の Storage アダプタ（pgx の database/sql ドライバを使う。design.md 2.4、ADR 0067）。
 //
 // 複数のインスタンスから同じ DB を使える。Storage ポートの約束（書き込みを含むトランザクションは直列化される。ADR 0042）は、
-// すべてのトランザクションの始めにトランザクション単位の advisory lock を取って満たす。SQL と Repository の実装は SQLite の
+// Tx の始めにトランザクション単位の advisory lock を取って満たす。読むだけの View はロックを取らない（ADR 0166）。SQL と Repository の実装は SQLite の
 // アダプタから cmd/pgport で作る（スキーマと時刻の表し方も SQLite と同じ）。マイグレーションは goose で管理する。
 package postgres
 
@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io/fs"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -22,6 +21,7 @@ import (
 	"github.com/pressly/goose/v3/lock"
 
 	"github.com/imohiyoko/iam/adapters/storage/postgres/db"
+	"github.com/imohiyoko/iam/adapters/storage/postgres/internal/pgtx"
 	"github.com/imohiyoko/iam/shared/audit"
 	"github.com/imohiyoko/iam/shared/errs"
 	"github.com/imohiyoko/iam/shared/plugin"
@@ -62,8 +62,9 @@ const txLockKey = 0x69616d
 type Options struct {
 	// AutoMigrate は起動時に未適用のマイグレーションを適用するか。false なら未適用があると Open が失敗する。
 	AutoMigrate bool
-	// MaxOpenConns は開いておく接続の上限（0 なら上限なし）。Tx は advisory lock で1つずつ進むので、待っている Tx が
-	// 接続を持ったまま増えないよう、設定ファイルからは既定で defaultMaxOpenConns に抑える。
+	// MaxOpenConns は開いておく接続の上限（0 なら上限なし）。インスタンスを増やしても PostgreSQL の
+	// max_connections に達しないよう、設定ファイルからは既定で defaultMaxOpenConns に抑える。Tx は advisory lock で1つずつ
+	// 進むので同時に使う接続は2つまでで（pgtx）、残りは View が使う。
 	MaxOpenConns int
 }
 
@@ -73,6 +74,7 @@ const defaultMaxOpenConns = "10"
 // Storage は PostgreSQL の Storage。
 type Storage struct {
 	db *sql.DB
+	tx *pgtx.DB
 }
 
 var _ port.Storage = (*Storage)(nil)
@@ -88,7 +90,7 @@ func Open(ctx context.Context, dsn string, opt Options) (*Storage, error) {
 		d.SetMaxIdleConns(opt.MaxOpenConns)
 	}
 	d.SetConnMaxIdleTime(5 * time.Minute)
-	s := &Storage{db: d}
+	s := &Storage{db: d, tx: pgtx.New(d, opt.MaxOpenConns, txLockKey, mapErr)}
 	if err := d.PingContext(ctx); err != nil {
 		_ = d.Close()
 		return nil, err
@@ -132,80 +134,14 @@ func Migrations(d *sql.DB) (*goose.Provider, error) {
 	return goose.NewProvider(goose.DialectPostgres, d, mustSub(migrations, "migrations"), goose.WithSessionLocker(locker))
 }
 
-// Tx は fn を1つのトランザクションで実行する。始めに advisory lock を取り、ほかのトランザクションと直列にする（ADR 0042）。
-func (s *Storage) Tx(ctx context.Context, fn func(context.Context, port.Tx) error) (err error) {
-	t, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return mapErr(err)
-	}
-	defer func() {
-		if p := recover(); p != nil {
-			_ = t.Rollback()
-			panic(p)
-		}
-		if err != nil {
-			_ = t.Rollback()
-			return
-		}
-		err = mapErr(t.Commit())
-	}()
-	if _, err := t.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, txLockKey); err != nil {
-		return mapErr(err)
-	}
-	return fn(ctx, &tx{q: db.New(stmtTx{t})})
+// Tx は fn を1つのトランザクションで実行する。始めに advisory lock を取り、ほかの Tx と直列にする（ADR 0042、0067）。
+func (s *Storage) Tx(ctx context.Context, fn func(context.Context, port.Tx) error) error {
+	return s.tx.Tx(ctx, func(ctx context.Context, c *pgtx.Conn) error { return fn(ctx, newTx(c)) })
 }
 
-// stmtTx は書き込みの文を SAVEPOINT で囲む。PostgreSQL では文の失敗でトランザクション全体が使えなくなるが、
-// Storage ポートでは一意制約の違反（errs.Conflict）を受けてから同じトランザクションを続けてよい（SQLite と同じ）。
-// RETURNING つきの書き込み（QueryContext を通る）は囲まないので、一意制約に触れうる列を書き換えないこと。
-type stmtTx struct{ t *sql.Tx }
-
-func (s stmtTx) ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error) {
-	if !isWrite(q) {
-		return s.t.ExecContext(ctx, q, args...)
-	}
-	if _, err := s.t.ExecContext(ctx, `SAVEPOINT iam_stmt`); err != nil {
-		return nil, err
-	}
-	r, err := s.t.ExecContext(ctx, q, args...)
-	if err != nil {
-		if _, rerr := s.t.ExecContext(ctx, `ROLLBACK TO SAVEPOINT iam_stmt`); rerr != nil {
-			return nil, errors.Join(err, rerr)
-		}
-	}
-	if _, rerr := s.t.ExecContext(ctx, `RELEASE SAVEPOINT iam_stmt`); rerr != nil && err == nil {
-		return nil, rerr
-	}
-	return r, err
-}
-
-func (s stmtTx) PrepareContext(ctx context.Context, q string) (*sql.Stmt, error) {
-	return s.t.PrepareContext(ctx, q)
-}
-
-func (s stmtTx) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {
-	return s.t.QueryContext(ctx, q, args...)
-}
-
-func (s stmtTx) QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row {
-	return s.t.QueryRowContext(ctx, q, args...)
-}
-
-// isWrite は sqlc のクエリ（先頭は "-- name: ..." の行）が INSERT・UPDATE・DELETE かを返す。
-func isWrite(q string) bool {
-	for {
-		q = strings.TrimSpace(q)
-		if !strings.HasPrefix(q, "--") {
-			break
-		}
-		_, q, _ = strings.Cut(q, "\n")
-	}
-	head, _, _ := strings.Cut(q, " ")
-	switch strings.ToUpper(head) {
-	case "INSERT", "UPDATE", "DELETE":
-		return true
-	}
-	return false
+// View は fn を読むだけのトランザクションで実行する。ロックを取らず、1つの時点の内容を読む（ADR 0166）。
+func (s *Storage) View(ctx context.Context, fn func(context.Context, port.Tx) error) error {
+	return s.tx.View(ctx, func(ctx context.Context, c *pgtx.Conn) error { return fn(ctx, newTx(c)) })
 }
 
 func (s *Storage) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
@@ -240,14 +176,35 @@ func mapErr(err error) error {
 	return err
 }
 
-type tx struct{ q *db.Queries }
+type tx struct {
+	q *db.Queries
+	c *pgtx.Conn
+
+	// 同じトランザクションの中で繰り返し読むものを覚えて、ロックを持つ間の往復を減らす（ADR 0166）。Tx はほかの書き込みと
+	// 直列で、View は1つの時点を読むので、自分が書くまで変わらない。
+	dataKeyMemo, auditKeyMemo keyMemo
+	last                      lastMemo
+}
+
+// keyMemo は読んだ鍵（持ち主 → 鍵）。無かったことは覚えない。
+type keyMemo map[string]port.DataKey
+
+// lastMemo は監査ログの最後のレコード。
+type lastMemo struct {
+	known bool
+	rec   *audit.Record // 空なら nil
+}
+
+func newTx(c *pgtx.Conn) *tx {
+	return &tx{q: db.New(c), c: c, dataKeyMemo: keyMemo{}, auditKeyMemo: keyMemo{}}
+}
 
 func (t *tx) Realms() port.RealmRepo       { return realms{t.q} }
 func (t *tx) Features() port.FeatureLedger { return features{t.q} }
-func (t *tx) DataKeys() port.DataKeyRepo   { return dataKeys{t.q} }
-func (t *tx) AuditKeys() port.DataKeyRepo  { return auditKeys{t.q} }
-func (t *tx) Audit() port.AuditRepo        { return auditRepo{t.q} }
-func (t *tx) Outbox() port.OutboxRepo      { return outbox{t.q} }
+func (t *tx) DataKeys() port.DataKeyRepo   { return dataKeys{t.q, t.dataKeyMemo} }
+func (t *tx) AuditKeys() port.DataKeyRepo  { return auditKeys{t.q, t.auditKeyMemo} }
+func (t *tx) Audit() port.AuditRepo        { return auditRepo{t.q, t.c, &t.last} }
+func (t *tx) Outbox() port.OutboxRepo      { return outbox{t.q, t.c} }
 func (t *tx) EventSubscriptions() port.EventSubscriptionRepo {
 	return eventSubs{t.q}
 }
@@ -462,61 +419,106 @@ func (f features) Delete(ctx context.Context, name string) error {
 
 // ---------------------------------------------------------------------------
 
-type dataKeys struct{ q *db.Queries }
+type dataKeys struct {
+	q    *db.Queries
+	memo keyMemo
+}
 
 func (d dataKeys) Create(ctx context.Context, k port.DataKey) error {
 	return mapErr(d.q.CreateDataKey(ctx, db.CreateDataKeyParams{UserID: k.UserID, WrappedKey: k.WrappedKey, KeyID: k.KeyID, CreatedAt: formatTime(k.CreatedAt)}))
 }
 
 func (d dataKeys) Get(ctx context.Context, userID string) (port.DataKey, error) {
+	if k, ok := d.memo[userID]; ok {
+		return k, nil
+	}
 	row, err := d.q.GetDataKey(ctx, userID)
 	if err != nil {
 		return port.DataKey{}, mapErr(err)
 	}
 	t, err := parseTime(row.CreatedAt)
-	return port.DataKey{UserID: row.UserID, WrappedKey: row.WrappedKey, KeyID: row.KeyID, CreatedAt: t}, err
+	if err != nil {
+		return port.DataKey{}, err
+	}
+	k := port.DataKey{UserID: row.UserID, WrappedKey: row.WrappedKey, KeyID: row.KeyID, CreatedAt: t}
+	d.memo[userID] = k
+	return k, nil
 }
 
 func (d dataKeys) Delete(ctx context.Context, userID string) error {
+	delete(d.memo, userID)
 	return mapErr(d.q.DeleteDataKey(ctx, userID))
 }
 
-type auditKeys struct{ q *db.Queries }
+type auditKeys struct {
+	q    *db.Queries
+	memo keyMemo
+}
 
 func (d auditKeys) Create(ctx context.Context, k port.DataKey) error {
 	return mapErr(d.q.CreateAuditKey(ctx, db.CreateAuditKeyParams{Owner: k.UserID, WrappedKey: k.WrappedKey, KeyID: k.KeyID, CreatedAt: formatTime(k.CreatedAt)}))
 }
 
 func (d auditKeys) Get(ctx context.Context, owner string) (port.DataKey, error) {
+	if k, ok := d.memo[owner]; ok {
+		return k, nil
+	}
 	row, err := d.q.GetAuditKey(ctx, owner)
 	if err != nil {
 		return port.DataKey{}, mapErr(err)
 	}
 	t, err := parseTime(row.CreatedAt)
-	return port.DataKey{UserID: row.Owner, WrappedKey: row.WrappedKey, KeyID: row.KeyID, CreatedAt: t}, err
+	if err != nil {
+		return port.DataKey{}, err
+	}
+	k := port.DataKey{UserID: row.Owner, WrappedKey: row.WrappedKey, KeyID: row.KeyID, CreatedAt: t}
+	d.memo[owner] = k
+	return k, nil
 }
 
 func (d auditKeys) Delete(ctx context.Context, owner string) error {
+	delete(d.memo, owner)
 	return mapErr(d.q.DeleteAuditKey(ctx, owner))
 }
 
 // ---------------------------------------------------------------------------
 
-type auditRepo struct{ q *db.Queries }
+type auditRepo struct {
+	q    *db.Queries
+	c    *pgtx.Conn
+	last *lastMemo
+}
 
 func (a auditRepo) Last(ctx context.Context) (*audit.Record, error) {
-	row, err := a.q.LastAuditEvent(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
+	if !a.last.known {
+		row, err := a.q.LastAuditEvent(ctx)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			a.last.rec = nil
+		case err != nil:
+			return nil, mapErr(err)
+		default:
+			a.last.rec = &audit.Record{Seq: row.Seq, RealmID: row.RealmID, PrevHash: row.PrevHash, Hash: row.Hash, Payload: row.Payload, KeyID: row.KeyID}
+		}
+		a.last.known = true
+	}
+	if a.last.rec == nil {
 		return nil, nil
 	}
-	if err != nil {
-		return nil, mapErr(err)
-	}
-	return &audit.Record{Seq: row.Seq, RealmID: row.RealmID, PrevHash: row.PrevHash, Hash: row.Hash, Payload: row.Payload, KeyID: row.KeyID}, nil
+	r := *a.last.rec
+	return &r, nil
 }
 
 func (a auditRepo) Append(ctx context.Context, r audit.Record) error {
-	return appendAudit(ctx, a.q, r)
+	// レコードと照会の索引を1往復で書く（ADR 0166）。
+	err := a.c.Batch(ctx, func(b *pgtx.Batch) error { return appendAudit(ctx, db.New(b), r) })
+	// 書けたレコードが次の Last になるのは、今の最後より後のときだけ。ほかは DB から読み直す。
+	if err == nil && a.last.known && (a.last.rec == nil || r.Seq > a.last.rec.Seq) {
+		a.last.rec = &r
+	} else {
+		*a.last = lastMemo{}
+	}
+	return mapErr(err)
 }
 
 func (a auditRepo) Query(ctx context.Context, q port.AuditQuery) ([]audit.Record, error) {
@@ -564,6 +566,7 @@ func (a auditRepo) Checkpoint(ctx context.Context) (*audit.Checkpoint, error) {
 }
 
 func (a auditRepo) Truncate(ctx context.Context, cp audit.Checkpoint) error {
+	*a.last = lastMemo{}
 	if err := truncateAudit(ctx, a.q, cp.Seq); err != nil {
 		return err
 	}
@@ -572,7 +575,10 @@ func (a auditRepo) Truncate(ctx context.Context, cp audit.Checkpoint) error {
 
 // ---------------------------------------------------------------------------
 
-type outbox struct{ q *db.Queries }
+type outbox struct {
+	q *db.Queries
+	c *pgtx.Conn
+}
 
 func (o outbox) DeleteDelivered(ctx context.Context, before time.Time, limit int) (int, error) {
 	n, err := o.q.DeleteDeliveredOutbox(ctx, db.DeleteDeliveredOutboxParams{Before: nullTime(&before), Lim: int64(limit)})
@@ -601,12 +607,15 @@ func (o outbox) Pending(ctx context.Context, topic string, limit int) ([]port.Ou
 
 func (o outbox) MarkDelivered(ctx context.Context, ids []string, at time.Time) error {
 	ts := sql.NullString{String: formatTime(at), Valid: true}
-	for _, id := range ids {
-		if err := o.q.MarkOutboxDelivered(ctx, db.MarkOutboxDeliveredParams{DeliveredAt: ts, ID: id}); err != nil {
-			return mapErr(err)
+	return mapErr(o.c.Batch(ctx, func(b *pgtx.Batch) error {
+		q := db.New(b)
+		for _, id := range ids {
+			if err := q.MarkOutboxDelivered(ctx, db.MarkOutboxDeliveredParams{DeliveredAt: ts, ID: id}); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	}))
 }
 
 func nonNil(b []byte) []byte {

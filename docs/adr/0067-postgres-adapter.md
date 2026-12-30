@@ -1,6 +1,6 @@
 # 0067. PostgreSQL のアダプタは SQLite のアダプタから作り、advisory lock で直列化する
 
-- 状態: 承認
+- 状態: 承認（読むだけのトランザクションの扱いは [0166](0166-read-only-transactions.md) で置き換え）
 - 日付: 2026-10-27
 - 関連: [design.md](../design.md) 2.4、[0004](0004-storage-adapter-native.md)、[0039](0039-implementation-basics.md)、[0042](0042-spike-sqlite-count-then-insert.md)
 

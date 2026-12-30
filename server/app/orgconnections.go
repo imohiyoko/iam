@@ -54,7 +54,7 @@ func (s publicServer) ListOrgConnections(ctx context.Context, req publicapi.List
 		return publicapi.ListOrgConnections404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	out := publicapi.ListOrgConnections200JSONResponse{Connections: []publicapi.OrgConnection{}}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		o, _, err := s.orgMember(ctx, tx, au, req.Id, role.PermOrgSettings)
 		if err != nil {
 			return err
@@ -179,7 +179,7 @@ func (s publicServer) DiscoverSSO(ctx context.Context, req publicapi.DiscoverSSO
 		return out, nil
 	}
 	_, domain, _ := strings.Cut(addr, "@")
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		d, err := tx.OrgDomains().GetVerified(ctx, s.a.realm.ID, domain)
 		if errors.Is(err, errs.NotFound) {
 			return nil

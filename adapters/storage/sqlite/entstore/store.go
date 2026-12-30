@@ -38,6 +38,7 @@ type Options struct {
 // Store は SQLite の entitlements.Store。
 type Store struct {
 	db *sql.DB
+	ro *sql.DB // View 用（書き込みを拒む）
 }
 
 var _ entitlements.Store = (*Store)(nil)
@@ -48,16 +49,21 @@ func Open(ctx context.Context, path string, opt Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, err := New(ctx, d, opt)
+	ro, err := sql.Open("sqlite", iamsqlite.ReadDSN(path))
 	if err != nil {
 		_ = d.Close()
+		return nil, err
+	}
+	s, err := New(ctx, d, ro, opt)
+	if err != nil {
+		_ = errors.Join(ro.Close(), d.Close())
 		return nil, err
 	}
 	return s, nil
 }
 
-// New は開いた DB を使う。d は iamsqlite.DSN の設定（BEGIN IMMEDIATE）で開いていること。
-func New(ctx context.Context, d *sql.DB, opt Options) (*Store, error) {
+// New は開いた DB を使う。d は iamsqlite.DSN の設定（BEGIN IMMEDIATE）、ro は同じファイルを iamsqlite.ReadDSN の設定で開いていること。
+func New(ctx context.Context, d, ro *sql.DB, opt Options) (*Store, error) {
 	p, err := Migrations(d)
 	if err != nil {
 		return nil, err
@@ -71,7 +77,7 @@ func New(ctx context.Context, d *sql.DB, opt Options) (*Store, error) {
 	} else if pending {
 		return nil, errors.New("entitlements sqlite: pending migrations; run `iam migrate`")
 	}
-	return &Store{db: d}, nil
+	return &Store{db: d, ro: ro}, nil
 }
 
 // Migrations は goose のプロバイダを返す。
@@ -87,11 +93,20 @@ func Migrations(d *sql.DB) (*goose.Provider, error) {
 func (s *Store) DB() *sql.DB { return s.db }
 
 // Close は DB を閉じる。
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return errors.Join(s.ro.Close(), s.db.Close()) }
 
 // Tx は fn を 1 つのトランザクションで実行する。
-func (s *Store) Tx(ctx context.Context, fn func(context.Context, entitlements.Tx) error) (err error) {
-	t, err := s.db.BeginTx(ctx, nil)
+func (s *Store) Tx(ctx context.Context, fn func(context.Context, entitlements.Tx) error) error {
+	return run(ctx, s.db, fn)
+}
+
+// View は fn を読むだけのトランザクションで実行する。書き込みのロックを取らず、1 つの時点の内容を読む（ADR 0166）。
+func (s *Store) View(ctx context.Context, fn func(context.Context, entitlements.Tx) error) error {
+	return run(ctx, s.ro, fn)
+}
+
+func run(ctx context.Context, d *sql.DB, fn func(context.Context, entitlements.Tx) error) (err error) {
+	t, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return mapErr(err)
 	}

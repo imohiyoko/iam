@@ -20,6 +20,10 @@ func (downStorage) Tx(context.Context, func(context.Context, port.Tx) error) err
 	return errors.New("storage down")
 }
 
+func (downStorage) View(context.Context, func(context.Context, port.Tx) error) error {
+	return errors.New("storage down")
+}
+
 // 読めないメッセージは送らずに終え、保存先の一時的な失敗は、あきらめるまで残して次の送出でまた試す。
 func TestLogoutDelivererRetriesTransientErrors(t *testing.T) {
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -70,6 +74,10 @@ func (s flakyStorage) Tx(ctx context.Context, fn func(context.Context, port.Tx) 
 	*s.added = append(*s.added, out.added...)
 	*s.delivered = append(*s.delivered, out.delivered...)
 	return nil
+}
+
+func (s flakyStorage) View(ctx context.Context, fn func(context.Context, port.Tx) error) error {
+	return s.Tx(ctx, fn)
 }
 func (t flakyTx) Clients() port.ClientRepo { return flakyClients{} }
 func (t flakyTx) Outbox() port.OutboxRepo  { return t.out }

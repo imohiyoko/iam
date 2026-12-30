@@ -23,6 +23,8 @@ import (
 
 // Harness はアダプタごとのテストの準備。
 type Harness struct {
+	// Serial は、読むだけのトランザクションも1つずつ進む Storage（インメモリの参照実装）か。
+	Serial bool
 	// New は空の Storage を返す。テストの終わりに Close する。
 	New func(t *testing.T, clk clock.Clock) port.Storage
 	// TamperAudit は監査ログの seq の1件のペイロードを、Storage の外から直接書き換える。
@@ -42,6 +44,9 @@ func Run(t *testing.T, h Harness) {
 		{"RealmHosts", testRealmHosts},
 		{"RealmSlugUniqueConcurrent", testRealmSlugUniqueConcurrent},
 		{"Rollback", testRollback},
+		{"View", testView},
+		{"ViewRejectsWrites", testViewRejectsWrites},
+		{"ViewDoesNotWaitForTx", testViewDoesNotWaitForTx},
 		{"Features", testFeatures},
 		{"DataKeys", testDataKeys},
 		{"AuditKeys", testAuditKeys},

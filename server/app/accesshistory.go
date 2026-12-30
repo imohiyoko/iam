@@ -101,7 +101,7 @@ func (s publicServer) accessHistoryPage(ctx context.Context, userID string, q ac
 	var entries []accesshistory.Entry
 	var next string
 	names := map[string]string{}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		if entries, next, err = s.a.accessHistory.List(ctx, tx, s.a.realm.ID, userID, q); err != nil {
 			return err

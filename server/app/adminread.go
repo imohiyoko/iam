@@ -177,7 +177,7 @@ func (s adminServer) ListUsers(ctx context.Context, req adminapi.ListUsersReques
 			o.body.Message = ptrTo("connection and subject go together")
 		default:
 			out := adminapi.ListUsers200JSONResponse{Users: []adminapi.AdminUserSummary{}}
-			err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+			err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 				f, err := s.userSearch(ctx, tx, q, limit+1)
 				if err != nil {
 					return err
@@ -373,7 +373,7 @@ func (s adminServer) ListUserMemberships(ctx context.Context, req adminapi.ListU
 		var off bool
 		if o, off = s.orgsOff(true); !off {
 			var out []adminapi.Membership
-			err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+			err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 				u, err := tx.Users().GetByPublicID(ctx, s.a.realm.ID, req.Id)
 				if err != nil {
 					return err
@@ -409,7 +409,7 @@ func (s adminServer) ListUserSessions(ctx context.Context, req adminapi.ListUser
 	if ok {
 		out := []adminapi.AdminSession{}
 		var u port.User
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) (err error) {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) (err error) {
 			u, err = tx.Users().GetByPublicID(ctx, s.a.realm.ID, req.Id)
 			return err
 		})
@@ -419,7 +419,7 @@ func (s adminServer) ListUserSessions(ctx context.Context, req adminapi.ListUser
 			list, err = s.a.sessions.List(ctx, s.a.realm.ID, u.ID)
 		}
 		if err == nil {
-			err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+			err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 				for _, x := range list {
 					v := adminapi.AdminSession{Id: x.ID, AuthenticatedAt: x.AuthenticatedAt, CreatedAt: x.CreatedAt, LastSeenAt: x.LastSeenAt,
 						ExpiresAt: x.ExpiresAt, AuthMethods: append([]string{}, x.AuthMethods...), Restriction: optString(string(x.Restriction))}
@@ -505,7 +505,7 @@ func (s adminServer) effectiveBindings(ctx context.Context, t port.PrincipalType
 		return nil, o, err
 	}
 	out := []adminapi.EffectiveRoleBinding{}
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		pid, err := s.principalByPublicID(ctx, tx, t, publicID)
 		if err != nil {
 			return err
@@ -555,7 +555,7 @@ func (s adminServer) principalGroups(ctx context.Context, t port.PrincipalType, 
 		return nil, o, err
 	}
 	out := []adminapi.PrincipalGroup{}
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		pid, err := s.principalByPublicID(ctx, tx, t, publicID)
 		if err != nil {
 			return err
@@ -725,7 +725,7 @@ func (s adminServer) ListOrgs(ctx context.Context, req adminapi.ListOrgsRequestO
 					f.Deleted = port.TriYes
 				}
 			}
-			err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+			err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 				if q.ParentId != nil {
 					p, err := tx.Orgs().GetByPublicID(ctx, s.a.realm.ID, *q.ParentId)
 					if errors.Is(err, errs.NotFound) {
@@ -813,7 +813,7 @@ func (s adminServer) ListConnections(ctx context.Context, _ adminapi.ListConnect
 	o, ok, err := outcomeOf(d, err)
 	if ok {
 		out := []adminapi.AdminConnection{}
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			cs, err := tx.Connections().List(ctx, s.a.realm.ID)
 			if err != nil {
 				return err
@@ -848,7 +848,7 @@ func (s adminServer) GetConnection(ctx context.Context, req adminapi.GetConnecti
 	o, ok, err := outcomeOf(d, err)
 	if ok {
 		var out adminapi.AdminConnection
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			c, err := tx.Connections().Get(ctx, s.a.realm.ID, req.Id)
 			if err != nil {
 				return err
@@ -1005,7 +1005,7 @@ func (s adminServer) ListSigningKeys(ctx context.Context, _ adminapi.ListSigning
 	o, ok, err := outcomeOf(d, err)
 	if ok {
 		out := []adminapi.AdminSigningKey{}
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			ks, err := tx.SigningKeys().List(ctx, s.a.realm.ID)
 			if err != nil {
 				return err

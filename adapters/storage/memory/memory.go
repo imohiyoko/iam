@@ -207,6 +207,20 @@ func (m *Storage) Tx(ctx context.Context, fn func(context.Context, port.Tx) erro
 	return fn(ctx, t)
 }
 
+// errWriteInView は View の中で書き込んだこと（呼び出し側の誤り）。
+var errWriteInView = errors.New("storage memory: write in a read-only transaction")
+
+// View は fn を直列に実行し、書き込みがあれば取り消して誤りを返す（ほかのアダプタは DB が書き込みを拒む）。
+func (m *Storage) View(ctx context.Context, fn func(context.Context, port.Tx) error) error {
+	return m.Tx(ctx, func(ctx context.Context, x port.Tx) error {
+		err := fn(ctx, x)
+		if t, ok := x.(*tx); ok && len(t.undo) > 0 {
+			return errors.Join(errWriteInView, err)
+		}
+		return err
+	})
+}
+
 func (m *Storage) Ping(ctx context.Context) error         { return ctx.Err() }
 func (m *Storage) Now(context.Context) (time.Time, error) { return m.clock.Now(), nil }
 func (m *Storage) Close() error                           { return nil }

@@ -129,7 +129,7 @@ func VerifyRange(ctx context.Context, s port.Storage, from, to int64) (RangeResu
 	}
 	first := int64(1)
 	var before *audit.Record
-	if err := s.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		cp, err := tx.Audit().Checkpoint(ctx)
 		if err != nil {
 			return err
@@ -184,7 +184,7 @@ func VerifyRange(ctx context.Context, s port.Storage, from, to int64) (RangeResu
 	}
 	for c.Next <= to {
 		var rs []audit.Record
-		if err := s.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		if err := s.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			var err error
 			rs, err = tx.Audit().Scan(ctx, c.Next, int(min(int64(page), to-c.Next+1)))
 			return err
@@ -214,7 +214,7 @@ func VerifyRange(ctx context.Context, s port.Storage, from, to int64) (RangeResu
 // そうでなければ res に失敗を書く。
 func truncatedOr(ctx context.Context, s port.Storage, seq int64, broken *audit.BrokenError, res *RangeResult) error {
 	var cp *audit.Checkpoint
-	if err := s.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		cp, err = tx.Audit().Checkpoint(ctx)
 		return err

@@ -425,7 +425,7 @@ func (s *Service) ReleaseSeat(ctx context.Context, realmID, seatID, reason strin
 // Plan はプランを返す。
 func (s *Service) Plan(ctx context.Context, realmID, planID string) (Plan, error) {
 	var p Plan
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
 		p, err = tx.GetPlan(ctx, realmID, planID)
 		return err
@@ -436,7 +436,7 @@ func (s *Service) Plan(ctx context.Context, realmID, planID string) (Plan, error
 // Entitlement は利用権を返す。
 func (s *Service) Entitlement(ctx context.Context, realmID, entID string) (Entitlement, error) {
 	var e Entitlement
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
 		e, err = tx.GetEntitlement(ctx, realmID, entID)
 		return err
@@ -447,7 +447,7 @@ func (s *Service) Entitlement(ctx context.Context, realmID, entID string) (Entit
 // OrgEntitlements は Org の利用権を作成の順に返す（終了したものも含む）。
 func (s *Service) OrgEntitlements(ctx context.Context, realmID, orgID string) ([]Entitlement, error) {
 	var out []Entitlement
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
 		out, err = tx.ListEntitlementsByOrg(ctx, realmID, orgID)
 		return err
@@ -458,7 +458,7 @@ func (s *Service) OrgEntitlements(ctx context.Context, realmID, orgID string) ([
 // Seat はシートの割り当てを返す。無ければ errs.NotFound。
 func (s *Service) Seat(ctx context.Context, realmID, seatID string) (SeatAssignment, error) {
 	var out SeatAssignment
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		var err error
 		out, err = tx.GetSeat(ctx, realmID, seatID)
 		return err
@@ -469,7 +469,7 @@ func (s *Service) Seat(ctx context.Context, realmID, seatID string) (SeatAssignm
 // Seats は利用権のシートの割り当てを開始の順に返す（終えたものも含む）。利用権が無ければ errs.NotFound。
 func (s *Service) Seats(ctx context.Context, realmID, entID string) ([]SeatAssignment, error) {
 	var out []SeatAssignment
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		if _, err := tx.GetEntitlement(ctx, realmID, entID); err != nil {
 			return err
 		}
@@ -499,7 +499,7 @@ func (s *Service) Check(ctx context.Context, realmID, orgID string, holder Holde
 		return Decision{}, errs.New(errs.KindInvalid, "invalid feature")
 	}
 	var d Decision
-	err := s.Store.Tx(ctx, func(ctx context.Context, tx Tx) error {
+	err := s.Store.View(ctx, func(ctx context.Context, tx Tx) error {
 		now := s.Clock.Now()
 		ents, err := tx.ListEntitlementsByOrg(ctx, realmID, orgID)
 		if err != nil {

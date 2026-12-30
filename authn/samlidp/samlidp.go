@@ -539,7 +539,7 @@ func (s *Service) lookup(ctx context.Context, realmID, entityID string) (port.SA
 		return port.SAMLServiceProvider{}, Config{}, ErrUnknownSP
 	}
 	var sp port.SAMLServiceProvider
-	err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		sp, err = tx.SAMLIdP().GetServiceProviderByEntityID(ctx, realmID, entityID)
 		return err

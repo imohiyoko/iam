@@ -213,7 +213,7 @@ func (a *App) loadRealms(ctx context.Context) error {
 func (a *App) loadRealmsLocked(ctx context.Context) error {
 	t := a.realms
 	var list []port.Realm
-	if err := a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		list, err = tx.Realms().List(ctx)
 		return err

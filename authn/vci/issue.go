@@ -143,7 +143,7 @@ func (s *Service) issue(ctx context.Context, g Grant, body []byte, requestID str
 	cid := req.ConfigurationID
 	var c port.VCICredentialConfiguration
 	var cfg Config
-	err = s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		c, err = tx.VCI().GetConfigurationByConfigurationID(ctx, g.RealmID, cid)
 		if err != nil {

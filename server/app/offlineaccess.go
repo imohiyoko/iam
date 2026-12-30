@@ -48,7 +48,7 @@ func (s publicServer) ListMyOfflineAccess(ctx context.Context, _ publicapi.ListM
 		return publicapi.ListMyOfflineAccess404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var apps []provider.OfflineApp
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		apps, err = s.a.tokens.OfflineApps(ctx, tx, s.a.realm.ID, au.PrincipalID)
 		return err

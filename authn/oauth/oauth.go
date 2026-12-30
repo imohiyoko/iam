@@ -237,7 +237,7 @@ func deref(p *string) string {
 
 func (s *Service) connection(ctx context.Context, realmID, slug string) (port.Connection, Config, error) {
 	var c port.Connection
-	err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		c, err = tx.Connections().GetBySlug(ctx, realmID, slug)
 		return err
@@ -555,7 +555,7 @@ func (s *Service) finish(ctx context.Context, realmID string, in Complete, linkU
 	}
 
 	var conn port.Connection
-	if err := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	if err := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		conn, err = tx.Connections().Get(ctx, realmID, st.ConnectionID)
 		return err
 	}); err != nil {

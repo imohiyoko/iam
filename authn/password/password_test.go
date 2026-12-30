@@ -196,6 +196,9 @@ type failingStorage struct{ port.Storage }
 var errDown = errors.New("storage down")
 
 func (failingStorage) Tx(context.Context, func(context.Context, port.Tx) error) error { return errDown }
+func (failingStorage) View(context.Context, func(context.Context, port.Tx) error) error {
+	return errDown
+}
 
 func TestLoginDoesNotHideInfrastructureErrors(t *testing.T) {
 	e := setup(t)

@@ -24,6 +24,10 @@ type Storage interface {
 	// Tx は fn を1つのトランザクションで実行する。fn がエラーを返せばロールバックする。
 	// 書き込みを含むトランザクションは直列化される（件数の確認と追加を同じ Tx で行ってよい）。
 	Tx(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
+	// View は読むだけの fn を1つのトランザクションで実行する（ADR 0166）。fn は、始めた後のある1時点の確定した内容を、最後まで
+	// 同じに読む（先に返った Tx の結果は必ず見える）。書き込みの順番を待たず、書き込みを待たせない。fn の中で書き込めば、
+	// 誤りになり何も残らない。読んだ内容をもとに書くときは View と Tx に分けず、同じ Tx の中で読んで書く。
+	View(ctx context.Context, fn func(ctx context.Context, tx Tx) error) error
 	// Ping は接続を確かめる（ヘルスチェック用）。
 	Ping(ctx context.Context) error
 	// Now は DB 側の現在時刻を返す（時刻のずれの監視用。design.md 2.7）。

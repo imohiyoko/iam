@@ -133,7 +133,7 @@ func (s adminServer) ListRiskTypes(ctx context.Context, _ adminapi.ListRiskTypes
 		return adminapi.ListRiskTypes403JSONResponse(d.Body), nil
 	}
 	var out []adminapi.RiskType
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		out, err = riskTypes(ctx, tx, s.a.realm.ID)
 		return err
 	})

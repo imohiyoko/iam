@@ -178,7 +178,7 @@ func (s publicServer) exportActivity(ctx context.Context, au auth) (any, error) 
 	for {
 		var entries []eventlog.Entry
 		var next int64
-		err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) (err error) {
+		err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) (err error) {
 			entries, next, err = eventlog.Query(ctx, tx, q)
 			return err
 		})
@@ -234,7 +234,7 @@ func (s publicServer) exportGroups(ctx context.Context, au auth) (any, error) {
 		return nil, nil
 	}
 	out := []exportGroup{}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		org := s.orgPublicIDs(ctx, tx)
 		gs, err := tx.Groups().ListByMember(ctx, s.a.realm.ID, port.PrincipalUser, au.PrincipalID)
 		if err != nil {
@@ -290,7 +290,7 @@ type exportBinding struct {
 // exportRoleBindings は本人への直接の付与を返す（Group を通した付与と、付与の条件は入れない）。
 func (s publicServer) exportRoleBindings(ctx context.Context, au auth) (any, error) {
 	out := []exportBinding{}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		org := s.orgPublicIDs(ctx, tx)
 		bs, err := tx.RoleBindings().ListByPrincipal(ctx, s.a.realm.ID, port.PrincipalUser, au.PrincipalID)
 		if err != nil {
@@ -325,7 +325,7 @@ func (s publicServer) exportDevicePostures(ctx context.Context, au auth) (any, e
 		return nil, nil
 	}
 	out := []exportPosture{}
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		ps, err := tx.DevicePostures().ListByUser(ctx, s.a.realm.ID, au.PrincipalID)
 		for _, p := range ps {
 			out = append(out, exportPosture{DeviceID: p.DeviceID, Status: p.Status, EventAt: p.EventAt})
@@ -341,7 +341,7 @@ func (s publicServer) exportNetworks(ctx context.Context, au auth) (any, error) 
 		return nil, nil
 	}
 	var out any
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		p, err := s.a.binding.LoadProfile(ctx, tx, s.a.realm.ID, au.PrincipalID)
 		out = map[string]any{"networks": append([]sessionbinding.Network{}, p.Networks...)}
 		return err

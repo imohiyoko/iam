@@ -91,7 +91,7 @@ func (s publicServer) GetMySecurityReview(ctx context.Context, req publicapi.Get
 		return publicapi.GetMySecurityReview404JSONResponse{NotFoundJSONResponse: notFound()}, nil
 	}
 	var items []publicapi.SecurityReviewItem
-	err := s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		var err error
 		items, err = s.reviewItems(ctx, tx, au.PrincipalID, req.Params.Since)
 		return err

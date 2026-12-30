@@ -159,7 +159,7 @@ func (s scimServer) authenticate(w http.ResponseWriter, r *http.Request) (sa ser
 		unauthenticated("invalid_token")
 		return sa, false
 	}
-	err := s.a.deps.Storage.Tx(r.Context(), func(ctx context.Context, tx port.Tx) error {
+	err := s.a.deps.Storage.View(r.Context(), func(ctx context.Context, tx port.Tx) error {
 		var err error
 		sa, err = s.a.serviceAccounts.Authenticate(ctx, tx, s.a.realm.ID, key, s.a.deps.Clock.Now())
 		return err

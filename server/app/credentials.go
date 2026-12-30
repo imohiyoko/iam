@@ -27,7 +27,7 @@ func (s adminServer) ListUserCredentials(ctx context.Context, req adminapi.ListU
 		return adminapi.ListUserCredentials403JSONResponse(d.Body), nil
 	}
 	var out adminapi.UserCredentials
-	err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		u, err := tx.Users().GetByPublicID(ctx, s.a.realm.ID, req.Id)
 		if err != nil {
 			return err

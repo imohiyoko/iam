@@ -75,7 +75,7 @@ func (s adminServer) GetOrgQuota(ctx context.Context, req adminapi.GetOrgQuotaRe
 		if o, off := s.quotaOff(); off {
 			return o, nil
 		}
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			og, _, err := s.adminOrg(ctx, tx, req.Id)
 			if err != nil {
 				return err

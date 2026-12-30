@@ -902,8 +902,21 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 		}
 	}
 
+	// 無いセッションと違う秘密は、読むだけのトランザクションで断る。でたらめなトークンに書き込みの順番を使わせない。
+	// 使えるかの判定は、失効や停止と前後が決まるように、下の Tx の中で行う（ADR 0166）。
+	err := m.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
+		s, err := tx.Sessions().Get(ctx, realmID, sid)
+		if err == nil && subtle.ConstantTimeCompare(s.TokenHash, hash) != 1 {
+			return rejected("token mismatch")
+		}
+		return err
+	})
+	if err != nil {
+		return Validated{}, m.invalid(ctx, sid, err)
+	}
+
 	var c cached
-	err := m.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err = m.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
 		s, err := tx.Sessions().Get(ctx, realmID, sid)
 		if err != nil {
 			return err
@@ -950,12 +963,8 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 			ActiveOrgID: s.ActiveOrgID, OrgUnavailable: slices.Compact(orgUnavailable), MaxAuthAge: lim.MaxAuthAge, AuthMethods: s.AuthMethods, AuthenticatedAt: s.AuthenticatedAt, AuthCredentialIDs: s.AuthCredentialIDs, CreatedAt: s.CreatedAt, NextCheck: next, Restriction: s.Restriction}
 		return nil
 	})
-	if errors.Is(err, errRejected) || errors.Is(err, errs.NotFound) {
-		m.logger().DebugContext(ctx, "session rejected", "session_id", sid, "reason", err.Error())
-		return Validated{}, ErrInvalid
-	}
 	if err != nil {
-		return Validated{}, errs.Wrap(errs.KindUnavailable, err, "session: validate")
+		return Validated{}, m.invalid(ctx, sid, err)
 	}
 	if ttl := c.NextCheck.Sub(now); ttl > 0 {
 		if b, err := json.Marshal(c); err == nil {
@@ -965,6 +974,15 @@ func (m *Manager) Validate(ctx context.Context, realmID, token string) (Validate
 		}
 	}
 	return m.validated(realmID, sid, c, now), nil
+}
+
+// invalid は検証の誤りを返す。使えないセッションは ErrInvalid、保存先の障害はそれ以外。
+func (m *Manager) invalid(ctx context.Context, sid string, err error) error {
+	if errors.Is(err, errRejected) || errors.Is(err, errs.NotFound) {
+		m.logger().DebugContext(ctx, "session rejected", "session_id", sid, "reason", err.Error())
+		return ErrInvalid
+	}
+	return errs.Wrap(errs.KindUnavailable, err, "session: validate")
 }
 
 func (m *Manager) validated(realmID, sid string, c cached, now time.Time) Validated {
@@ -1610,7 +1628,7 @@ func (m *Manager) Forget(ctx context.Context, realmID, userID string) {
 func (m *Manager) List(ctx context.Context, realmID, userID string) ([]port.Session, error) {
 	now := m.Clock.Now()
 	var out []port.Session
-	err := m.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	err := m.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		all, err := tx.Sessions().ListByPrincipal(ctx, realmID, port.PrincipalUser, userID)
 		if err != nil {
 			return err

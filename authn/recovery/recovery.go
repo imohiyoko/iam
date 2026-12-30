@@ -236,7 +236,7 @@ var errNoCode = errors.New("no matching recovery code")
 func (s *Service) redeem(ctx context.Context, realmID, email, code string, c Client, replaceToken string) (session.Issued, string, error) {
 	var u port.User
 	var cand port.RecoveryCode
-	lookup := s.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+	lookup := s.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 		e, err := s.Accounts.FindByEmail(ctx, tx, realmID, email)
 		if err != nil {
 			return err

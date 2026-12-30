@@ -220,7 +220,7 @@ func (s adminServer) ListRealms(ctx context.Context, _ adminapi.ListRealmsReques
 	_, o, ok, err := s.manageRealms(ctx)
 	out := adminapi.ListRealms200JSONResponse{Realms: []adminapi.Realm{}}
 	if ok {
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			rs, err := tx.Realms().List(ctx)
 			for _, r := range rs {
 				v, err := s.realmView(r)
@@ -330,7 +330,7 @@ func (s adminServer) GetRealm(ctx context.Context, req adminapi.GetRealmRequestO
 	_, o, ok, err := s.manageRealms(ctx)
 	var out adminapi.Realm
 	if ok {
-		err = s.a.deps.Storage.Tx(ctx, func(ctx context.Context, tx port.Tx) error {
+		err = s.a.deps.Storage.View(ctx, func(ctx context.Context, tx port.Tx) error {
 			r, err := tx.Realms().Get(ctx, req.RealmId)
 			if err != nil {
 				return err
