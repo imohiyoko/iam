@@ -82,7 +82,7 @@ node run.mjs basic fapi2    # 名前に basic・fapi2 を含むプランだけ
 - **既定では RS256 で署名しない。** ID トークンは ES256 か ML-DSA-65（9.3）。Basic OP の試験は RS256 を前提にするので、
   フィーチャー `rs256`（ADR 0122）を有効にして連携先を `RS256` で登録するか、ES256 で登録して実行する
 - **PKCE を既定で求める。** 機密の連携先にも S256 を求める（OAuth 2.0 Security BCP）。PKCE を送れない RP は、機密の連携先だけ
-  `pkce_optional` で外せる（ADR 0167）。Basic OP の試験は PKCE を送らないので、これを付けて登録する
+  `pkce_optional` で外せる（ADR 0168）。Basic OP の試験は PKCE を送らないので、これを付けて登録する
 - **JWKS に ML-DSA-65 の鍵を載せる。** 試験の本体は `kty: AKP` を読めず、警告にする
 - **ID トークンに `email`（`scope=email` のとき）と `org_id`（Org に入っているとき）を載せる。** 試験は警告にする
 - **`response_mode` は既定で `query` だけ。** フィーチャー `form_post`（ADR 0124）なら `form_post` も受ける。`fragment`、`response_type` の `code` 以外は扱わない

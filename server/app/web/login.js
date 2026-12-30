@@ -11,7 +11,7 @@
 
   // 復旧への入口（ADR 0163）は、本人が何かを入れる段でだけ出す。
   const recover = document.getElementById("recover");
-  // ログインをやめて連携先に戻るリンク（ADR 0168）。連携先からの認可要求で来たときだけある。
+  // ログインをやめて連携先に戻るリンク（ADR 0169）。連携先からの認可要求で来たときだけある。
   const cancel = document.getElementById("cancel");
 
   function show(step) {

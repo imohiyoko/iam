@@ -1,5 +1,6 @@
 // IAM の公開 API の呼び出し。画面は API を呼ぶだけで、判定（ログイン・本人か）は IAM がする（ADR 0144）。
 import { ApiError, createClient, query, type Page } from "@imohiyoko/ui";
+import { t } from "./i18n";
 
 /**
  * realm を /realms/{slug} で指すときの接頭辞（ADR 0083）。画面は {base}/account/ で配るので、そこから求める。
@@ -64,38 +65,38 @@ async function iamFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
 }
 
 const reasons: Record<string, string> = {
-  not_found: "この操作は今は使えません。",
+  not_found: t("この操作は今は使えません。"),
   older_credential_required:
-    "この操作には、そのログインより前から持っていた認証手段（passkey など）でログインし直す必要があります。",
-  own_session: "今使っているブラウザのログインは「自分ではない」にできません。",
-  already_answered: "この知らせにはもう答えています。",
-  rate_limited: "回数の上限に達しました。しばらくしてからもう一度試してください。",
-  terms_not_current: "新しい版が出ています。今の版を読み直してください。",
-  superseded: "同じサービスからもっと新しい知らせが届いています。新しい方に答えてください。",
-  verification_failed: "確かめられませんでした。コードが違うか、期限が切れています。",
-  invalid_email: "正しいメールアドレスを入力してください。",
-  email_exists: "このメールアドレスは使えません。すでに登録されています。",
-  verification_method_disabled: "メールアドレスの追加は、今は使えません。",
-  primary_email: "主なメールアドレスは消せません。先に別のアドレスを主にしてください。",
-  last_email: "最後の確認済みのメールアドレスは消せません。",
-  email_unverified: "確認の済んでいないメールアドレスは主にできません。",
-  email_bound_to_membership: "このメールアドレスは所属している会社で使っているので、消せません。",
-  last_method: "最後のログインの手段なので外せません。先に別の手段を足してください。",
-  passkey_exists: "この passkey はもう登録されています。",
-  passkey_revoked: "この passkey は前に無効にしたので、もう一度は登録できません。新しく作り直してください。",
-  passkey_not_allowed: "この種類の passkey は、ここでは使えません。",
-  passkey_failed: "passkey を作れませんでした。取りやめたか、この端末ではもう登録済みです。",
-  passkey_get_failed: "passkey で確認できませんでした。もう一度試してください。",
-  bot_check_required: "今はこの操作を受け付けられません。しばらくしてからもう一度試してください。",
-  new_method_required: "先に、新しいログインの手段を登録してください。",
-  invalid_name: "名前は 1〜64 文字で入力してください。",
-  totp_exists: "認証アプリはもう登録されています。替えるときは、先に今のものを外してください。",
-  password_too_short: "パスワードが短すぎます。",
-  password_too_long: "パスワードが長すぎます。128 文字までにしてください。",
-  password_breached: "このパスワードは、ほかのサービスから漏れたものの一覧にあります。別のものにしてください。",
-  password_mismatch: "新しいパスワードが 2 つの欄で違います。",
-  current_password_mismatch: "今のパスワードが違います。",
-  password_changed: "別のところでパスワードが変わりました。画面を読み込み直してください。",
+    t("この操作には、そのログインより前から持っていた認証手段（passkey など）でログインし直す必要があります。"),
+  own_session: t("今使っているブラウザのログインは「自分ではない」にできません。"),
+  already_answered: t("この知らせにはもう答えています。"),
+  rate_limited: t("回数の上限に達しました。しばらくしてからもう一度試してください。"),
+  terms_not_current: t("新しい版が出ています。今の版を読み直してください。"),
+  superseded: t("同じサービスからもっと新しい知らせが届いています。新しい方に答えてください。"),
+  verification_failed: t("確かめられませんでした。コードが違うか、期限が切れています。"),
+  invalid_email: t("正しいメールアドレスを入力してください。"),
+  email_exists: t("このメールアドレスは使えません。すでに登録されています。"),
+  verification_method_disabled: t("メールアドレスの追加は、今は使えません。"),
+  primary_email: t("主なメールアドレスは消せません。先に別のアドレスを主にしてください。"),
+  last_email: t("最後の確認済みのメールアドレスは消せません。"),
+  email_unverified: t("確認の済んでいないメールアドレスは主にできません。"),
+  email_bound_to_membership: t("このメールアドレスは所属している会社で使っているので、消せません。"),
+  last_method: t("最後のログインの手段なので外せません。先に別の手段を足してください。"),
+  passkey_exists: t("この passkey はもう登録されています。"),
+  passkey_revoked: t("この passkey は前に無効にしたので、もう一度は登録できません。新しく作り直してください。"),
+  passkey_not_allowed: t("この種類の passkey は、ここでは使えません。"),
+  passkey_failed: t("passkey を作れませんでした。取りやめたか、この端末ではもう登録済みです。"),
+  passkey_get_failed: t("passkey で確認できませんでした。もう一度試してください。"),
+  bot_check_required: t("今はこの操作を受け付けられません。しばらくしてからもう一度試してください。"),
+  new_method_required: t("先に、新しいログインの手段を登録してください。"),
+  invalid_name: t("名前は 1〜64 文字で入力してください。"),
+  totp_exists: t("認証アプリはもう登録されています。替えるときは、先に今のものを外してください。"),
+  password_too_short: t("パスワードが短すぎます。"),
+  password_too_long: t("パスワードが長すぎます。128 文字までにしてください。"),
+  password_breached: t("このパスワードは、ほかのサービスから漏れたものの一覧にあります。別のものにしてください。"),
+  password_mismatch: t("新しいパスワードが 2 つの欄で違います。"),
+  current_password_mismatch: t("今のパスワードが違います。"),
+  password_changed: t("別のところでパスワードが変わりました。画面を読み込み直してください。"),
 };
 
 /** 画面の中で分かった失敗を、API の失敗と同じ形にする（部品が理由を出せるように）。 */

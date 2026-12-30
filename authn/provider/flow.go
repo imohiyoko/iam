@@ -52,7 +52,7 @@ type AuthRequest struct {
 	Scopes        []string `json:"scopes"`
 	State         string   `json:"state,omitempty"`
 	Nonce         string   `json:"nonce,omitempty"`
-	CodeChallenge string   `json:"code_challenge"` // S256 だけ。空は PKCE の無い要求（pkce_optional の連携先だけ。ADR 0167）
+	CodeChallenge string   `json:"code_challenge"` // S256 だけ。空は PKCE の無い要求（pkce_optional の連携先だけ。ADR 0168）
 	ResponseMode  string   `json:"response_mode,omitempty"`
 	// MaxAge は max_age（秒）。nil なら求めない。
 	MaxAge *uint `json:"max_age,omitempty"`
@@ -68,7 +68,7 @@ type AuthRequest struct {
 	Org string `json:"org,omitempty"`
 	// FAPI2 は FAPI 2.0 Security Profile の連携先の要求（ADR 0117）。認可コードの寿命を FAPI2CodeTTL で切る。
 	FAPI2 bool `json:"fapi2,omitempty"`
-	// Pushed は PAR で預かった要求の鍵（request_uri の秘密の SHA-256。ADR 0168）。認可コードを出すときに使用済みにする。
+	// Pushed は PAR で預かった要求の鍵（request_uri の秘密の SHA-256。ADR 0169）。認可コードを出すときに使用済みにする。
 	Pushed    string    `json:"pushed,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
 }

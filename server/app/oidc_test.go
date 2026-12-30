@@ -617,7 +617,7 @@ func TestOIDCRefreshIntrospectRevoke(t *testing.T) {
 	}
 }
 
-// TestOIDCCodeReuse は認可コードの使い回し（RFC 6749 4.1.2、ADR 0168）：拒み、そのコードから出したトークンも失効させる。code_verifier の
+// TestOIDCCodeReuse は認可コードの使い回し（RFC 6749 4.1.2、ADR 0169）：拒み、そのコードから出したトークンも失効させる。code_verifier の
 // 合わない要求（コードだけを知った者）では失効させない。
 func TestOIDCCodeReuse(t *testing.T) {
 	l := newLoginEnvWith(t, withIssuer, nil)
@@ -670,7 +670,7 @@ func TestOIDCCodeReuse(t *testing.T) {
 	}
 }
 
-// TestOIDCCancel はログイン画面でやめたとき（ADR 0168）：連携先に access_denied と state で戻り、預かった要求は使えなくなる。
+// TestOIDCCancel はログイン画面でやめたとき（ADR 0169）：連携先に access_denied と state で戻り、預かった要求は使えなくなる。
 func TestOIDCCancel(t *testing.T) {
 	l := newLoginEnvWith(t, withIssuer, nil)
 	_, owner := l.operator(t, "root@example.com", role.RealmOwner)
@@ -697,7 +697,7 @@ func TestOIDCCancel(t *testing.T) {
 	}
 }
 
-// TestOIDCPKCEOptional は pkce_optional（ADR 0167）：外した機密の連携先だけが PKCE なしで通り、送ってきた PKCE は確かめる。
+// TestOIDCPKCEOptional は pkce_optional（ADR 0168）：外した機密の連携先だけが PKCE なしで通り、送ってきた PKCE は確かめる。
 func TestOIDCPKCEOptional(t *testing.T) {
 	l := newLoginEnvWith(t, withIssuer, nil)
 	_, owner := l.operator(t, "root@example.com", role.RealmOwner)

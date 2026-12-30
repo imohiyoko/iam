@@ -92,7 +92,7 @@ type Client struct {
 	OfflineAccess bool
 	// OrgListing は本人の入れる Org の一覧（POST /oauth2/orgs）を読める（org_listing。フィーチャー org。ADR 0143）。
 	OrgListing bool
-	// PKCEOptional は PKCE の無い認可要求も受ける（pkce_optional。機密の連携先だけ。ADR 0167）。
+	// PKCEOptional は PKCE の無い認可要求も受ける（pkce_optional。機密の連携先だけ。ADR 0168）。
 	PKCEOptional bool
 }
 

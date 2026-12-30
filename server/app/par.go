@@ -44,7 +44,7 @@ func (s *oidcServer) parRequired(cl port.Client) bool {
 	return s.fapi2(cl) || s.a.par && (cl.RequirePAR || s.a.settings.RequirePushedAuthorizationRequests)
 }
 
-// pushedRequest は request_uri で預かった認可要求を認可要求にし、使用済みにするときの鍵と一緒に返す（RFC 9126 4。ADR 0168）。パラメーターは
+// pushedRequest は request_uri で預かった認可要求を認可要求にし、使用済みにするときの鍵と一緒に返す（RFC 9126 4。ADR 0169）。パラメーターは
 // 預かったものだけを使い、ブラウザから来たほかのパラメーターは見ない。client_id は預けた連携先と同じであること。
 func (s *oidcServer) pushedRequest(ctx context.Context, r *op.Request[oidc.AuthRequest], uri string) (*op.Request[oidc.AuthRequest], string, error) {
 	if r.Data.ClientID == "" {

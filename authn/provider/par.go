@@ -18,7 +18,7 @@ import (
 // 預かるのは送られたパラメーター（クライアントの認証の項目を除く）そのもので、authorize で request_uri を受けたときに
 // それだけを認可要求として読み、ふつうの認可要求と同じ確かめを最初からやり直す（待つ間に連携先の登録が変わってもよい）。
 // 状態は認可コードと同じく EphemeralStore に封をして置き、キーは request_uri の秘密の部分の SHA-256。期限までは何度でも読めて
-// （ログイン画面の再読み込みなど。FAPI 2.0 Security Profile 5.3.2.2）、認可コードは 1 つの request_uri から 1 回しか出さない（ADR 0168）。
+// （ログイン画面の再読み込みなど。FAPI 2.0 Security Profile 5.3.2.2）、認可コードは 1 つの request_uri から 1 回しか出さない（ADR 0169）。
 //
 //	oidc:par:v1:<秘密>       realm・client_id・パラメーター・期限
 //	oidc:par_spent:v1:<鍵>  認可コードを出した印（カウンタ）

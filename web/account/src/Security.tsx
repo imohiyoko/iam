@@ -7,6 +7,7 @@ import { Password } from "./Password";
 import { RecoveryCodes } from "./RecoveryCodes";
 import { Totp } from "./Totp";
 import { api, type Methods } from "./api";
+import { t } from "./i18n";
 
 interface Other {
   id: string;
@@ -21,7 +22,7 @@ function Others({ methods, onChange }: { methods: Methods; onChange: () => void 
   const rows: Other[] = [
     ...methods.identities.map((i) => ({
       id: i.id,
-      name: `${i.connection}（外部の ID）`,
+      name: t("{connection}（外部の ID）", { connection: i.connection }),
       created_at: i.created_at,
       revoke: at("/me/identities", i.id, ":unlink"),
     })),
@@ -34,31 +35,31 @@ function Others({ methods, onChange }: { methods: Methods; onChange: () => void 
   ];
   if (!rows.length) return null;
   const columns: DataColumn<Other>[] = [
-    { id: "name", name: "手段", isRowHeader: true, render: (o) => o.name },
-    { id: "created_at", name: "足した日時", render: (o) => formatDayTime(o.created_at) },
+    { id: "name", name: t("手段"), isRowHeader: true, render: (o) => o.name },
+    { id: "created_at", name: t("足した日時"), render: (o) => formatDayTime(o.created_at) },
     {
       id: "actions",
-      name: "操作",
+      name: t("操作"),
       render: (o) => (
         <ConfirmDialog
-          trigger={<Button variant="danger" aria-label={`${o.name} を外す`}>外す</Button>}
-          title={`${o.name} を外しますか`}
-          confirmLabel="外す"
+          trigger={<Button variant="danger" aria-label={t("{name} を外す", { name: o.name })}>{t("外す")}</Button>}
+          title={t("{name} を外しますか", { name: o.name })}
+          confirmLabel={t("外す")}
           tone="danger"
           onConfirm={async () => {
             await api("POST", o.revoke);
-            toast("外しました。");
+            toast(t("外しました。"));
             onChange();
           }}
         >
-          この手段ではログインできなくなります。
+          {t("この手段ではログインできなくなります。")}
         </ConfirmDialog>
       ),
     },
   ];
   return (
-    <Panel title="そのほかの手段">
-      <DataTable label="そのほかの手段" columns={columns} rows={rows} />
+    <Panel title={t("そのほかの手段")}>
+      <DataTable label={t("そのほかの手段")} columns={columns} rows={rows} />
     </Panel>
   );
 }
@@ -76,7 +77,7 @@ export function Security({ email, onEmailChange }: { email: string | undefined; 
   useEffect(load, [load]);
 
   if (error) return <ErrorNotice error={error} onRetry={load} />;
-  if (!methods) return <p>読み込んでいます…</p>;
+  if (!methods) return <p>{t("読み込んでいます…")}</p>;
   const { available } = methods;
   const changedEmail = () => {
     load();

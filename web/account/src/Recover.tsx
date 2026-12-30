@@ -6,15 +6,16 @@ import { RecoveryCodeList } from "./RecoveryCodes";
 import { StepForm } from "./StepForm";
 import { TotpForm } from "./Totp";
 import { api, type Methods } from "./api";
+import { t } from "./i18n";
 import { loginHref } from "./returnTo";
 import { passkeySupported } from "./webauthn";
 
 type Kind = "password" | "passkey" | "totp";
 
 const kindTitle: Record<Kind, string> = {
-  password: "新しいパスワードを決める",
-  passkey: "passkey を登録する",
-  totp: "認証アプリを登録する",
+  password: t("新しいパスワードを決める"),
+  passkey: t("passkey を登録する"),
+  totp: t("認証アプリを登録する"),
 };
 
 /** 本人確認：メールに届くコードか、保存しておいたリカバリーコード。 */
@@ -29,20 +30,20 @@ function Verify({ onVerified }: { onVerified: (email: string) => Promise<void> }
   };
   if (step === "start") {
     return (
-      <Panel title="ログインできないとき">
+      <Panel title={t("ログインできないとき")}>
         <StepForm
           key="start"
-          submitLabel="メールでコードを受け取る"
-          cancelLabel="ログインの画面へ戻る"
+          submitLabel={t("メールでコードを受け取る")}
+          cancelLabel={t("ログインの画面へ戻る")}
           onCancel={() => location.assign(loginHref())}
           onSubmit={async () => {
             setFlow((await api<{ flow_id: string }>("POST", "/recovery/email:start", { email })).flow_id);
             setStep("email");
           }}
         >
-          <p>パスワードを忘れたときや、passkey・認証アプリを使えなくなったときに、本人か確かめてから新しいログインの手段を登録します。</p>
+          <p>{t("パスワードを忘れたときや、passkey・認証アプリを使えなくなったときに、本人か確かめてから新しいログインの手段を登録します。")}</p>
           <TextField
-            label="メールアドレス"
+            label={t("メールアドレス")}
             type="email"
             autoComplete="username"
             value={email}
@@ -53,9 +54,9 @@ function Verify({ onVerified }: { onVerified: (email: string) => Promise<void> }
           />
         </StepForm>
         <p>
-          メールを受け取れないときは、
+          {t("メールを受け取れないときは、")}
           <Button variant="quiet" onPress={() => setStep("code")}>
-            リカバリーコードを使う
+            {t("リカバリーコードを使う")}
           </Button>
         </p>
       </Panel>
@@ -63,20 +64,20 @@ function Verify({ onVerified }: { onVerified: (email: string) => Promise<void> }
   }
   if (step === "email") {
     return (
-      <Panel title="メールを確かめる">
+      <Panel title={t("メールを確かめる")}>
         <StepForm
           key="email"
-          submitLabel="確かめる"
-          cancelLabel="戻る"
+          submitLabel={t("確かめる")}
+          cancelLabel={t("戻る")}
           onCancel={back}
           onSubmit={async () => {
             await api("POST", "/recovery/email:verify", { flow_id: flow, code });
             await onVerified(email);
           }}
         >
-          <p>{`${email} が登録されていれば、6 桁のコードを送りました。数分で期限が切れます。`}</p>
+          <p>{t("{email} が登録されていれば、6 桁のコードを送りました。数分で期限が切れます。", { email })}</p>
           <TextField
-            label="6 桁のコード"
+            label={t("6 桁のコード")}
             value={code}
             onChange={setCode}
             inputMode="numeric"
@@ -91,11 +92,11 @@ function Verify({ onVerified }: { onVerified: (email: string) => Promise<void> }
     );
   }
   return (
-    <Panel title="リカバリーコードを使う">
+    <Panel title={t("リカバリーコードを使う")}>
       <StepForm
         key="code"
-        submitLabel="確かめる"
-        cancelLabel="戻る"
+        submitLabel={t("確かめる")}
+        cancelLabel={t("戻る")}
         onCancel={back}
         onSubmit={async () => {
           await api("POST", "/recovery/code:redeem", { email, code: code.trim() });
@@ -103,7 +104,7 @@ function Verify({ onVerified }: { onVerified: (email: string) => Promise<void> }
         }}
       >
         <TextField
-          label="メールアドレス"
+          label={t("メールアドレス")}
           type="email"
           autoComplete="username"
           value={email}
@@ -113,8 +114,8 @@ function Verify({ onVerified }: { onVerified: (email: string) => Promise<void> }
           autoFocus
         />
         <TextField
-          label="リカバリーコード"
-          description="保存しておいたコードのうち、まだ使っていない 1 つを入れてください。"
+          label={t("リカバリーコード")}
+          description={t("保存しておいたコードのうち、まだ使っていない 1 つを入れてください。")}
           autoComplete="off"
           value={code}
           onChange={setCode}
@@ -136,11 +137,11 @@ export function Recover() {
 
   if (codes) {
     return (
-      <Panel title="新しいログインの手段を登録しました">
+      <Panel title={t("新しいログインの手段を登録しました")}>
         <p>
-          ログインしていた端末は、すべてログアウトしました。前からある passkey や認証アプリは残っています。失くしたものは、ログインした後に「ログインと安全」で無効にしてください。
+          {t("ログインしていた端末は、すべてログアウトしました。前からある passkey や認証アプリは残っています。失くしたものは、ログインした後に「ログインと安全」で無効にしてください。")}
         </p>
-        <RecoveryCodeList codes={codes} closeLabel="保存したのでログインする" close={() => location.assign(loginHref())} />
+        <RecoveryCodeList codes={codes} closeLabel={t("保存したのでログインする")} close={() => location.assign(loginHref())} />
       </Panel>
     );
   }
@@ -158,9 +159,9 @@ export function Recover() {
     setCodes((await api<{ recovery_codes: string[] }>("POST", "/recovery:complete")).recovery_codes);
   if (registered) {
     return (
-      <Panel title="復旧を終える">
-        <StepForm submitLabel="復旧を終える" onSubmit={complete}>
-          <p>新しい手段を登録しました。続けると、ログインしていたすべての端末をログアウトさせ、新しいリカバリーコードを出します。</p>
+      <Panel title={t("復旧を終える")}>
+        <StepForm submitLabel={t("復旧を終える")} onSubmit={complete}>
+          <p>{t("新しい手段を登録しました。続けると、ログインしていたすべての端末をログアウトさせ、新しいリカバリーコードを出します。")}</p>
         </StepForm>
       </Panel>
     );
@@ -173,8 +174,8 @@ export function Recover() {
   ];
   if (!kind) {
     return (
-      <Panel title="新しいログインの手段を登録する">
-        <p>本人であることを確かめました。新しく使う手段を選んでください。</p>
+      <Panel title={t("新しいログインの手段を登録する")}>
+        <p>{t("本人であることを確かめました。新しく使う手段を選んでください。")}</p>
         <p className="iam-row-actions">
           {kinds.map((k, i) => (
             <Button key={k} variant={i ? "quiet" : "primary"} onPress={() => setKind(k)}>
@@ -182,7 +183,7 @@ export function Recover() {
             </Button>
           ))}
         </p>
-        {!kinds.length && <p>この端末で登録できる手段がありません。サポートにお問い合わせください。</p>}
+        {!kinds.length && <p>{t("この端末で登録できる手段がありません。サポートにお問い合わせください。")}</p>}
       </Panel>
     );
   }

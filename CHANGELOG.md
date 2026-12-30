@@ -4,11 +4,13 @@
 
 ## 未公開
 
+- **変更**：本人の画面（`/account/`）と運営者の画面（`/console/`）が、ブラウザの言語に合わせて日本語か英語で出るようにした。今までは常に日本語だった。ログインの画面と同じく、どちらでもなければ英語（ADR 0167）
 - 読むだけの処理（イントロスペクション、UserInfo、認可の判定、一覧など）が、書き込みの順番を待たずに同時に進むようにした。インスタンスを足すと読み取りが速くなる。書き込みも、PostgreSQL との往復を減らして速くした（ADR 0166）
 - **変更**：メトリクス `iam_storage_transaction_wait_seconds`・`iam_storage_transaction_duration_seconds`・`iam_storage_transactions_in_flight` に、ラベル `kind`（`write`・`read`）を足した。アラートは [docs/prometheus-alerts.yaml](docs/prometheus-alerts.yaml) のものに替える
 - **変更**：保存先のポート（`port.Storage`・`entitlements.Store`）に、読むだけのトランザクション `View` を足した。アダプタを自分で作っているなら実装が要る
+- 設定の例（`iam.example.yaml`）の、監査ログの出力先・SMS・プッシュの書き方を直した。書いてあったとおりに `options:` の下に置くと、起動しなかった
 
-- OpenID Foundation の公式の適合試験を `conformance/` で動かせるようにし、見つかった不適合を直した（[docs/oidc-conformance.md](docs/oidc-conformance.md)、ADR 0167・0168）
+- OpenID Foundation の公式の適合試験を `conformance/` で動かせるようにし、見つかった不適合を直した（[docs/oidc-conformance.md](docs/oidc-conformance.md)、ADR 0168・0169）
 - PKCE を送れない RP を繋げるよう、機密の連携先ごとに PKCE の必須を外せるようにした（`pkce_optional`。既定は必須のまま）
 - ログイン画面から、ログインせずに連携先に戻れるようにした（`access_denied`）。ログイン画面のテンプレートを差し替えているなら、`{{.Cancel}}` のリンクを足すと出る
 - 使用済みの認可コードがもう一度来たら、そのコードから出したトークンも失効させ、監査ログに `oidc.code_reused` を残すようにした

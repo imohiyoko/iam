@@ -165,7 +165,7 @@ type pageData struct {
 	Account, Recover bool
 	// Reason はログイン中の人をここに送った理由（loginReason）。画面が最初に伝える。
 	Reason string
-	// Cancel は、連携先からの認可要求でここに来たとき、ログインをやめて連携先に戻る URL（ADR 0168）。
+	// Cancel は、連携先からの認可要求でここに来たとき、ログインをやめて連携先に戻る URL（ADR 0169）。
 	Cancel string
 }
 

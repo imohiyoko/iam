@@ -2083,7 +2083,7 @@ type ClientInput struct {
 	// 動いているときだけ true にできる。認証の無い連携先（`none`）は呼べない。省けば false
 	OrgListing *bool `json:"org_listing,omitempty"`
 
-	// PkceOptional PKCE の無い認可要求も受ける（ADR 0167）。PKCE に対応していない RP をつなぐときだけ true にする。機密の連携先だけで、
+	// PkceOptional PKCE の無い認可要求も受ける（ADR 0168）。PKCE に対応していない RP をつなぐときだけ true にする。機密の連携先だけで、
 	// `fapi2_security_profile` とは一緒に使えない。送ってきた `code_challenge` は、true でも必ず確かめる（S256 だけ）。省けば false
 	PkceOptional           *bool     `json:"pkce_optional,omitempty"`
 	PostLogoutRedirectUris *[]string `json:"post_logout_redirect_uris,omitempty"`

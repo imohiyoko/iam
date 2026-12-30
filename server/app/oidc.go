@@ -37,7 +37,7 @@ import (
 //	GET  /oauth2/keys                       JWKS（ML-DSA-65 と ES256）
 //	GET  /oauth2/authorize                  認可要求。ログインしていなければログイン画面へ
 //	GET  /oauth2/authorize/resume           ログイン画面から戻って認可コードを発行する
-//	GET  /oauth2/authorize/cancel           ログイン画面でやめて、連携先に access_denied で戻る（ADR 0168）
+//	GET  /oauth2/authorize/cancel           ログイン画面でやめて、連携先に access_denied で戻る（ADR 0169）
 //	POST /oauth2/token                      認可コードの交換、リフレッシュ、Token Exchange（RFC 8693。フィーチャー token_exchange）
 //	POST /oauth2/introspect                 イントロスペクション（RFC 7662。機密の連携先だけ）
 //	POST /oauth2/revoke                     失効（RFC 7009）
@@ -442,7 +442,7 @@ type opClient struct {
 	credentialScopes []string
 	// objectErr は扱わない request・request_uri（Request Object。OIDC Core 6）のエラー。戻り先を確かめてから Authorize が戻り先に返す。
 	objectErr error
-	// pushed は PAR で預かった認可要求の鍵（ADR 0168）。
+	// pushed は PAR で預かった認可要求の鍵（ADR 0169）。
 	pushed string
 }
 
@@ -690,7 +690,7 @@ func (s *oidcServer) authRequest(r *op.ClientRequest[oidc.AuthRequest]) (provide
 		return provider.AuthRequest{}, oidc.ErrInvalidRequest().WithDescription("response_mode is not supported")
 	}
 	// PKCE は S256 だけで、どの連携先にも求める（OAuth 2.0 Security BCP）。pkce_optional の機密の連携先だけは、まったく送らなくてもよい
-	// （ADR 0167）。片方だけ・S256 でないものは、外した連携先からでも断る。
+	// （ADR 0168）。片方だけ・S256 でないものは、外した連携先からでも断る。
 	if (d.CodeChallenge != "" || d.CodeChallengeMethod != "" || !s.pkceOptional(oc.c)) &&
 		(d.CodeChallengeMethod != oidc.CodeChallengeMethodS256 || !provider.ValidPKCEValue(d.CodeChallenge)) {
 		return provider.AuthRequest{}, oidc.ErrInvalidRequest().WithDescription("code_challenge with S256 is required")
@@ -833,7 +833,7 @@ func (s *oidcServer) complete(ctx context.Context, req provider.AuthRequest, au 
 		c.SelectedACR = v
 	}
 	if req.Pushed != "" {
-		// request_uri からは 1 回しか認可コードを出さない（ADR 0168）。
+		// request_uri からは 1 回しか認可コードを出さない（ADR 0169）。
 		err := s.a.flow.SpendPushed(ctx, req.Pushed)
 		if errors.Is(err, provider.ErrRequestURI) {
 			return nil, errRequestURI()
@@ -951,7 +951,7 @@ func (a *App) cancelURL(returnTo string) string {
 	return a.base + oidcCancel + "?" + q
 }
 
-// cancel はログインをやめた利用者を、access_denied で連携先に戻す（RFC 6749 4.1.2.1。ADR 0168）。
+// cancel はログインをやめた利用者を、access_denied で連携先に戻す（RFC 6749 4.1.2.1。ADR 0169）。
 func (s *oidcServer) cancel(w http.ResponseWriter, r *http.Request) {
 	req, rid, ok := s.held(w, r)
 	if !ok || !s.stillRegistered(w, r, req) {
@@ -1080,7 +1080,7 @@ func (s *oidcServer) authenticate(ctx context.Context, cc *op.ClientCredentials,
 	return cl, nil
 }
 
-// pkceOptional は PKCE の無い認可要求を受ける連携先か（ADR 0167）。公開クライアントと FAPI 2.0 の連携先には、設定にかかわらず求める。
+// pkceOptional は PKCE の無い認可要求を受ける連携先か（ADR 0168）。公開クライアントと FAPI 2.0 の連携先には、設定にかかわらず求める。
 func (s *oidcServer) pkceOptional(cl port.Client) bool {
 	return cl.PKCEOptional && cl.AuthMethod != port.ClientAuthNone && !s.fapi2(cl)
 }
@@ -1128,7 +1128,7 @@ func (s *oidcServer) CodeExchange(ctx context.Context, r *op.ClientRequest[oidc.
 	return tokenResponse(out), nil
 }
 
-// revokeReusedCode は、使えなかった認可コードが使用済みのものなら、そのコードから作った認可を失効させる（RFC 6749 4.1.2。ADR 0168）。
+// revokeReusedCode は、使えなかった認可コードが使用済みのものなら、そのコードから作った認可を失効させる（RFC 6749 4.1.2。ADR 0169）。
 func (s *oidcServer) revokeReusedCode(ctx context.Context, r *op.ClientRequest[oidc.AccessTokenRequest], cl port.Client) error {
 	grantID, err := s.a.flow.Spent(ctx, s.a.realm.ID, cl.PublicID, r.Data.Code, r.Data.RedirectURI, r.Data.CodeVerifier)
 	if err != nil || grantID == "" {

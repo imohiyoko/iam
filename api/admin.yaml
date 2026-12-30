@@ -5871,7 +5871,7 @@ components:
         pkce_optional:
           type: boolean
           description: |
-            PKCE の無い認可要求も受ける（ADR 0167）。PKCE に対応していない RP をつなぐときだけ true にする。機密の連携先だけで、
+            PKCE の無い認可要求も受ける（ADR 0168）。PKCE に対応していない RP をつなぐときだけ true にする。機密の連携先だけで、
             `fapi2_security_profile` とは一緒に使えない。送ってきた `code_challenge` は、true でも必ず確かめる（S256 だけ）。省けば false
     Client:
       type: object

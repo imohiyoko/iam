@@ -39,7 +39,7 @@ func testClients(t *testing.T, h Harness) {
 	b.OfflineAccess = true
 	// 入れる Org の一覧（ADR 0143）。
 	b.OrgListing = true
-	// PKCE の無い認可要求（ADR 0167）。
+	// PKCE の無い認可要求（ADR 0168）。
 	b.PKCEOptional = true
 	tx(t, s, func(ctx context.Context, tx port.Tx) error {
 		repo := tx.Clients()

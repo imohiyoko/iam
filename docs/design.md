@@ -612,8 +612,8 @@ GET・POST /v1/admin/terms-versions | POST …/{id}:retire | GET /v1/admin/users
   失効が `exp` まで届かない。Token Exchange のトークンは不透明のまま
 - ID トークンのクレーム：`sub`、`org_id`（Org オンのみ）、`amr`、`sid`、`email`（4.4）、`acr`（フィーチャー acr。11.15）。Group / Role は載せない
 - フィーチャー `standard_claims`（既定オフ。ADR 0127）なら、スコープ `profile`・`phone`・`address` で、カスタム属性に対応付けた標準クレーム（11.7）を ID トークンと UserInfo に載せる
-- リフレッシュトークンはローテーションし、再利用を検知したらファミリーごと失効。認可コードの使い回しでも、そのコードから出したトークンを失効させる（ADR 0168）
-- ログイン画面から、ログインせずに連携先に戻れる（`access_denied`。ADR 0168）
+- リフレッシュトークンはローテーションし、再利用を検知したらファミリーごと失効。認可コードの使い回しでも、そのコードから出したトークンを失効させる（ADR 0169）
+- ログイン画面から、ログインせずに連携先に戻れる（`access_denied`。ADR 0169）
 - フィーチャー `offline_access`（既定オフ。ADR 0126）なら、連携先ごとの `offline_access` で、`offline_access` のスコープを求めた認可を
   ログインの系列から切り離す。ログアウト・セッションの期限では失効せず、使うたびにユーザーの状態・認可に使った認証情報・連携先・Org を確かめる。
   無操作の期限（`oidc.offline_idle_ttl`、既定 30 日）と認可の寿命（`oidc.offline_max_ttl`、既定 365 日）で切れ、本人は連携先ごとに取り消せる
@@ -668,7 +668,7 @@ GET・POST /v1/admin/terms-versions | POST …/{id}:retire | GET /v1/admin/users
 ### 5.5 連携先
 
 - 当面はホスト先が管理 API で登録したファーストパーティのみ。同意画面なし、動的クライアント登録なし
-- 認可コードフローには PKCE（S256）を求める。機密の連携先は、連携先ごとに外せる（`pkce_optional`、既定 false。ADR 0167）。送ってきた PKCE は必ず確かめる
+- 認可コードフローには PKCE（S256）を求める。機密の連携先は、連携先ごとに外せる（`pkce_optional`、既定 false。ADR 0168）。送ってきた PKCE は必ず確かめる
 - 入力の限られた端末向けに、Device Authorization Grant を連携先ごとに許せる（フィーチャー `device_flow`。11.16）
 - 機密の連携先ごとに CIBA（poll・ping）を登録できる（フィーチャー `ciba`。11.19）
 - 将来のサードパーティ開放に備え `clients.trust_level` を持つ
@@ -753,7 +753,7 @@ ADR 0112。
 
 - PAR（RFC 9126。フィーチャー `par`、既定オフ）：`POST /oauth2/par` で連携先を token エンドポイントと同じ方法で認証し、
   authorize と同じ規則で確かめた認可要求を EphemeralStore に封をして預け、`request_uri`（既定 1 分、`oidc.par_request_uri_ttl`）を返す。
-  authorize の `request_uri` は、認可コードを出すまで何度でも開け、コードは 1 つだけ出す（ADR 0168）。預けたパラメーターだけを読む。連携先の登録か realm の設定
+  authorize の `request_uri` は、認可コードを出すまで何度でも開け、コードは 1 つだけ出す（ADR 0169）。預けたパラメーターだけを読む。連携先の登録か realm の設定
   （既定の realm は `realm.require_pushed_authorization_requests`）で、PAR を通らない認可要求を拒める
 - メタデータ：`/.well-known/oauth-authorization-server`（RFC 8414。Discovery と同じ内容）と `/.well-known/oauth-protected-resource`
   （RFC 9728。IAM 自身の UserInfo）。パスのある issuer（11.1）には `/.well-known/…/realms/{slug}` でも答える。UserInfo の `401` に

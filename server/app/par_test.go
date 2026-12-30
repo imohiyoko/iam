@@ -133,7 +133,7 @@ func TestPAR(t *testing.T) {
 	if w := l.oidcDo(t, "GET", authorize, nil, ""); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_request_uri") {
 		t.Fatalf("reuse: %d %s", w.Code, w.Body)
 	}
-	// 認可コードを出すまでは、同じ request_uri をもう一度開ける（ログイン画面の再読み込みなど。ADR 0168）。並行して開いた 2 つの
+	// 認可コードを出すまでは、同じ request_uri をもう一度開ける（ログイン画面の再読み込みなど。ADR 0169）。並行して開いた 2 つの
 	// ログインのうち、認可コードを受け取れるのは 1 つだけ。request_uri の期限はログイン画面で待つ間に切れてもよい。
 	_, out = p.push(t, nil)
 	authorize = oidcAuthorize + "?" + url.Values{"client_id": {p.clientID}, "request_uri": {out["request_uri"].(string)}}.Encode()

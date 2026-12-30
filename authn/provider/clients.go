@@ -108,7 +108,7 @@ type ClientInput struct {
 	OfflineAccess bool
 	// OrgListing は本人の入れる Org の一覧を読める（フィーチャー org。ADR 0143）。
 	OrgListing bool
-	// PKCEOptional は PKCE の無い認可要求も受ける（機密の連携先だけ。ADR 0167）。
+	// PKCEOptional は PKCE の無い認可要求も受ける（機密の連携先だけ。ADR 0168）。
 	PKCEOptional bool
 }
 

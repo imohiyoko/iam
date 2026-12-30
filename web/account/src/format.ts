@@ -1,6 +1,8 @@
+import { getLanguage } from "@imohiyoko/ui";
 import type { AccessHistoryEntry } from "./api";
+import { t } from "./i18n";
 
-const regions = new Intl.DisplayNames(["ja"], { type: "region", fallback: "code" });
+const regions = new Intl.DisplayNames([getLanguage().locale], { type: "region", fallback: "code" });
 
 /** 国の名前（JP → 日本）。分からなければコードのまま。 */
 export function countryName(code: string): string {
@@ -15,7 +17,7 @@ export function countryName(code: string): string {
 export function placeText(e: AccessHistoryEntry): string {
   if (!e.country) return "";
   const country = countryName(e.country);
-  return e.region ? `${country}（${e.region}）` : country;
+  return e.region ? t("{country}（{region}）", { country, region: e.region }) : country;
 }
 
 /** 回線：事業者の名前か AS 番号と、切り詰めた接続元。 */
@@ -25,8 +27,8 @@ export function networkText(e: AccessHistoryEntry): string {
 }
 
 export const KIND_LABELS: Record<AccessHistoryEntry["kind"], string> = {
-  login: "ログイン",
-  service: "サービスの利用",
-  anomaly: "普段と違う使われ方",
-  risk: "ほかのサービスからの知らせ",
+  login: t("ログイン"),
+  service: t("サービスの利用"),
+  anomaly: t("普段と違う使われ方"),
+  risk: t("ほかのサービスからの知らせ"),
 };
