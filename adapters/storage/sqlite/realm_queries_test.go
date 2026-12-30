@@ -55,6 +55,7 @@ var (
 	usedTable   = regexp.MustCompile(`(?:FROM|JOIN|UPDATE|INTO)\s+(\w+)`)
 	realmColumn = regexp.MustCompile(`\brealm_id\b`)
 	realmBound  = regexp.MustCompile(`\brealm_id\s*(?:=|IN)\s*\(?\s*(?:\?|@|sqlc\.(?:arg|narg|slice)\()`)
+	union       = regexp.MustCompile(`\bUNION\b`)
 	statement   = regexp.MustCompile(`(?m)^(?:CREATE TABLE|ALTER TABLE|DROP TABLE)`)
 )
 
@@ -113,15 +114,23 @@ func TestQueriesAreBoundToRealm(t *testing.T) {
 			head, body, _ := strings.Cut(q, "\n")
 			name, _, _ := strings.Cut(head, " ")
 			body = sqlComment.ReplaceAllString(body, "")
-			used := usedTable.FindAllStringSubmatch(body, -1)
-			if !slices.ContainsFunc(used, func(m []string) bool { return inRealm[m[1]] }) {
+			// UNION の枝は別々に読むので、枝ごとに確かめる（片方だけが絞っていても通さない）。
+			used, bound := false, true
+			for i, part := range union.Split(body, -1) {
+				if !slices.ContainsFunc(usedTable.FindAllStringSubmatch(part, -1), func(m []string) bool { return inRealm[m[1]] }) {
+					continue
+				}
+				used = true
+				if i == 0 && strings.HasPrefix(strings.TrimSpace(body), "INSERT") {
+					bound = bound && realmColumn.MatchString(part) // 入れる列に realm_id がある
+				} else {
+					bound = bound && realmBound.MatchString(part)
+				}
+			}
+			if !used {
 				continue
 			}
 			checked++
-			bound := realmBound.MatchString(body)
-			if strings.HasPrefix(strings.TrimSpace(body), "INSERT") {
-				bound = realmColumn.MatchString(body) // 入れる列に realm_id がある
-			}
 			_, listed := allRealmQueries[name]
 			delete(unused, name)
 			switch {

@@ -60,6 +60,21 @@ func TestDetectsWeakenedTests(t *testing.T) {
 	}
 }
 
+func TestDetectsFilesOutsideCI(t *testing.T) {
+	for _, name := range []string{"x/x_windows_test.go", "x/x.go"} {
+		root := repo(t, body)
+		if err := run(root, true); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(root, "x/x_test.go"), filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(root, false); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 func TestDetectsMissingRows(t *testing.T) {
 	root := repo(t, body)
 	b, _ := os.ReadFile(filepath.Join(root, docFile))

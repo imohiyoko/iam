@@ -13,7 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"go/ast"
-	"go/build/constraint"
+	"go/build"
 	"go/parser"
 	"go/printer"
 	"go/token"
@@ -140,7 +140,10 @@ func sums(root string, rows []invariant) ([]string, error) {
 	return out, nil
 }
 
-// testFuncs は dir のテストの関数と、その本体のハッシュ。ビルドの条件が付いたファイルは CI で動くとは限らないので数えない。
+// ci は CI の go test が読むファイルを選ぶ条件（Linux、タグなし）。//go:build と、_windows などのファイル名の両方を見る。
+var ci = build.Context{GOOS: "linux", GOARCH: "amd64", Compiler: "gc", CgoEnabled: true, ReleaseTags: build.Default.ReleaseTags}
+
+// testFuncs は dir のテストの関数と、その本体のハッシュ。CI で動かないファイルは数えない。
 // 契約テスト（storagetest）は普通のファイルにあるので、_test.go に限らない。
 func testFuncs(dir string) (map[string]string, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
@@ -152,6 +155,11 @@ func testFuncs(dir string) (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for _, name := range files {
+		if ok, err := ci.MatchFile(dir, filepath.Base(name)); err != nil {
+			return nil, err
+		} else if !ok {
+			continue
+		}
 		src, err := os.ReadFile(name) // #nosec G304 -- リポジトリの中のファイル
 		if err != nil {
 			return nil, err
@@ -162,12 +170,13 @@ func testFuncs(dir string) (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if constrained(src) {
-			continue
-		}
 		for _, d := range f.Decls {
 			fn, ok := d.(*ast.FuncDecl)
 			if !ok || fn.Recv != nil || !strings.HasPrefix(strings.ToLower(fn.Name.Name), "test") {
+				continue
+			}
+			// 大文字の Test は、_test.go に無ければ go test が動かさない。
+			if strings.HasPrefix(fn.Name.Name, "Test") && !strings.HasSuffix(name, "_test.go") {
 				continue
 			}
 			var b bytes.Buffer
@@ -178,17 +187,4 @@ func testFuncs(dir string) (map[string]string, error) {
 		}
 	}
 	return out, nil
-}
-
-func constrained(src []byte) bool {
-	for l := range strings.Lines(string(src)) {
-		l = strings.TrimSpace(l)
-		if strings.HasPrefix(l, "package ") {
-			return false
-		}
-		if constraint.IsGoBuild(l) {
-			return true
-		}
-	}
-	return false
 }

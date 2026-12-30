@@ -145,7 +145,7 @@ func TestSessionSecretNeverLogged(t *testing.T) {
 	l.do(t, l.a.PublicHandler(), "GET", "/v1/me", nil, "Authorization", "Bearer "+a)
 	l.do(t, l.a.PublicHandler(), "GET", "/v1/me", nil, "Cookie", sessionCookie+"="+a+"x") // 壊れた値
 	l.do(t, l.a.AdminHandler(), "GET", "/v1/admin/users", nil, "Authorization", "Bearer "+a)
-	if status, _ := l.mePost(t, a, "/v1/me/sessions:logout", nil); status >= 500 {
+	if status, _ := l.mePost(t, a, "/v1/logout", nil); status != 204 {
 		t.Fatalf("logout: %d", status)
 	}
 	if _, err := l.a.notifier.Flush(context.Background()); err != nil {

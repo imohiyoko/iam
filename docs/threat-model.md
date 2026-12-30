@@ -22,7 +22,7 @@
 | 公開 API（`server.public_addr`） | 誰でも送れる要求 | 無し。すべて疑う |
 | 管理 API（`server.admin_addr`） | 運営者とサービスアカウントの要求 | 内部のネットワークからだけ届く。届いても、認証と権限の確認は省かない |
 | メトリクス（`server.metrics_addr`） | Prometheus | 認証が無い。Prometheus からだけ届く |
-| リバースプロキシ | 接続元の IP、クライアント証明書のヘッダー | `server.trusted_proxies` に書いたアドレスだけを信じる |
+| リバースプロキシ | 接続元の IP、クライアント証明書のヘッダー | 接続元の IP は `server.trusted_proxies`、証明書のヘッダーは `server.client_certificates.proxies` に書いたアドレスから来たものだけを信じる |
 | 外部の IdP・LDAP・Kerberos | 本人の主張 | その IdP で本人であること。メールの一致では、既にいるユーザーに結び付けない |
 | 連携先（OIDC・SAML・WS-Federation） | 認可要求、戻り先 | 登録した戻り先とクライアントの認証だけ |
 | ホスト先のコード（フック、組み込み、プラグイン） | 判断の結果 | 同じプロセスで動くものは iam と同じだけ信じる |
