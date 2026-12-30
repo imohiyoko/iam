@@ -223,6 +223,8 @@ type MethodEnrollment struct {
 	Payload json.RawMessage
 	// Details はコアが登録の監査ログに足す詳細（ADR 0106）。個人情報と秘密を入れない。
 	Details map[string]any
+	// Changed は、知識の要素の秘密を、前と違うものに置き換えたこと（初めての設定と、同じものの入れ直しは偽。ADR 0164）。
+	Changed bool
 }
 
 // MethodAuditDetails は、方式が返すエラーのうち、失敗の監査ログに詳細を足したいもの（認証器のポリシーによる拒否など。ADR 0106）。

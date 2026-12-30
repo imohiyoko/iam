@@ -5481,6 +5481,14 @@ components:
             真なら予約としてだけ受ける。処理の時点で `starts_at` が無いか過ぎていれば、今から止めずに `400 start_in_past`
             （省略なら、過ぎた `starts_at` は今から）。
         ends_at: { type: string, format: date-time }
+        duration_seconds:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 315360000
+          description: >-
+            始まりからの長さ（秒。ADR 0164）。`ends_at` の代わりで、両方は渡せない（`400 invalid_period`）。どちらも無ければ無期限。
+            処理の時点から数えるので、呼び出し側との時計のずれに左右されない。
         external_ref: { type: string, maxLength: 200, description: 外部のシステム（課金など）の参照。冪等にする }
         scope: { $ref: '#/components/schemas/SuspensionScope' }
         self_release:
@@ -5489,7 +5497,8 @@ components:
           items: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
           description: >-
             本人が解除できるきっかけ（ADR 0130。ユーザーの停止だけ）。省略か空なら本人は解除できない。IAM が起こすのは
-            `request`（本人からの依頼）と `passkey_registered`。ほかの名前（`terms_accepted` など）は連携先が
+            `request`（本人からの依頼）、`passkey_registered`、`password_changed`（パスワードを前と違うものに変えた。パスワードだけで
+            ログインしたセッションでの変更は含まない。全体のロック中は復旧で変えるので、復旧で見ない `security_risk` に付ける）。ほかの名前（`terms_accepted` など）は連携先が
             `POST /v1/admin/users/{id}/lock-release-triggers` で知らせる。きっかけが起きると、停止より前に確認済みだった
             メールへ解除のリンク（通知 `lock_release`）を送る。
         effect:

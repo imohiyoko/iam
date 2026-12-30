@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"time"
 
 	accountstate "github.com/imohiyoko/iam/account/state"
 
@@ -211,6 +212,9 @@ func (s adminServer) outranksUser(ctx context.Context, tx port.Tx, p adminPrinci
 	return s.a.outranks(ctx, tx, p, sub.userID)
 }
 
+// maxSuspensionSeconds は長さで指定する停止の上限（10 年）。これより長いものは無期限か ends_at にする。
+const maxSuspensionSeconds = 10 * 365 * 24 * 60 * 60
+
 // suspend は運営者による停止（4.7）。成功なら 201（同じ external_ref の停止があれば 200）。
 func (s adminServer) suspend(ctx context.Context, body *adminapi.SuspendRequest, needOrg bool, resolve resolveFunc) (adminapi.Suspension, outcome, error) {
 	if body == nil {
@@ -224,6 +228,13 @@ func (s adminServer) suspend(ctx context.Context, body *adminapi.SuspendRequest,
 		return adminapi.Suspension{}, o, nil
 	}
 	in := account.Suspend{Category: body.Category, Reason: body.Reason, StartsAt: body.StartsAt, EndsAt: body.EndsAt}
+	if body.DurationSeconds != nil {
+		// 長さでの指定（ADR 0164）。処理の時点から数えるので、短いロックが時計のずれや送り直しで過ぎた期限にならない。
+		if body.EndsAt != nil || *body.DurationSeconds < 1 || *body.DurationSeconds > maxSuspensionSeconds {
+			return adminapi.Suspension{}, failed(http.StatusBadRequest, "invalid_period"), nil
+		}
+		in.Duration = time.Duration(*body.DurationSeconds) * time.Second
+	}
 	if body.Scheduled != nil {
 		in.Scheduled = *body.Scheduled
 	}

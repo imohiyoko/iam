@@ -39,6 +39,9 @@ const (
 	TriggerRequest = "request"
 	// TriggerPasskeyRegistered は passkey の登録。
 	TriggerPasskeyRegistered = "passkey_registered"
+	// TriggerPasswordChanged はパスワードを前と違うものに変えたこと（ADR 0164）。パスワードだけでログインしたセッションでの変更は
+	// 含まない（漏れたパスワードでも変えられるので、きっかけにしない）。
+	TriggerPasswordChanged = "password_changed"
 )
 
 // DefaultTTL はリンクの有効期間の既定。

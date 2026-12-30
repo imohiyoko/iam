@@ -9,6 +9,7 @@ import (
 
 	"github.com/imohiyoko/iam/authn/credential"
 	"github.com/imohiyoko/iam/authn/method"
+	pwm "github.com/imohiyoko/iam/authn/method/password"
 	"github.com/imohiyoko/iam/authn/session"
 	"github.com/imohiyoko/iam/server/publicapi"
 	"github.com/imohiyoko/iam/shared/errs"
@@ -374,6 +375,11 @@ func (s publicServer) CompleteEnrollCredential(ctx context.Context, req publicap
 		if en, err = s.a.credentials.EnrollComplete(ctx, tx, credential.EnrollInput{RealmID: s.a.realm.ID, UserID: au.PrincipalID,
 			Method: req.Method, FlowID: req.Body.FlowId, Payload: p, Actor: au.Actor(), RequestID: c.RequestID, KeepSession: au.SessionID}); err != nil {
 			return err
+		}
+		if en.Changed && req.Method == pwm.Name {
+			if err := s.a.passwordChanged(ctx, tx, au); err != nil {
+				return err
+			}
 		}
 		if codes, err = s.initialCodes(ctx, tx, au); err != nil || !upgrade {
 			return err
