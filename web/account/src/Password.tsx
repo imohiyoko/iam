@@ -4,8 +4,8 @@ import { StepForm } from "./StepForm";
 import { api, fail, type Methods } from "./api";
 
 interface FormProps {
-  close: () => void;
-  onChange: () => void;
+  onCancel?: () => void;
+  onDone: () => void;
   email: string | undefined;
 }
 
@@ -14,7 +14,8 @@ const Username = ({ email }: { email: string | undefined }) => (
   <input type="email" autoComplete="username" value={email ?? ""} readOnly hidden />
 );
 
-function SetForm({ close, onChange, email, hasPassword, minLength }: FormProps & { hasPassword: boolean; minLength: number }) {
+/** パスワードを決める。hasPassword なら、今のパスワードも確かめる。 */
+export function PasswordForm({ onCancel, onDone, email, hasPassword, minLength }: FormProps & { hasPassword: boolean; minLength: number }) {
   const toast = useToast();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -22,13 +23,12 @@ function SetForm({ close, onChange, email, hasPassword, minLength }: FormProps &
   return (
     <StepForm
       submitLabel={hasPassword ? "変更する" : "設定する"}
-      onCancel={close}
+      onCancel={onCancel}
       onSubmit={async () => {
         if (next !== again) fail("password_mismatch");
         await api("POST", "/me/password:set", { password: next, ...(hasPassword ? { current_password: current } : {}) });
         toast(hasPassword ? "パスワードを変更しました。" : "パスワードを設定しました。");
-        close();
-        onChange();
+        onDone();
       }}
     >
       <p>変えると、ほかの端末ではログアウトします。</p>
@@ -69,18 +69,17 @@ function SetForm({ close, onChange, email, hasPassword, minLength }: FormProps &
   );
 }
 
-function RemoveForm({ close, onChange, email }: FormProps) {
+function RemoveForm({ onCancel, onDone, email }: FormProps) {
   const toast = useToast();
   const [current, setCurrent] = useState("");
   return (
     <StepForm
       submitLabel="外す"
-      onCancel={close}
+      onCancel={onCancel}
       onSubmit={async () => {
         await api("POST", "/me/password:remove", { current_password: current });
         toast("パスワードを外しました。");
-        close();
-        onChange();
+        onDone();
       }}
     >
       <p>パスワードではログインできなくなり、ほかの端末ではログアウトします。</p>
@@ -131,7 +130,16 @@ export function Password({
             isDismissable={false}
           >
             {(close) => (
-              <SetForm close={close} onChange={onChange} email={email} hasPassword={Boolean(password)} minLength={minLength} />
+              <PasswordForm
+                onCancel={close}
+                onDone={() => {
+                  close();
+                  onChange();
+                }}
+                email={email}
+                hasPassword={Boolean(password)}
+                minLength={minLength}
+              />
             )}
           </Dialog>
           {password && (
@@ -144,7 +152,16 @@ export function Password({
               title="パスワードを外す"
               isDismissable={false}
             >
-              {(close) => <RemoveForm close={close} onChange={onChange} email={email} />}
+              {(close) => (
+                <RemoveForm
+                  onCancel={close}
+                  onDone={() => {
+                    close();
+                    onChange();
+                  }}
+                  email={email}
+                />
+              )}
             </Dialog>
           )}
         </span>

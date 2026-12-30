@@ -44,6 +44,8 @@ type texts struct {
 	PasskeyConfirm, UseTOTP string
 	// Password と、パスワードとメールのコードを切り替えるボタン（フィーチャー password）。
 	Password, UsePassword, UseCode string
+	// Recover は復旧への入口。
+	Recover string
 	// Messages は API のエラーのコードなどに対応する文言（JS が使う）。
 	Messages map[string]string
 }
@@ -58,6 +60,7 @@ var catalog = map[string]texts{
 		PasskeyRegister: "Register a passkey", PasskeySkip: "Not now", PasskeyConfirm: "Confirm with your passkey",
 		UseTOTP:  "Use a code from your authenticator app instead",
 		Password: "Password", UsePassword: "Sign in with a password", UseCode: "Get a code by email instead",
+		Recover: "Can't sign in?",
 		Messages: map[string]string{ // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 			"done": "You are signed in.", "linked": "The account is linked.", "warnings": "You are signed in. Please review your account security.",
 			"authentication_failed": "Sign-in failed. Please try again.", "invalid_email": "Enter a valid email address.",
@@ -86,6 +89,7 @@ var catalog = map[string]texts{
 		PasskeyRegister: "passkey を登録する", PasskeySkip: "あとで", PasskeyConfirm: "passkey で確認する",
 		UseTOTP:  "代わりに認証アプリのコードを使う",
 		Password: "パスワード", UsePassword: "パスワードでログイン", UseCode: "代わりにメールでコードを受け取る",
+		Recover: "ログインできないとき",
 		Messages: map[string]string{ // #nosec G101 -- 画面の文言（passkey の語を含む）で、秘密ではない
 			"done": "ログインしました。", "linked": "アカウントを連携しました。", "warnings": "ログインしました。アカウントの安全性を確認してください。",
 			"authentication_failed": "ログインできませんでした。もう一度お試しください。", "invalid_email": "正しいメールアドレスを入力してください。",
@@ -112,6 +116,8 @@ type hosted struct {
 	a      *App
 	tmpl   *template.Template
 	assets http.Handler
+	// accountUI は本人の画面がビルドされているか。
+	accountUI bool
 }
 
 // newHosted はテンプレートを読む。dir が空なら組み込みのものを使う。dir の login.html で差し替えられる。
@@ -137,7 +143,7 @@ func newHosted(a *App, dir string) (*hosted, error) {
 	if err := t.Execute(&bytes.Buffer{}, pageData{Lang: "en", T: catalog["en"], Messages: catalog["en"].Messages}); err != nil {
 		return nil, fmt.Errorf("hosted login template: %w", err)
 	}
-	return &hosted{a: a, tmpl: t, assets: http.StripPrefix("/login/assets/", http.FileServerFS(sub))}, nil
+	return &hosted{a: a, tmpl: t, assets: http.StripPrefix("/login/assets/", http.FileServerFS(sub)), accountUI: accountUIBuilt()}, nil
 }
 
 type pageData struct {
@@ -155,6 +161,8 @@ type pageData struct {
 	Passkey bool
 	// Password はメール + パスワードでログインできるか（フィーチャー password）。
 	Password bool
+	// Account は、2要素目の登録の続きを本人の画面（#/enroll）でできるか。Recover は復旧（#/recover）への入口を出すか（ADR 0163）。
+	Account, Recover bool
 	// Reason はログイン中の人をここに送った理由（loginReason）。画面が最初に伝える。
 	Reason string
 }
@@ -232,6 +240,8 @@ func (h *hosted) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	l := lang(r)
 	d.Lang, d.Page, d.Base, d.T, d.Messages, d.ReturnTo = l, page, h.a.base, catalog[l], catalog[l].Messages, safeReturnTo(r.URL.Query().Get("return_to"))
 	d.Passkey, d.Password = h.a.passkey() != nil, h.a.availableMethods().Password
+	d.Account = h.accountUI
+	d.Recover = h.accountUI && (h.a.recoveryAllows(recoveryByEmail) || h.a.recoveryAllows(recoveryByCode))
 	if page == "login" {
 		d.Reason = loginReason(r)
 		var err error
