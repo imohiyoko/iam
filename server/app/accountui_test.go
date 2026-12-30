@@ -69,11 +69,11 @@ func TestAccountUIFiles(t *testing.T) {
 	}
 }
 
-// 履歴のフィーチャーが動いていなければ画面は 404。ログインへの入口は残す。
-func TestAccountUIFeatureOff(t *testing.T) {
+// 認証手段の管理（ADR 0162）はいつも使えるので、ほかのフィーチャーが動いていなくても画面を配る。
+func TestAccountUIWithoutFeatures(t *testing.T) {
 	l := newLoginEnv(t)
 	h := l.a.PublicHandler()
-	if w := l.do(t, h, "GET", "/account/", nil); w.Code != 404 {
+	if w := l.do(t, loadAccountUI(l.a, fstest.MapFS{"index.html": {Data: []byte("x")}}), "GET", "/account/", nil); w.Code != 200 {
 		t.Fatalf("GET /account/: %d", w.Code)
 	}
 	if w := l.do(t, h, "GET", "/auth/login?return_to=/account/", nil); w.Code != http.StatusSeeOther {
@@ -86,10 +86,12 @@ func TestAccountUIAuthLogin(t *testing.T) {
 	l := newHistoryEnv(t, nil, nil)
 	h := l.a.PublicHandler()
 	for q, want := range map[string]string{
-		"?return_to=%2Faccount%2F%23%2Factivity": "/login?return_to=%2Faccount%2F%23%2Factivity",
-		"?return_to=%2F%2Fevil.example":          "/login",
-		"?return_to=https%3A%2F%2Fevil.example":  "/login",
-		"":                                       "/login",
+		"?return_to=%2Faccount%2F%23%2Factivity":           "/login?return_to=%2Faccount%2F%23%2Factivity",
+		"?return_to=%2F%2Fevil.example":                    "/login",
+		"?return_to=https%3A%2F%2Fevil.example":            "/login",
+		"?return_to=%2Faccount%2F&reason=passkey_required": "/login?reason=passkey_required&return_to=%2Faccount%2F",
+		"?reason=nope": "/login",
+		"":             "/login",
 	} {
 		w := l.do(t, h, "GET", "/auth/login"+q, nil)
 		if w.Code != http.StatusSeeOther || w.Header().Get("Location") != want {

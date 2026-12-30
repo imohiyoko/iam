@@ -1,5 +1,5 @@
 // IAM の公開 API の呼び出し。画面は API を呼ぶだけで、判定（ログイン・本人か）は IAM がする（ADR 0144）。
-import { ApiError, createClient, type Page } from "@imohiyoko/ui";
+import { ApiError, createClient, query, type Page } from "@imohiyoko/ui";
 
 /**
  * realm を /realms/{slug} で指すときの接頭辞（ADR 0083）。画面は {base}/account/ で配るので、そこから求める。
@@ -8,12 +8,35 @@ import { ApiError, createClient, type Page } from "@imohiyoko/ui";
 // 末尾の /account/ だけを外す（realm の名前が account でも、途中のものは残す）
 export const base = location.pathname.replace(/\/account\/?$/, "");
 
-/** ログインの画面へ送る。戻り先は今の画面。IAM の /auth/login がホスト型のログイン画面に回す。 */
-function toLogin(): Promise<never> {
+/**
+ * ログインの画面へ送る。戻り先は今の画面。IAM の /auth/login がホスト型のログイン画面に回す。
+ * ログイン中の人にもう一度求めるときは、reason（API のコード）を渡し、ログインの画面で理由を伝える。
+ */
+function toLogin(reason?: string): Promise<never> {
   location.assign(
-    base + "/auth/login?return_to=" + encodeURIComponent(location.pathname + location.search + location.hash),
+    base + "/auth/login" + query({ return_to: location.pathname + location.search + location.hash, reason }),
   );
   return new Promise<never>(() => {});
+}
+
+/** コードの照合に失敗したときも 401 を返す API。ログイン切れと見分ける。 */
+const VERIFY_PATHS = ["/v1/me/emails:verify", "/v1/me/totp:confirm", "/v1/me/passkeys:finish"];
+
+const failure = (status: number, code: string) =>
+  new Response(JSON.stringify({ reasons: [code] }), { status, headers: { "Content-Type": "application/json" } });
+
+/** 401 を見分ける：もう一度のログイン（理由つき）、コードの違い、ログイン切れ（そのまま返す）。 */
+async function unauthorized(input: RequestInfo | URL, r: Response): Promise<Response> {
+  const body = (await r
+    .clone()
+    .json()
+    .catch(() => null)) as { error?: string } | null;
+  if (body?.error === "reauthentication_required" || body?.error === "passkey_required") return toLogin(body.error);
+  if (VERIFY_PATHS.some((p) => input === base + p)) {
+    const me = await fetch(base + "/v1/me");
+    if (me.ok) return failure(400, "verification_failed");
+  }
+  return r;
 }
 
 /**
@@ -22,7 +45,8 @@ function toLogin(): Promise<never> {
  */
 async function iamFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const r = await fetch(input, init);
-  if (r.ok || r.status === 401) return r;
+  if (r.ok) return r;
+  if (r.status === 401) return unauthorized(input, r);
   const body = (await r
     .clone()
     .json()
@@ -34,18 +58,46 @@ async function iamFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
   });
 }
 
+const reasons: Record<string, string> = {
+  not_found: "この操作は今は使えません。",
+  older_credential_required:
+    "この操作には、そのログインより前から持っていた認証手段（passkey など）でログインし直す必要があります。",
+  own_session: "今使っているブラウザのログインは「自分ではない」にできません。",
+  already_answered: "この知らせにはもう答えています。",
+  rate_limited: "回数の上限に達しました。しばらくしてからもう一度試してください。",
+  terms_not_current: "新しい版が出ています。今の版を読み直してください。",
+  superseded: "同じサービスからもっと新しい知らせが届いています。新しい方に答えてください。",
+  verification_failed: "確かめられませんでした。コードが違うか、期限が切れています。",
+  invalid_email: "正しいメールアドレスを入力してください。",
+  email_exists: "このメールアドレスは使えません。すでに登録されています。",
+  verification_method_disabled: "メールアドレスの追加は、今は使えません。",
+  primary_email: "主なメールアドレスは消せません。先に別のアドレスを主にしてください。",
+  last_email: "最後の確認済みのメールアドレスは消せません。",
+  email_unverified: "確認の済んでいないメールアドレスは主にできません。",
+  email_bound_to_membership: "このメールアドレスは所属している会社で使っているので、消せません。",
+  last_method: "最後のログインの手段なので外せません。先に別の手段を足してください。",
+  passkey_exists: "この passkey はもう登録されています。",
+  passkey_revoked: "この passkey は前に無効にしたので、もう一度は登録できません。新しく作り直してください。",
+  passkey_not_allowed: "この種類の passkey は、ここでは使えません。",
+  passkey_failed: "passkey を作れませんでした。取りやめたか、この端末ではもう登録済みです。",
+  invalid_name: "名前は 1〜64 文字で入力してください。",
+  totp_exists: "認証アプリはもう登録されています。替えるときは、先に今のものを外してください。",
+  password_too_short: "パスワードが短すぎます。",
+  password_too_long: "パスワードが長すぎます。128 文字までにしてください。",
+  password_breached: "このパスワードは、ほかのサービスから漏れたものの一覧にあります。別のものにしてください。",
+  password_mismatch: "新しいパスワードが 2 つの欄で違います。",
+  current_password_mismatch: "今のパスワードが違います。",
+  password_changed: "別のところでパスワードが変わりました。画面を読み込み直してください。",
+};
+
+/** 画面の中で分かった失敗を、API の失敗と同じ形にする（部品が理由を出せるように）。 */
+export function fail(code: string): never {
+  throw new ApiError(400, { reasons: [code] }, { reasons });
+}
+
 export const api = createClient(base + "/v1", {
-  reasons: {
-    not_found: "この操作は今は使えません。",
-    older_credential_required:
-      "この操作には、そのログインより前から持っていた認証手段（passkey など）でログインし直す必要があります。",
-    own_session: "今使っているブラウザのログインは「自分ではない」にできません。",
-    already_answered: "この知らせにはもう答えています。",
-    rate_limited: "回数の上限に達しました。しばらくしてからもう一度試してください。",
-    terms_not_current: "新しい版が出ています。今の版を読み直してください。",
-    superseded: "同じサービスからもっと新しい知らせが届いています。新しい方に答えてください。",
-  },
-  onUnauthorized: toLogin,
+  reasons,
+  onUnauthorized: () => toLogin(),
   fetch: iamFetch,
 });
 
@@ -132,6 +184,43 @@ export interface DataExport {
   generated_at: string;
   user_id: string;
   sections: Record<string, unknown>;
+}
+
+/** GET /v1/me/methods（api/public.yaml）。 */
+export interface Methods {
+  available: {
+    email: boolean;
+    passkey: boolean;
+    totp: boolean;
+    password: boolean;
+    password_min_length?: number;
+    recovery_codes: boolean;
+  };
+  emails: MyEmail[];
+  identities: { id: string; connection: string; created_at: string }[];
+  passkeys: MyPasskey[];
+  totp: { id: string; created_at: string }[];
+  credentials: { id: string; method: string; created_at: string; last_used_at?: string }[];
+  password?: { created_at: string };
+  recovery_codes_remaining: number;
+}
+
+export interface MyEmail {
+  id: string;
+  /** 最小化モードでは空。 */
+  email: string;
+  primary: boolean;
+  verified: boolean;
+  created_at: string;
+}
+
+export interface MyPasskey {
+  id: string;
+  name: string;
+  created_at: string;
+  last_used_at?: string;
+  /** 同期される passkey か。 */
+  backup_eligible: boolean;
 }
 
 /** フィーチャーが動いていない（404）かを返す。 */

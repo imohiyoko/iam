@@ -13,9 +13,10 @@ import (
 // 本人の画面（ADR 0144）。web/account を imohiyoko-ui でビルドしたものを accountweb に置き、ここで配る。
 // 画面は公開 API（/v1/me/…）を同じオリジンから Cookie で呼ぶだけで、ログインと本人の判定は API がする。
 //
-//	GET /account/             画面（index.html）。見せるもの（access_history・terms・data_export）がどれも動いていなければ 404
+//	GET /account/             画面（index.html）。認証手段の管理（ADR 0162）はいつもあり、ほかは動いているフィーチャーの分だけ出す
 //	GET /account/assets/{f}   ビルドした JS・CSS
-//	GET /auth/login?return_to=…  画面がログイン切れ（401）で送る先（imohiyoko-ui の決まり）。ホスト型のログイン画面に回す
+//	GET /auth/login?return_to=…  画面がログイン切れ（401）で送る先（imohiyoko-ui の決まり）。ホスト型のログイン画面に回す。
+//	                             ログイン中の人にもう一度求めるときは、reason で理由を渡す
 //
 // ビルドしたファイルはコミットしない。Node でビルドせずに go build したバイナリでは、画面は 503 で「ビルドされていない」と返す。
 
@@ -80,17 +81,20 @@ func (u *accountUI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == authLoginPath {
-		to := u.a.base + "/login"
+		q := url.Values{}
 		if rt := safeReturnTo(r.URL.Query().Get("return_to")); rt != "" {
-			to += "?return_to=" + url.QueryEscape(rt)
+			q.Set("return_to", rt)
+		}
+		if reason := loginReason(r); reason != "" {
+			q.Set("reason", reason)
+		}
+		to := u.a.base + "/login"
+		if len(q) > 0 {
+			to += "?" + q.Encode()
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		// #nosec G710 -- 戻り先は safeReturnTo で同じオリジンのパスに限ったもの。送り先は自分のログイン画面
 		http.Redirect(w, r, to, http.StatusSeeOther)
-		return
-	}
-	if u.a.accessHistory == nil && u.a.terms == nil && u.a.exportLimit == nil {
-		http.NotFound(w, r)
 		return
 	}
 	if r.URL.Path == "/account" {

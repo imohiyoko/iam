@@ -95,6 +95,9 @@ func (m *Method) params() Params {
 	return m.Params
 }
 
+// MinimumLength は効いている最低長（画面が入力の前に伝える）。
+func (m *Method) MinimumLength() int { return m.minLength() }
+
 func (m *Method) minLength() int {
 	if m.MinLength <= 0 {
 		return MinLength
