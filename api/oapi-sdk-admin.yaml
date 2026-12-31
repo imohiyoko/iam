@@ -1,0 +1,4 @@
+package: admin
+output: ../sdk/admin/models.gen.go
+generate:
+  models: true

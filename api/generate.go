@@ -3,3 +3,4 @@ package api
 
 //go:generate oapi-codegen -config oapi-public.yaml public.yaml
 //go:generate oapi-codegen -config oapi-admin.yaml admin.yaml
+//go:generate oapi-codegen -config oapi-sdk-admin.yaml admin.yaml

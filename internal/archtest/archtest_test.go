@@ -5,6 +5,7 @@
 //   - shared は authn、authz を import しない
 //   - account/state（アカウントが使えるかの判定）は shared だけに依存し、authz・shared は account を import しない（ADR 0129）
 //   - entitlements と IAM のモジュール（authn、account、authz）は互いを import しない（ADR 0131）
+//   - sdk は iam のほかのパッケージを import しない（ADR 0170）
 package archtest
 
 import (
@@ -21,6 +22,9 @@ import (
 
 const module = "github.com/imohiyoko/iam/"
 
+// others は「from の外のすべて」。
+const others = "*"
+
 // rules は「from 以下のパッケージは forbidden 以下を import してはならない」。
 // テスト（_test.go）は参照実装を使えるよう、internal/testkit だけを例外にする（design.md 12章）。
 var rules = []struct {
@@ -33,6 +37,8 @@ var rules = []struct {
 	{"account/state", []string{"adapters", "server", "cmd", "authn", "authz", "entitlements", "internal/testkit"}},
 	// entitlements は IAM の外の領域で、IAM のモジュールを import しない。受け渡しは ID とイベントだけ（ADR 0131）。
 	{"entitlements", []string{"adapters", "server", "cmd", "authn", "authz", "account", "internal/testkit"}},
+	// SDK は使う側のプログラムに入るので、iam の中身を持ち込まない。型は API の定義から作る（ADR 0170）。
+	{"sdk", []string{others}},
 }
 
 // testAllowed は _test.go が例外として import してよいもの。
@@ -80,7 +86,7 @@ func TestModuleBoundaries(t *testing.T) {
 					continue
 				}
 				for _, bad := range r.forbidden {
-					if under(target, bad) {
+					if under(target, bad) || bad == others && !under(target, r.from) {
 						t.Errorf("%s imports %s (%s/ must not import %s/)", filepath.ToSlash(rel), p, r.from, bad)
 					}
 				}

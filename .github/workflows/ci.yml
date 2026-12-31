@@ -64,7 +64,7 @@ jobs:
           cache-dependency-path: "**/go.sum"
       - name: breaking changes (VERSIONING.md)
         run: |
-          go run github.com/imohiyoko/imohiyoko-go/cmd/breaking -openapi api/public.yaml,api/admin.yaml
+          go run github.com/imohiyoko/imohiyoko-go/cmd/breaking -openapi api/public.yaml,api/admin.yaml -go github.com/imohiyoko/iam/sdk/...
           go run ./scripts/contracts -base HEAD^
       - name: sqlc
         working-directory: adapters/storage/sqlite
@@ -79,6 +79,7 @@ jobs:
         run: |
           go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.1 -config oapi-public.yaml public.yaml
           go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.1 -config oapi-admin.yaml admin.yaml
+          go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.1 -config oapi-sdk-admin.yaml admin.yaml
       - name: diff
         run: |
           git add -N .
