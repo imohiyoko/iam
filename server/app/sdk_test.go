@@ -39,7 +39,8 @@ func sdkEnv(t *testing.T, l *loginEnv, owner string) (c *admin.API, base string)
 
 func sdkFeatures() []string {
 	return []string{feature.ServiceAccounts, feature.ResourceIndicators, feature.SAMLIdP, feature.WSFed, feature.CustomAttributes, feature.WorkloadIdentity,
-		feature.EventSubscriptions, feature.Org, feature.MultiRealm, feature.TokenExchange, feature.PersonalAccessTokens, feature.OrgManagedUsers}
+		feature.EventSubscriptions, feature.Org, feature.MultiRealm, feature.TokenExchange, feature.PersonalAccessTokens, feature.OrgManagedUsers,
+		feature.OrgLoginPolicy, feature.ACR, feature.PasskeyAttestation}
 }
 
 func noDiff[In, Out any](t *testing.T, r admin.Resource[In, Out], when string, want In, have Out) {
@@ -127,12 +128,12 @@ func TestSDKResources(t *testing.T) {
 		admin.RoleInput{Name: "helpdesk", Permissions: []string{"users:read", "groups:manage"}},
 		admin.RoleInput{Name: "helpdesk2", Permissions: []string{"users:read"}})
 	lifecycle(t, "role bindings", c.RoleBindings(),
-		admin.RoleBindingInput{Role: role.RealmSupport, PrincipalType: "service_account", PrincipalId: sa.Id, Condition: &map[string]any{"auth_within": 300}})
-	lifecycle(t, "groups", c.Groups(), admin.GroupInput{Name: "ops"}, admin.GroupInput{Name: "ops2"})
+		admin.RoleBindingInput{Role: role.RealmSupport, PrincipalType: "service_account", PrincipalId: sa.Id, Condition: &map[string]any{"auth_within": 300, "attested": false}})
+	lifecycle(t, "groups", c.Groups(), admin.GroupInput{Name: " ops "}, admin.GroupInput{Name: "ops2"})
 	lifecycle(t, "attributes", c.Attributes(),
 		admin.AttributeDefInput{Key: "department", Type: "string"},
 		admin.AttributeDefInput{Key: "department", Type: "string", MaxLength: new(8), InToken: new(true)},
-		admin.AttributeDefInput{Key: "department", Type: "string"})
+		admin.AttributeDefInput{Key: "department", Type: "string", MaxLength: new(0)})
 	lifecycle(t, "enum attributes", c.Attributes(), admin.AttributeDefInput{Key: "tier", Type: "enum", Values: &[]string{"silver", "gold"}, Encrypted: new(true)})
 	lifecycle(t, "service accounts", c.ServiceAccounts(), admin.ServiceAccountInput{Name: "ci"})
 	lifecycle(t, "connections", c.Connections(),
@@ -160,7 +161,8 @@ func TestSDKResources(t *testing.T) {
 	lifecycle(t, "workload identity", c.WorkloadIdentityProviders(),
 		admin.WorkloadIdentityProviderInput{Name: "GitHub", Issuer: wifIssuer, Audiences: []string{"https://iam.example"}},
 		admin.WorkloadIdentityProviderInput{Name: "GitHub", Issuer: wifIssuer, Audiences: []string{"https://iam.example"}, Disabled: new(true), MaxTokenLifetime: new(600),
-			Algorithms: &[]admin.WorkloadIdentityProviderInputAlgorithms{"ES256"}})
+			Algorithms: &[]admin.WorkloadIdentityProviderInputAlgorithms{"ES256"}},
+		admin.WorkloadIdentityProviderInput{Name: "GitHub", Issuer: wifIssuer, Audiences: []string{"https://iam.example"}, Algorithms: &[]admin.WorkloadIdentityProviderInputAlgorithms{}})
 	wif, err := c.WorkloadIdentityProviders().Create(ctx, admin.WorkloadIdentityProviderInput{Name: "GitHub", Issuer: wifIssuer, Audiences: []string{"https://iam.example"}})
 	if err != nil {
 		t.Fatal(err)
@@ -193,13 +195,21 @@ func TestSDKResources(t *testing.T) {
 		if _, err := c.Orgs().Update(ctx, ids[0], admin.OrgInput{Name: "Renamed"}); !errors.Is(err, errors.ErrUnsupported) {
 			t.Fatalf("update: %v", err)
 		}
-		lifecycle(t, "domains", c.OrgDomains(ids[0]), admin.OrgDomainInput{Domain: "acme.example"})
+		lifecycle(t, "domains", c.OrgDomains(ids[0]), admin.OrgDomainInput{Domain: "Acme.example."})
 
 		s := c.OrgSettings(ids[0])
-		want := admin.OrgSettings{IdleTimeoutSeconds: new(int64(600))}
-		for i, outcome := range []admin.Outcome{admin.Updated, admin.Unchanged} {
-			if _, o, err := s.Ensure(ctx, want); err != nil || o != outcome {
-				t.Fatalf("settings %d: %s %v", i, o, err)
+		for n, want := range []admin.OrgSettings{
+			{IdleTimeoutSeconds: new(int64(600))},
+			{LoginPolicy: &admin.OrgLoginPolicy{MinAal: new(2)}},
+			{LoginPolicy: &admin.OrgLoginPolicy{RequireSso: new(false), IpAllowlist: &[]string{"192.0.2.7/24", "::ffff:198.51.100.0/120"},
+				MembershipEmailDomains: &[]string{"B.example", "a.example"}, Passkey: &admin.PasskeyPolicy{RequireAttestation: new(false), MinCertificationLevel: new(admin.PasskeyPolicyMinCertificationLevel("L1"))}},
+				Requirements: &map[string]map[string]any{"app.payment:send": {"any": []any{map[string]any{"factors_at_least": 2, "attested": false}, map[string]any{"auth_within": 60}}}}},
+			{LoginPolicy: &admin.OrgLoginPolicy{RequirePasskey: new(false)}},
+		} {
+			for i, outcome := range []admin.Outcome{admin.Updated, admin.Unchanged} {
+				if _, o, err := s.Ensure(ctx, want); err != nil || o != outcome {
+					t.Fatalf("settings %d-%d: %s %v", n, i, o, err)
+				}
 			}
 		}
 
@@ -234,6 +244,9 @@ func TestSDKResources(t *testing.T) {
 		}
 		if err := c.Orgs().Delete(ctx, ids[2]); err != nil {
 			t.Fatalf("delete twice: %v", err)
+		}
+		if _, _, err := c.Orgs().Ensure(ctx, func(o admin.Org) bool { return o.Id == ids[2] }, admin.OrgInput{Name: "Acme", OwnerId: boss}); !errors.Is(err, admin.ErrDeleting) {
+			t.Fatalf("ensure a scheduled org: %v", err)
 		}
 	})
 
@@ -321,6 +334,21 @@ func TestSDKResources(t *testing.T) {
 			out, o, err := c.Realms().Ensure(ctx, slug, want)
 			if err != nil || o != outcome || out.Settings.Timezone != "Asia/Tokyo" {
 				t.Fatalf("ensure %d: %+v %s %v", i, out, o, err)
+			}
+		}
+		// 認証器のポリシーは丸ごと置き換わる。空にすれば消える。
+		for n, p := range []admin.PasskeyPolicy{{RequireAttestation: new(true), MinCertificationLevel: new(admin.PasskeyPolicyMinCertificationLevel("L1"))}, {RequireAttestation: new(true)}, {}} {
+			want.Settings = &admin.RealmSettings{PasskeyPolicy: &p}
+			for i, outcome := range []admin.Outcome{admin.Updated, admin.Unchanged} {
+				if _, o, err := c.Realms().Ensure(ctx, slug, want); err != nil || o != outcome {
+					t.Fatalf("passkey policy %d-%d: %s %v", n, i, o, err)
+				}
+			}
+		}
+		want.Settings, want.Hosts = nil, &[]string{"ACME.example.com"}
+		for i, outcome := range []admin.Outcome{admin.Updated, admin.Unchanged} {
+			if _, o, err := c.Realms().Ensure(ctx, slug, want); err != nil || o != outcome {
+				t.Fatalf("hosts %d: %s %v", i, o, err)
 			}
 		}
 		if err := c.Realms().Delete(ctx, out.Id); !errors.Is(err, errors.ErrUnsupported) {

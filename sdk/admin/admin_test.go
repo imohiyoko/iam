@@ -169,6 +169,68 @@ func TestTokenEndpointIsRetried(t *testing.T) {
 	}
 }
 
+// 1 回ごとの時間切れはやり直し、呼び出し側の期限が切れたらやり直さない。
+func TestTimeouts(t *testing.T) {
+	var n atomic.Int32
+	stall := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if n.Add(1) == 1 {
+			<-stall
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	defer close(stall)
+	a, err := New(Config{BaseURL: srv.URL, Auth: APIKey("k"), HTTPClient: &http.Client{Timeout: 100 * time.Millisecond}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.sleep = func(context.Context, time.Duration) error { return nil }
+	if err := a.Do(context.Background(), "GET", "/v1/x", nil, nil); err != nil || n.Load() != 2 {
+		t.Fatalf("%d calls, %v", n.Load(), err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := a.Do(ctx, "GET", "/v1/x", nil, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled: %v", err)
+	}
+}
+
+// トークンの取得は分け合い、待つ側は自分の期限でやめられる。始めた側がやめても、ほかは続けられる。
+func TestTokenFetchIsShared(t *testing.T) {
+	var issued atomic.Int32
+	started, release := make(chan struct{}), make(chan struct{})
+	a, _ := testAPI(t, ClientCredentials("sva_1", "s"), func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/admin/token" {
+			issued.Add(1)
+			close(started)
+			<-release
+			_, _ = w.Write([]byte(`{"access_token":"t","expires_in":600}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	})
+	call := func(ctx context.Context) error { return a.Do(ctx, "GET", "/v1/x", nil, nil) }
+	first, cancel := context.WithCancel(context.Background())
+	gaveUp, done := make(chan error, 1), make(chan error, 1)
+	go func() { gaveUp <- call(first) }()
+	<-started
+	cancel()
+	if err := <-gaveUp; !errors.Is(err, context.Canceled) {
+		t.Fatalf("first: %v", err)
+	}
+	short, cancelShort := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancelShort()
+	if err := call(short); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("waiter: %v", err)
+	}
+	go func() { done <- call(context.Background()) }()
+	close(release)
+	if err := <-done; err != nil || issued.Load() != 1 {
+		t.Fatalf("shared: %d tokens, %v", issued.Load(), err)
+	}
+}
+
 func TestUpdateDoesNotClearSecrets(t *testing.T) {
 	var body string
 	a, _ := testAPI(t, APIKey("k"), func(w http.ResponseWriter, r *http.Request) {
@@ -275,7 +337,10 @@ func TestSecretsAreNotPrinted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, s := range []string{fmt.Sprintf("%v %+v %#v", cfg, cfg, cfg), fmt.Sprintf("%v %+v %#v", a, a, a)} {
+		if e, ok := auth.(*exchanged); ok {
+			e.value = "s3cret-token"
+		}
+		for _, s := range []string{fmt.Sprintf("%v %+v %#v", cfg, cfg, cfg), fmt.Sprintf("%v %+v %#v", auth, auth, auth), fmt.Sprintf("%v %+v %#v", a, a, a)} {
 			if strings.Contains(s, "s3cret") {
 				t.Fatalf("printed: %s", s)
 			}

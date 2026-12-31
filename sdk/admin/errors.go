@@ -11,6 +11,8 @@ var (
 	ErrReplace = errors.New("iam: 作り直さないと変えられない項目があります")
 	// ErrAmbiguous は、Ensure の条件に合うものが 2 つ以上あること。
 	ErrAmbiguous = errors.New("iam: 条件に合うものが 2 つ以上あります")
+	// ErrDeleting は、合うものの削除が予約されていること。続けて使うなら、先に予約を取り消す。
+	ErrDeleting = errors.New("iam: 削除が予約されています")
 )
 
 // APIError は管理 API が返した失敗。

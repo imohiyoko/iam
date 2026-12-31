@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
+	"maps"
 	"net/http"
+	"net/netip"
 	"strings"
 )
 
@@ -32,7 +34,8 @@ func (a *API) Roles() Resource[RoleInput, Role] {
 
 // RoleBindings はロールの付与。変更の口が無いので、変えるときは作り直す。
 func (a *API) RoleBindings() Resource[RoleBindingInput, RoleBinding] {
-	return Resource[RoleBindingInput, RoleBinding]{api: a, spec: spec{name: "ロールの付与", path: "/v1/admin/role-bindings", list: "bindings", id: "id", noGet: true}}
+	return Resource[RoleBindingInput, RoleBinding]{api: a, spec: spec{name: "ロールの付与", path: "/v1/admin/role-bindings", list: "bindings", id: "id", noGet: true,
+		rules: rules{normalize: func(m map[string]any) { pruneCondition(m["condition"]) }}}}
 }
 
 // Groups は realm の Group。
@@ -74,14 +77,16 @@ func (a *API) RemoveGroupMember(ctx context.Context, groupID, principalType, pri
 // Delete は削除の予約で、猶予の期間が過ぎるまでは Get で取れる（`deletion_scheduled_at` が入る）。
 func (a *API) Orgs() Resource[OrgInput, Org] {
 	return Resource[OrgInput, Org]{api: a, spec: spec{name: "Org", path: "/v1/admin/orgs", list: "orgs", id: "id", deleting: "deletion_scheduled",
-		rules: rules{writeOnly: []string{"owner_id"}},
-		gone:  func(m map[string]any) bool { return m["deleted_at"] != nil }}}
+		rules:   rules{writeOnly: []string{"owner_id"}},
+		gone:    func(m map[string]any) bool { return m["deleted_at"] != nil },
+		pending: func(m map[string]any) bool { return m["deletion_scheduled_at"] != nil }}}
 }
 
 // OrgDomains は orgID の Org のドメイン。所有の証明（DNS の TXT）は、応答の txt_name・txt_value を置いてから Do で `:verify` を呼ぶ。
 func (a *API) OrgDomains(orgID string) Resource[OrgDomainInput, OrgDomain] {
 	return Resource[OrgDomainInput, OrgDomain]{api: a, err: check(orgID),
-		spec: spec{name: "Org のドメイン", path: "/v1/admin/orgs/" + orgID + "/domains", list: "domains", id: "id", noGet: true}}
+		spec: spec{name: "Org のドメイン", path: "/v1/admin/orgs/" + orgID + "/domains", list: "domains", id: "id", noGet: true,
+			rules: rules{normalize: func(m map[string]any) { tidy(m, "domain", hostname) }}}}
 }
 
 // Attributes はカスタム属性の定義。ID は key。
@@ -136,7 +141,7 @@ func (a *API) WSFedRelyingParties() Resource[WSFedRelyingPartyInput, WSFedRelyin
 	return Resource[WSFedRelyingPartyInput, WSFedRelyingParty]{api: a, spec: spec{name: "WS-Federation の RP", path: "/v1/admin/wsfed/relying-parties",
 		list: "relying_parties", id: "id", update: http.MethodPut,
 		rules: rules{defaults: map[string]any{"token_type": "saml11", "token_lifetime": 3600, "signing_alg": "ES256",
-			"claims": []WSFedClaim{{Source: "email", Type: "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"}}}}}}
+			"claims": []WSFedClaim{{Source: "email", Type: "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"}}}, keepEmpty: []string{"claims"}}}}
 }
 
 // WorkloadIdentityProviders は、サービスアカウントのトークンに替えられる JWT の発行者（CI など）。
@@ -156,12 +161,17 @@ func (a *API) WorkloadIdentityBindings(providerID string) Resource[WorkloadIdent
 // 削除の口は無い。
 func (a *API) Realms() Resource[RealmInput, Realm] {
 	return Resource[RealmInput, Realm]{api: a, spec: spec{name: "realm", path: "/v1/admin/realms", list: "realms", id: "id", update: http.MethodPatch, noDelete: true,
-		rules: rules{partial: true, fixed: []string{"slug"}, sets: []string{"settings.verified_via", "settings.declared_context_clients", "settings.disabled_methods"}}}}
+		rules: rules{partial: true, merged: []string{"settings", "settings.quota_count"}, fixed: []string{"slug"}, normalize: normalizeRealm,
+			sets: []string{"settings.verified_via", "settings.declared_context_clients", "settings.disabled_methods"}}}}
 }
 
 // OrgSettings は orgID の Org の設定（セッションの寿命、ログインポリシーなど）。
+//
+// iam は、全員が SSO で入れると分かったときに `require_sso` を自動でオンにする（ADR 0153）。省くとオフに戻すことになるので、
+// ログインポリシーを書くなら `require_sso` も書く。
 func (a *API) OrgSettings(orgID string) Setting[OrgSettings, OrgSettingsView] {
-	return Setting[OrgSettings, OrgSettingsView]{api: a, err: check(orgID), name: "Org の設定", path: "/v1/admin/orgs/" + orgID + "/settings", view: "settings"}
+	return Setting[OrgSettings, OrgSettingsView]{api: a, err: check(orgID), name: "Org の設定", path: "/v1/admin/orgs/" + orgID + "/settings", view: "settings",
+		rules: rules{normalize: normalizeOrgSettings}}
 }
 
 // AppAccess は、連携先を使える Org・Group・人の絞り込み。id は連携先の ID（kind が client なら client_id）。
@@ -186,7 +196,8 @@ func (a *API) AppAccess(kind AppKind, id string) Setting[AppAccessInput, AppAcce
 
 // ActionNamespace は、操作の名前空間に求める認証の強さとリスクの境界。設定していなければ空の内容を返す。
 func (a *API) ActionNamespace(name string) Setting[ActionNamespaceInput, ActionNamespace] {
-	return Setting[ActionNamespaceInput, ActionNamespace]{api: a, err: check(name), name: "操作の名前空間", path: "/v1/admin/action-namespaces/" + name}
+	return Setting[ActionNamespaceInput, ActionNamespace]{api: a, err: check(name), name: "操作の名前空間", path: "/v1/admin/action-namespaces/" + name,
+		rules: rules{normalize: pruneRequirements}}
 }
 
 // RiskType はリスクの種類。取得は一覧から探し、無ければ [IsNotFound] のエラーを返す。
@@ -248,6 +259,97 @@ func normalizeAttribute(m map[string]any) {
 	if m["type"] == "string" {
 		fill(m, "max_length", 256.0)
 	}
+}
+
+// pruneCondition は、条件の木（ADR 0084）から、iam が保存しない空の項目を除く。
+func pruneCondition(v any) {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return
+	}
+	for _, k := range []string{"all", "any"} {
+		each(m, k, func(c map[string]any) { pruneCondition(c) })
+	}
+	prune(m)
+}
+
+func pruneRequirements(m map[string]any) {
+	rs, _ := m["requirements"].(map[string]any)
+	for _, c := range rs {
+		pruneCondition(c)
+	}
+}
+
+// prune は空の項目を除く。
+func prune(m map[string]any) {
+	maps.DeleteFunc(m, func(_ string, v any) bool { return canonical(v, false) == nil })
+}
+
+func normalizePasskeyPolicy(v any) {
+	if m, ok := v.(map[string]any); ok {
+		tidy(m, "allowed_aaguids", strings.ToLower)
+		tidy(m, "denied_aaguids", strings.ToLower)
+		prune(m)
+	}
+}
+
+func normalizeOrgSettings(m map[string]any) {
+	pruneRequirements(m)
+	p, ok := m["login_policy"].(map[string]any)
+	if !ok {
+		return
+	}
+	normalizePasskeyPolicy(p["passkey"])
+	tidy(p, "membership_email_domains", func(s string) string { return strings.ToLower(strings.TrimSpace(s)) })
+	tidy(p, "ip_allowlist", network)
+	prune(p)
+}
+
+func normalizeRealm(m map[string]any) {
+	if s, ok := m["settings"].(map[string]any); ok {
+		normalizePasskeyPolicy(s["passkey_policy"])
+	}
+	// 最初のホスト名が issuer になるので、順番は変えない。
+	if l, ok := m["hosts"].([]any); ok {
+		for i, h := range l {
+			if h, ok := h.(string); ok {
+				l[i] = hostname(h)
+			}
+		}
+	}
+}
+
+// tidy は、m[k] の文字列（配列なら要素ごと）を f でそろえる。配列は並べ替え、重複を除く。
+func tidy(m map[string]any, k string, f func(string) string) {
+	switch v := m[k].(type) {
+	case string:
+		m[k] = f(v)
+	case []any:
+		for i, e := range v {
+			if s, ok := e.(string); ok {
+				v[i] = f(s)
+			}
+		}
+		if c := canonical(v, true); c != nil {
+			m[k] = c
+		}
+	}
+}
+
+func hostname(s string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), ".")
+}
+
+// network は、CIDR のホストの部分を 0 にし、IPv4-mapped の IPv6 を IPv4 に直す。
+func network(s string) string {
+	p, err := netip.ParsePrefix(strings.TrimSpace(s))
+	if err != nil {
+		return s
+	}
+	if a := p.Addr(); a.Is4In6() && p.Bits() >= 96 {
+		p = netip.PrefixFrom(a.Unmap(), p.Bits()-96)
+	}
+	return p.Masked().String()
 }
 
 func normalizeCatalog(m map[string]any) {

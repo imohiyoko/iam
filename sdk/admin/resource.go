@@ -37,6 +37,8 @@ type spec struct {
 	deleting string
 	// gone は、取れても「無い」とみなすもの（削除の記録が残る種類）。
 	gone func(map[string]any) bool
+	// pending は、削除が予約されているか。
+	pending func(map[string]any) bool
 }
 
 // check は ID をパスに入れてよいかを確かめる。空の ID は一覧の口に、`:` や `/` を含むものは別の口に届いてしまう。
@@ -165,9 +167,7 @@ func (r Resource[In, Out]) Update(ctx context.Context, id string, in In) (Out, e
 	}
 	if !r.spec.partial {
 		// 省いた項目を「今のまま」とみなす口や項目でも、置き換えになるように既定の値を送る。
-		for k, v := range r.spec.defaults {
-			fill(body, k, v)
-		}
+		r.spec.fillDefaults(body)
 	}
 	err = r.api.Do(ctx, r.spec.update, path, body, &out)
 	return out, err
@@ -258,7 +258,8 @@ const (
 
 // Ensure は、match に合うものを want の内容にそろえる。無ければ作り、違えば変え、同じなら何も書かない。何度呼んでも結果は同じ。
 //
-// 合うものが 2 つ以上あれば [ErrAmbiguous]、作り直しが要るなら [ErrReplace] を返し、どちらも何も変えない。
+// 合うものが 2 つ以上あれば [ErrAmbiguous]、作り直しが要るなら [ErrReplace]、
+// 削除が予約されていれば [ErrDeleting] を返し、どれも何も変えない。
 // 一覧で探してから作るので、同時に 2 か所から呼ぶと 2 つできることがある。
 func (r Resource[In, Out]) Ensure(ctx context.Context, match func(Out) bool, want In) (Out, Outcome, error) {
 	var found Out
@@ -283,6 +284,9 @@ func (r Resource[In, Out]) Ensure(ctx context.Context, match func(Out) bool, wan
 			return out, "", err
 		}
 		return out, Created, nil
+	}
+	if m, err := fields(found); err == nil && r.spec.pending != nil && r.spec.pending(m) {
+		return found, "", fmt.Errorf("%w（%s %s）", ErrDeleting, r.spec.name, r.ID(found))
 	}
 	changes, err := r.Diff(want, found)
 	if err != nil {

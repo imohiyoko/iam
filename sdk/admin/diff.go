@@ -43,7 +43,9 @@ type rules struct {
 	sets      []string       // 順番に意味の無い配列
 	fixed     []string       // 作った後は変えられない項目
 	writeOnly []string       // iam が返さないので比べられない項目
+	keepEmpty []string       // 空にすることと省くことの意味が違う項目（ほかの項目では、空なら既定の値になる）
 	partial   bool           // 省いた項目は「今のまま」（部分更新の API）
+	merged    []string       // partial のとき、中の項目ごとに更新されるオブジェクト（ほかは丸ごと置き換わる）
 	immutable bool           // 変更の API が無い
 	// normalize は、ほかの項目で決まる既定の値や、配列の中の既定の値を埋め、書き方をそろえる。
 	normalize func(map[string]any)
@@ -74,14 +76,32 @@ func (r rules) diff(want, have any) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	if r.normalize != nil {
-		r.normalize(w)
-		r.normalize(h)
+	for _, m := range []map[string]any{w, h} {
+		r.fillDefaults(m)
+		for _, k := range []string{"name", "display_name"} { // iam は前後の空白を除いて保存する
+			if s, ok := m[k].(string); ok {
+				m[k] = strings.TrimSpace(s)
+			}
+		}
+		if r.normalize != nil {
+			r.normalize(m)
+		}
 	}
 	var out []Change
 	r.compare("", w, h, &out)
 	slices.SortFunc(out, func(a, b Change) int { return strings.Compare(a.Field, b.Field) })
 	return out, nil
+}
+
+// fillDefaults は、省いた項目に既定の値を入れる。
+func (r rules) fillDefaults(m map[string]any) {
+	for k, d := range r.defaults {
+		_, isBool := d.(bool)
+		v, ok := m[k]
+		if !ok || (!isBool && !slices.Contains(r.keepEmpty, k) && canonical(v, false) == nil) {
+			m[k] = d
+		}
+	}
 }
 
 func (r rules) compare(prefix string, want, have map[string]any, out *[]Change) {
@@ -95,16 +115,10 @@ func (r rules) compare(prefix string, want, have map[string]any, out *[]Change) 
 			continue
 		}
 		w, h := want[k], have[k]
-		if wm, ok := w.(map[string]any); ok && r.partial {
+		if wm, ok := w.(map[string]any); ok && slices.Contains(r.merged, name) {
 			hm, _ := h.(map[string]any)
 			r.compare(name+".", wm, hm, out)
 			continue
-		}
-		if _, set := want[k]; !set {
-			w = r.defaults[name]
-		}
-		if _, set := have[k]; !set {
-			h = r.defaults[name]
 		}
 		set := slices.Contains(r.sets, name)
 		w, h = canonical(w, set), canonical(h, set)
@@ -175,9 +189,9 @@ func canonicalElement(v any) any {
 	return v
 }
 
-// fill は、m に無い項目を入れる。
+// fill は、m に無いか空の項目を入れる。
 func fill(m map[string]any, k string, v any) {
-	if m[k] == nil {
+	if canonical(m[k], false) == nil {
 		m[k] = v
 	}
 }

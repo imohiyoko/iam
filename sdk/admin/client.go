@@ -127,7 +127,7 @@ func (a *API) Do(ctx context.Context, method, path string, in, out any) error {
 			try--
 			continue
 		}
-		wait, ok := retryDelay(retryAs, err, try)
+		wait, ok := retryDelay(ctx, retryAs, err, try)
 		if !ok || try >= a.retries {
 			return err
 		}
@@ -183,7 +183,7 @@ func (a *API) send(ctx context.Context, method, path string, h http.Header, body
 	return nil
 }
 
-func retryDelay(method string, err error, try int) (time.Duration, bool) {
+func retryDelay(ctx context.Context, method string, err error, try int) (time.Duration, bool) {
 	wait := min(time.Second<<min(try, 5), maxRetryDelay)
 	wait = wait/2 + rand.N(wait/2) // #nosec G404 -- 待ち時間をずらすだけで、秘密には使わない
 	if e, ok := errors.AsType[*APIError](err); ok {
@@ -204,7 +204,8 @@ func retryDelay(method string, err error, try int) (time.Duration, bool) {
 		return wait, true
 	}
 	_, transport := errors.AsType[*transportError](err)
-	return wait, transport && method == http.MethodGet && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+	// 1 回ごとの時間切れ（http.Client.Timeout）は、呼び出し側の期限とは違うのでやり直す。
+	return wait, transport && method == http.MethodGet && ctx.Err() == nil
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
