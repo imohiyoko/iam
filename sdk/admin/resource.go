@@ -1,12 +1,14 @@
 package admin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -33,6 +35,8 @@ type spec struct {
 	// update は変更のメソッド（PUT・PATCH）。空なら変更の口が無い。
 	update   string
 	noDelete bool
+	// remove は消す操作の名前。空なら delete。
+	remove string
 	// deleting は、もう削除を予約してあることを表すエラーのコード。
 	deleting string
 	// gone は、取れても「無い」とみなすもの（削除の記録が残る種類）。
@@ -182,7 +186,7 @@ func (r Resource[In, Out]) Delete(ctx context.Context, id string) error {
 	if r.spec.noDelete {
 		return unsupported(r.spec.name, "削除")
 	}
-	if err := r.api.Do(ctx, http.MethodPost, path+":delete", struct{}{}, nil); err != nil && !IsNotFound(err) && !HasCode(err, r.spec.deleting) {
+	if err := r.api.Do(ctx, http.MethodPost, path+":"+cmp.Or(r.spec.remove, "delete"), struct{}{}, nil); err != nil && !IsNotFound(err) && !HasCode(err, r.spec.deleting) {
 		return err
 	}
 	return nil
@@ -241,9 +245,24 @@ func (r Resource[In, Out]) Diff(want In, have Out) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
+	return r.Compare(want, h)
+}
+
+// Compare は [Resource.Diff] と同じ比べ方で、2 つの内容の違いを返す。
+func (r Resource[In, Out]) Compare(want, have In) ([]Change, error) {
 	rs := r.spec.rules
 	rs.immutable = r.spec.update == ""
-	return rs.diff(want, h)
+	return rs.diff(want, have)
+}
+
+// Replaces は、項目 field（API の名前）を変えるのに作り直しが要るか。
+func (r Resource[In, Out]) Replaces(field string) bool {
+	return r.spec.update == "" || slices.Contains(r.spec.fixed, field)
+}
+
+// WriteOnly は、項目 field が、iam が返さず比べられないもの（秘密など）か。
+func (r Resource[In, Out]) WriteOnly(field string) bool {
+	return slices.Contains(r.spec.writeOnly, field)
 }
 
 // Outcome は Ensure がしたこと。
@@ -378,8 +397,11 @@ func (s Setting[In, Out]) Diff(want In, have Out) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.diff(want, h)
+	return s.Compare(want, h)
 }
+
+// Compare は [Resource.Compare] と同じ。
+func (s Setting[In, Out]) Compare(want, have In) ([]Change, error) { return s.diff(want, have) }
 
 // Ensure は今の内容を want にそろえ、書いたかを返す。
 func (s Setting[In, Out]) Ensure(ctx context.Context, want In) (Out, Outcome, error) {

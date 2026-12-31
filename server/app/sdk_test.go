@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/imohiyoko/iam/authz/role"
 	"github.com/imohiyoko/iam/sdk/admin"
@@ -142,6 +143,8 @@ func TestSDKResources(t *testing.T) {
 		admin.AttributeDefInput{Key: "department", Type: "string", MaxLength: new(0)})
 	lifecycle(t, "enum attributes", c.Attributes(), admin.AttributeDefInput{Key: "tier", Type: "enum", Values: &[]string{"silver", "gold"}, Encrypted: new(true)})
 	lifecycle(t, "service accounts", c.ServiceAccounts(), admin.ServiceAccountInput{Name: " ci"})
+	lifecycle(t, "credentials", c.ServiceAccountCredentials(sa.Id), admin.ServiceAccountCredentialInput{Type: "client_secret",
+		ExpiresAt: new(l.e.deps.Clock.Now().Add(time.Hour).In(time.FixedZone("", 9*3600)))})
 	lifecycle(t, "connections", c.Connections(),
 		admin.ConnectionInput{Slug: "google", Preset: "google", ClientId: "cid", ClientSecret: "s3cret", RedirectUris: []string{"https://app.example/callback"}},
 		admin.ConnectionInput{Slug: "google", Preset: "google", ClientId: "cid2", ClientSecret: "s3cret", RedirectUris: []string{"https://app.example/callback"}})

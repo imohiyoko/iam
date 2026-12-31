@@ -10,6 +10,7 @@
 | 設定ファイルの項目、フィーチャーの名前、`iam`・`iam-cli` のコマンドと引数 | はい（一覧） |
 | OIDC・SAML・SCIM などの標準の口 | 一部（[適合試験](docs/oidc-conformance.md)） |
 | 管理 API の Go の SDK（[`sdk`](sdk/README.md)）の公開 API | はい |
+| Terraform・OpenTofu のプロバイダ（[`cmd/terraform-provider-iam`](cmd/terraform-provider-iam/README.md)）のリソースと項目の名前 | いいえ（まだ出していない） |
 | 上の一覧に出ないこと：値の意味、監査ログの `details` の中身、アダプタごとの設定、コマンドの出力 | いいえ |
 | 保存したデータ。1 つ前の版のバイナリが同じデータで動く（[docs/operations.md](docs/operations.md) の 3 章） | いいえ |
 

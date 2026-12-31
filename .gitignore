@@ -4,6 +4,7 @@
 /bench.txt
 /cmd/iam/iam
 /cmd/iam-cli/iam-cli
+/cmd/terraform-provider-iam/terraform-provider-iam
 /dump.rdb
 /server/app/accountweb/*
 !/server/app/accountweb/.gitkeep
