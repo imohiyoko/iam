@@ -337,8 +337,10 @@ func TestSecretsAreNotPrinted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if e, ok := auth.(*exchanged); ok {
-			e.value = "s3cret-token"
+		for _, x := range []Auth{auth, a.auth} {
+			if e, ok := x.(*exchanged); ok {
+				e.value = "s3cret-token"
+			}
 		}
 		for _, s := range []string{fmt.Sprintf("%v %+v %#v", cfg, cfg, cfg), fmt.Sprintf("%v %+v %#v", auth, auth, auth), fmt.Sprintf("%v %+v %#v", a, a, a)} {
 			if strings.Contains(s, "s3cret") {
@@ -351,5 +353,53 @@ func TestSecretsAreNotPrinted(t *testing.T) {
 	err := a.Do(context.Background(), "GET", "/v1/x?email=a@example.com", nil, nil)
 	if e, ok := errors.AsType[*APIError](err); !ok || strings.ContainsRune(err.Error(), 0x1b) || strings.Contains(err.Error(), "example.com") || e.Status != 400 {
 		t.Fatalf("error = %q", err)
+	}
+}
+
+// 通信のエラーにも、クエリは出さない。原因は errors.Is で分かる。
+func TestTransportErrorHidesTheQuery(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	a, _ := testAPI(t, APIKey("k"), func(http.ResponseWriter, *http.Request) {})
+	err := a.Do(ctx, "GET", "/v1/admin/users?email=a@example.com", nil, nil)
+	if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "example.com") {
+		t.Fatalf("error = %v", err)
+	}
+	if err := a.Do(context.Background(), "GET", "/v1/admin/users?email=a@example.com\n", nil, nil); err == nil || strings.Contains(err.Error(), "example.com") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+// 同じ Auth を 2 つの接続先に使っても、片方のトークンをもう片方に送らない。
+func TestTokensAreNotSharedBetweenServers(t *testing.T) {
+	auth := ClientCredentials("sva_1", "s")
+	for _, name := range []string{"a", "b"} {
+		a, _ := testAPI(t, auth, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/v1/admin/token" {
+				_, _ = fmt.Fprintf(w, `{"access_token":%q,"expires_in":600}`, name)
+				return
+			}
+			if got := r.Header.Get("Authorization"); got != "Bearer "+name {
+				t.Errorf("%s got %q", name, got)
+			}
+			_, _ = w.Write([]byte(`{}`))
+		})
+		if err := a.Do(context.Background(), "GET", "/v1/x", nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// 書き方をそろえるのは、iam もそうする項目だけ。
+func TestDiffKeepsMeaningfulText(t *testing.T) {
+	a := &API{}
+	if got, err := a.Groups().Diff(GroupInput{Name: "2027-01-01T09:00:00+09:00"}, Group{Name: "2027-01-01T00:00:00Z"}); err != nil || len(got) != 1 {
+		t.Errorf("a name that looks like a time: %v %v", got, err)
+	}
+	if got, err := a.Groups().Diff(GroupInput{Name: " dev "}, Group{Name: "dev"}); err != nil || len(got) != 0 {
+		t.Errorf("group: %v %v", got, err)
+	}
+	if got, err := a.WSFedRelyingParties().Diff(WSFedRelyingPartyInput{Name: "Shop"}, WSFedRelyingParty{Name: " Shop "}); err != nil || !slices.ContainsFunc(got, func(c Change) bool { return c.Field == "name" }) {
+		t.Errorf("ws-fed: %v %v", got, err)
 	}
 }

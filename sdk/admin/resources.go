@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strings"
 )
 
@@ -23,13 +24,14 @@ type OrgDomainInput = AdminAddOrgDomainJSONBody
 // Clients は連携先（OIDC のクライアント）。client_secret は Create と、認証方式を client_secret に変えた Update の応答にだけ入る。
 func (a *API) Clients() Resource[ClientInput, Client] {
 	return Resource[ClientInput, Client]{api: a, spec: spec{name: "連携先", path: "/v1/admin/clients", list: "clients", id: "client_id", update: http.MethodPut,
-		rules: rules{defaults: map[string]any{"id_token_signed_response_alg": "ES256"}, sets: []string{"redirect_uris", "post_logout_redirect_uris"}}}}
+		rules: rules{defaults: map[string]any{"id_token_signed_response_alg": "ES256"}, sets: []string{"redirect_uris", "post_logout_redirect_uris"},
+			trimmed: []string{"name"}, normalize: normalizeClient}}}
 }
 
 // Roles は独自のロール。List には、付与できる組み込みのロールも入る（Builtin が true）。
 func (a *API) Roles() Resource[RoleInput, Role] {
 	return Resource[RoleInput, Role]{api: a, spec: spec{name: "ロール", path: "/v1/admin/roles", list: "roles", id: "id", noGet: true, update: http.MethodPut,
-		rules: rules{sets: []string{"permissions"}}}}
+		rules: rules{sets: []string{"permissions"}, trimmed: []string{"name"}}}}
 }
 
 // RoleBindings はロールの付与。変更の口が無いので、変えるときは作り直す。
@@ -40,7 +42,8 @@ func (a *API) RoleBindings() Resource[RoleBindingInput, RoleBinding] {
 
 // Groups は realm の Group。
 func (a *API) Groups() Resource[GroupInput, Group] {
-	return Resource[GroupInput, Group]{api: a, spec: spec{name: "Group", path: "/v1/admin/groups", list: "groups", id: "id", noGet: true, update: http.MethodPatch}}
+	return Resource[GroupInput, Group]{api: a, spec: spec{name: "Group", path: "/v1/admin/groups", list: "groups", id: "id", noGet: true, update: http.MethodPatch,
+		rules: rules{trimmed: []string{"name"}}}}
 }
 
 // GroupMembers は groupID の Group に直接入っている人・サービスアカウント・Group。
@@ -77,7 +80,7 @@ func (a *API) RemoveGroupMember(ctx context.Context, groupID, principalType, pri
 // Delete は削除の予約で、猶予の期間が過ぎるまでは Get で取れる（`deletion_scheduled_at` が入る）。
 func (a *API) Orgs() Resource[OrgInput, Org] {
 	return Resource[OrgInput, Org]{api: a, spec: spec{name: "Org", path: "/v1/admin/orgs", list: "orgs", id: "id", deleting: "deletion_scheduled",
-		rules:   rules{writeOnly: []string{"owner_id"}},
+		rules:   rules{writeOnly: []string{"owner_id"}, trimmed: []string{"name"}},
 		gone:    func(m map[string]any) bool { return m["deleted_at"] != nil },
 		pending: func(m map[string]any) bool { return m["deletion_scheduled_at"] != nil }}}
 }
@@ -98,7 +101,8 @@ func (a *API) Attributes() Resource[AttributeDefInput, AttributeDef] {
 // ServiceAccounts はサービスアカウント。変更の口は無い。鍵は [API.NewServiceAccountCredential] で作る。
 func (a *API) ServiceAccounts() Resource[ServiceAccountInput, ServiceAccount] {
 	return Resource[ServiceAccountInput, ServiceAccount]{api: a, spec: spec{name: "サービスアカウント", path: "/v1/admin/service-accounts", list: "service_accounts", id: "id",
-		gone: func(m map[string]any) bool { return m["deleted"] == true }}}
+		rules: rules{trimmed: []string{"name"}},
+		gone:  func(m map[string]any) bool { return m["deleted"] == true }}}
 }
 
 // Connections は外部の IdP への接続。作成と変更は OIDC・OAuth のプリセットだけで、SAML と LDAP は一覧・取得・削除ができる。
@@ -114,19 +118,20 @@ func (a *API) Connections() Resource[ConnectionInput, AdminConnection] {
 func (a *API) EventSubscriptions() Resource[EventSubscriptionInput, EventSubscriptionWithSecret] {
 	return Resource[EventSubscriptionInput, EventSubscriptionWithSecret]{api: a, spec: spec{name: "イベントの購読", path: "/v1/admin/event-subscriptions",
 		list: "subscriptions", id: "id", update: http.MethodPatch,
-		rules: rules{defaults: map[string]any{"enabled": true, "pii": "omit", "event_types": []string{}}, sets: []string{"event_types"}}}}
+		rules: rules{defaults: map[string]any{"enabled": true, "pii": "omit", "event_types": []string{}}, sets: []string{"event_types"},
+			normalize: func(m map[string]any) { tidy(m, "url", reparsed) }}}}
 }
 
 // PermissionCatalogs は連携先の権限のカタログ。ID は prefix。
 func (a *API) PermissionCatalogs() Resource[PermissionCatalogCreate, PermissionCatalog] {
 	return Resource[PermissionCatalogCreate, PermissionCatalog]{api: a, spec: spec{name: "権限のカタログ", path: "/v1/admin/permission-catalogs", list: "catalogs",
-		id: "prefix", update: http.MethodPut, rules: rules{fixed: []string{"prefix"}, sets: []string{"permissions"}, normalize: normalizeCatalog}}}
+		id: "prefix", update: http.MethodPut, rules: rules{fixed: []string{"prefix"}, sets: []string{"permissions"}, trimmed: []string{"display_name"}, normalize: normalizeCatalog}}}
 }
 
 // OAuthResources は、iam のトークンを受ける自前の API（リソースサーバー）。
 func (a *API) OAuthResources() Resource[OAuthResourceInput, OAuthResource] {
 	return Resource[OAuthResourceInput, OAuthResource]{api: a, spec: spec{name: "リソース", path: "/v1/admin/oauth/resources", list: "resources", id: "id",
-		update: http.MethodPut, rules: rules{sets: []string{"scopes", "clients", "service_accounts", "introspection_clients"}}}}
+		update: http.MethodPut, rules: rules{sets: []string{"scopes", "clients", "service_accounts", "introspection_clients"}, trimmed: []string{"name"}}}}
 }
 
 // SAMLServiceProviders は、iam を IdP として使う SAML の SP。
@@ -148,7 +153,8 @@ func (a *API) WSFedRelyingParties() Resource[WSFedRelyingPartyInput, WSFedRelyin
 func (a *API) WorkloadIdentityProviders() Resource[WorkloadIdentityProviderInput, WorkloadIdentityProvider] {
 	return Resource[WorkloadIdentityProviderInput, WorkloadIdentityProvider]{api: a, spec: spec{name: "外部の発行者", path: "/v1/admin/workload-identity/providers",
 		list: "providers", id: "id", update: http.MethodPut,
-		rules: rules{defaults: map[string]any{"algorithms": []string{"RS256", "ES256"}, "max_token_lifetime": 3600}, sets: []string{"audiences", "algorithms"}}}}
+		rules: rules{defaults: map[string]any{"algorithms": []string{"RS256", "ES256"}, "max_token_lifetime": 3600}, sets: []string{"audiences", "algorithms"},
+			trimmed: []string{"name"}}}}
 }
 
 // WorkloadIdentityBindings は、providerID の発行者の JWT とサービスアカウントの結び付け。変更の口は無い。
@@ -253,6 +259,21 @@ func (a *API) RevokeServiceAccountCredential(ctx context.Context, serviceAccount
 		return nil
 	}
 	return err
+}
+
+func normalizeClient(m map[string]any) {
+	if canonical(m["frontchannel_logout_uri"], false) == nil { // URI が無ければ、iam は false にする
+		delete(m, "frontchannel_logout_session_required")
+	}
+}
+
+// reparsed は、URL を iam が保存する書き方（net/url で読んで書き直したもの）にそろえる。
+func reparsed(s string) string {
+	u, err := url.Parse(s)
+	if err != nil {
+		return s
+	}
+	return u.String()
 }
 
 func normalizeAttribute(m map[string]any) {

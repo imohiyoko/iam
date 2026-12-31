@@ -66,7 +66,7 @@ func New(cfg Config) (*API, error) {
 	if cfg.Auth == nil {
 		return nil, errors.New("iam: Auth がありません")
 	}
-	a := &API{base: strings.TrimRight(cfg.BaseURL, "/"), auth: cfg.Auth, userAgent: cfg.UserAgent, retries: cfg.MaxRetries, sleep: sleep}
+	a := &API{base: strings.TrimRight(cfg.BaseURL, "/"), auth: cfg.Auth.bind(), userAgent: cfg.UserAgent, retries: cfg.MaxRetries, sleep: sleep}
 	if cfg.HTTPClient != nil {
 		a.http = *cfg.HTTPClient
 	} else {
@@ -143,14 +143,14 @@ func (a *API) send(ctx context.Context, method, path string, h http.Header, body
 	fail := func(err error) error { return fmt.Errorf("iam: %s %s: %w", method, where, err) }
 	req, err := http.NewRequestWithContext(ctx, method, a.base+path, bytes.NewReader(body))
 	if err != nil {
-		return fail(err)
+		return fail(withoutURL(err))
 	}
 	req.Header = h
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", a.userAgent)
 	resp, err := a.http.Do(req)
 	if err != nil {
-		return fail(&transportError{err})
+		return fail(&transportError{withoutURL(err)})
 	}
 	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
@@ -181,6 +181,14 @@ func (a *API) send(ctx context.Context, method, path string, h http.Header, body
 		}
 	}
 	return nil
+}
+
+// withoutURL は、net/http と net/url のエラーから URL を外す。クエリ（検索するメールアドレスなど）をログに残さない。
+func withoutURL(err error) error {
+	if e, ok := errors.AsType[*url.Error](err); ok {
+		return e.Err
+	}
+	return err
 }
 
 func retryDelay(ctx context.Context, method string, err error, try int) (time.Duration, bool) {

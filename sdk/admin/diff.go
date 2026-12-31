@@ -44,6 +44,7 @@ type rules struct {
 	fixed     []string       // 作った後は変えられない項目
 	writeOnly []string       // iam が返さないので比べられない項目
 	keepEmpty []string       // 空にすることと省くことの意味が違う項目（ほかの項目では、空なら既定の値になる）
+	trimmed   []string       // iam が前後の空白を除いて保存する項目
 	partial   bool           // 省いた項目は「今のまま」（部分更新の API）
 	merged    []string       // partial のとき、中の項目ごとに更新されるオブジェクト（ほかは丸ごと置き換わる）
 	immutable bool           // 変更の API が無い
@@ -78,10 +79,11 @@ func (r rules) diff(want, have any) ([]Change, error) {
 	}
 	for _, m := range []map[string]any{w, h} {
 		r.fillDefaults(m)
-		for _, k := range []string{"name", "display_name"} { // iam は前後の空白を除いて保存する
-			if s, ok := m[k].(string); ok {
-				m[k] = strings.TrimSpace(s)
-			}
+		for _, k := range r.trimmed {
+			tidy(m, k, strings.TrimSpace)
+		}
+		for _, k := range []string{"valid_from", "valid_until"} { // 望む内容にある時刻はこの 2 つだけ
+			tidy(m, k, utc)
 		}
 		if r.normalize != nil {
 			r.normalize(m)
@@ -91,6 +93,15 @@ func (r rules) diff(want, have any) ([]Change, error) {
 	r.compare("", w, h, &out)
 	slices.SortFunc(out, func(a, b Change) int { return strings.Compare(a.Field, b.Field) })
 	return out, nil
+}
+
+// utc は、時刻を UTC の書き方にそろえる。
+func utc(s string) string {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return s
+	}
+	return t.UTC().Format(time.RFC3339Nano)
 }
 
 // fillDefaults は、省いた項目に既定の値を入れる。
@@ -134,9 +145,6 @@ func canonical(v any, set bool) any {
 	case nil:
 		return nil
 	case string:
-		if t, err := time.Parse(time.RFC3339Nano, x); err == nil {
-			return t.UTC().Format(time.RFC3339Nano)
-		}
 		if x == "" {
 			return nil
 		}

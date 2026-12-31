@@ -108,11 +108,7 @@ func (r Resource[In, Out]) Create(ctx context.Context, in In) (Out, error) {
 // Get は 1 つ返す。無ければ [IsNotFound] のエラー。
 func (r Resource[In, Out]) Get(ctx context.Context, id string) (Out, error) {
 	var out Out
-	path, err := r.item(id)
-	if err != nil {
-		return out, err
-	}
-	if r.spec.noGet {
+	if r.spec.noGet && id != "" { // パスに入れないので、組み込みのロール（`realm:owner` など）の ID も使える
 		all, err := r.List(ctx)
 		if err != nil {
 			return out, err
@@ -122,7 +118,11 @@ func (r Resource[In, Out]) Get(ctx context.Context, id string) (Out, error) {
 				return o, nil
 			}
 		}
-		return out, missing(path)
+		return out, missing(r.spec.path + "/" + id)
+	}
+	path, err := r.item(id)
+	if err != nil {
+		return out, err
 	}
 	if err := r.api.Do(ctx, http.MethodGet, path, nil, &out); err != nil {
 		return out, err

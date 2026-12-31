@@ -40,7 +40,7 @@ func sdkEnv(t *testing.T, l *loginEnv, owner string) (c *admin.API, base string)
 func sdkFeatures() []string {
 	return []string{feature.ServiceAccounts, feature.ResourceIndicators, feature.SAMLIdP, feature.WSFed, feature.CustomAttributes, feature.WorkloadIdentity,
 		feature.EventSubscriptions, feature.Org, feature.MultiRealm, feature.TokenExchange, feature.PersonalAccessTokens, feature.OrgManagedUsers,
-		feature.OrgLoginPolicy, feature.ACR, feature.PasskeyAttestation}
+		feature.OrgLoginPolicy, feature.ACR, feature.PasskeyAttestation, feature.OIDCLogout}
 }
 
 func noDiff[In, Out any](t *testing.T, r admin.Resource[In, Out], when string, want In, have Out) {
@@ -120,13 +120,19 @@ func TestSDKResources(t *testing.T) {
 		admin.ClientInput{Name: "Shop 2", RedirectUris: []string{"https://shop.example.com/a"}, TokenEndpointAuthMethod: "client_secret",
 			PostLogoutRedirectUris: &[]string{"https://shop.example.com/bye"}, IdTokenSignedResponseAlg: new(admin.ClientInputIdTokenSignedResponseAlg("ML-DSA-65")),
 			BackchannelLogoutUri: new("https://shop.example.com/logout"), PkceOptional: new(true)},
-		admin.ClientInput{Name: "Shop 2", RedirectUris: []string{"https://shop.example.com/a"}, TokenEndpointAuthMethod: "client_secret", PkceOptional: new(false)})
+		admin.ClientInput{Name: " Shop 2", RedirectUris: []string{"https://shop.example.com/a"}, TokenEndpointAuthMethod: "client_secret", PkceOptional: new(false),
+			FrontchannelLogoutSessionRequired: new(true)}, // URI が無いので、iam は false にする
+		admin.ClientInput{Name: "Shop 2", RedirectUris: []string{"https://shop.example.com/a"}, TokenEndpointAuthMethod: "client_secret",
+			FrontchannelLogoutUri: new("https://shop.example.com/front"), FrontchannelLogoutSessionRequired: new(true)})
 	lifecycle(t, "catalogs", c.PermissionCatalogs(),
-		admin.PermissionCatalogCreate{Prefix: "wiki", DisplayName: "Wiki", Permissions: []admin.PermissionDef{{Name: "wiki.page:write"}, {Name: "wiki.page:read", Description: new("")}}},
+		admin.PermissionCatalogCreate{Prefix: "wiki", DisplayName: " Wiki ", Permissions: []admin.PermissionDef{{Name: "wiki.page:write"}, {Name: "wiki.page:read", Description: new("")}}},
 		admin.PermissionCatalogCreate{Prefix: "wiki", DisplayName: "Wiki", Permissions: []admin.PermissionDef{{Name: "wiki.page:read", Description: new("読む")}}})
 	lifecycle(t, "roles", c.Roles(),
 		admin.RoleInput{Name: "helpdesk", Permissions: []string{"users:read", "groups:manage"}},
-		admin.RoleInput{Name: "helpdesk2", Permissions: []string{"users:read"}})
+		admin.RoleInput{Name: "helpdesk2 ", Permissions: []string{"users:read"}})
+	if r, err := c.Roles().Get(ctx, role.RealmOwner); err != nil || c.Roles().ID(r) != role.RealmOwner {
+		t.Fatalf("builtin role: %+v %v", r, err)
+	}
 	lifecycle(t, "role bindings", c.RoleBindings(),
 		admin.RoleBindingInput{Role: role.RealmSupport, PrincipalType: "service_account", PrincipalId: sa.Id, Condition: &map[string]any{"auth_within": 300, "attested": false}})
 	lifecycle(t, "groups", c.Groups(), admin.GroupInput{Name: " ops "}, admin.GroupInput{Name: "ops2"})
@@ -135,17 +141,17 @@ func TestSDKResources(t *testing.T) {
 		admin.AttributeDefInput{Key: "department", Type: "string", MaxLength: new(8), InToken: new(true)},
 		admin.AttributeDefInput{Key: "department", Type: "string", MaxLength: new(0)})
 	lifecycle(t, "enum attributes", c.Attributes(), admin.AttributeDefInput{Key: "tier", Type: "enum", Values: &[]string{"silver", "gold"}, Encrypted: new(true)})
-	lifecycle(t, "service accounts", c.ServiceAccounts(), admin.ServiceAccountInput{Name: "ci"})
+	lifecycle(t, "service accounts", c.ServiceAccounts(), admin.ServiceAccountInput{Name: " ci"})
 	lifecycle(t, "connections", c.Connections(),
 		admin.ConnectionInput{Slug: "google", Preset: "google", ClientId: "cid", ClientSecret: "s3cret", RedirectUris: []string{"https://app.example/callback"}},
 		admin.ConnectionInput{Slug: "google", Preset: "google", ClientId: "cid2", ClientSecret: "s3cret", RedirectUris: []string{"https://app.example/callback"}})
 	lifecycle(t, "event subscriptions", c.EventSubscriptions(),
 		admin.EventSubscriptionInput{Url: "https://siem.example.com/hook", EventTypes: &[]string{"login.", "client."}, Enabled: new(false),
 			Pii: new(admin.EventSubscriptionInputPii("pseudonymize"))},
-		admin.EventSubscriptionInput{Url: "https://siem.example.com/hook"})
+		admin.EventSubscriptionInput{Url: "https://siem.example.com/通知"})
 	lifecycle(t, "resources", c.OAuthResources(),
 		admin.OAuthResourceInput{Uri: ordersAPI, Name: "Orders", Scopes: []string{"orders:write", "orders:read"}, ServiceAccounts: &[]string{sa.Id}},
-		admin.OAuthResourceInput{Uri: ordersAPI, Name: "Orders", Scopes: []string{}})
+		admin.OAuthResourceInput{Uri: ordersAPI, Name: "Orders ", Scopes: []string{}})
 	lifecycle(t, "saml", c.SAMLServiceProviders(),
 		admin.SAMLServiceProviderInput{EntityId: samlSP, Name: "App", Acs: []admin.SAMLEndpoint{{Url: samlACS}}},
 		admin.SAMLServiceProviderInput{EntityId: samlSP, Name: "App", Acs: []admin.SAMLEndpoint{{Url: samlACS}, {Url: samlACS + "2", Index: new(1), Default: new(true)}},
@@ -157,7 +163,7 @@ func TestSDKResources(t *testing.T) {
 	lifecycle(t, "wsfed", c.WSFedRelyingParties(),
 		admin.WSFedRelyingPartyInput{Realm: wsfedRealm, Name: "SharePoint", ReplyUrls: []string{wsfedReply}},
 		admin.WSFedRelyingPartyInput{Realm: wsfedRealm, Name: "SharePoint", ReplyUrls: []string{wsfedReply}, Claims: &[]admin.WSFedClaim{}, TokenLifetime: new(600)},
-		admin.WSFedRelyingPartyInput{Realm: wsfedRealm, Name: "SharePoint", ReplyUrls: []string{wsfedReply}})
+		admin.WSFedRelyingPartyInput{Realm: wsfedRealm, Name: " SharePoint", ReplyUrls: []string{wsfedReply}})
 	lifecycle(t, "workload identity", c.WorkloadIdentityProviders(),
 		admin.WorkloadIdentityProviderInput{Name: "GitHub", Issuer: wifIssuer, Audiences: []string{"https://iam.example"}},
 		admin.WorkloadIdentityProviderInput{Name: "GitHub", Issuer: wifIssuer, Audiences: []string{"https://iam.example"}, Disabled: new(true), MaxTokenLifetime: new(600),

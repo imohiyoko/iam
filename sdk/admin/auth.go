@@ -14,6 +14,8 @@ type Auth interface {
 	token(ctx context.Context, a *API) (string, error)
 	// expire は、断られた token を捨てる。取り直せるなら true。
 	expire(token string) bool
+	// bind は 1 つの API のための Auth を返す。覚えたトークンが、同じ Auth を使うほかの接続先に送られないようにする。
+	bind() Auth
 }
 
 // APIKey はサービスアカウントの API キー（運営者のセッションのトークンや Personal Access Token も使える）。
@@ -55,6 +57,7 @@ type tokenFunc func(context.Context) (string, error)
 
 func (f tokenFunc) token(ctx context.Context, _ *API) (string, error) { return f(ctx) }
 func (tokenFunc) expire(string) bool                                  { return false }
+func (f tokenFunc) bind() Auth                                        { return f }
 
 // TokenFunc は、要求のたびに f の返すトークンを使う。取り直しと覚えておくことは f が受け持つ。
 func TokenFunc(f func(context.Context) (string, error)) Auth { return tokenFunc(f) }
@@ -79,6 +82,8 @@ type exchange struct {
 // String と GoString は、ログに出したときにトークンを見せないためのもの。
 func (*exchanged) String() string   { return "[redacted]" }
 func (*exchanged) GoString() string { return "[redacted]" }
+
+func (e *exchanged) bind() Auth { return &exchanged{form: e.form} }
 
 func (e *exchanged) token(ctx context.Context, a *API) (string, error) {
 	e.mu.Lock()
