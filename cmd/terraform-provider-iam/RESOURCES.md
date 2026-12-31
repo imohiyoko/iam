@@ -169,7 +169,7 @@ import の ID：`<id>`
 
 ## iam_org
 
-会社（Org）。名前と持ち主は変えられず、変えると作り直しになる。消すと削除の予約になり、猶予の期間が過ぎると中身ごと消えるので、`lifecycle { prevent_destroy = true }` を付ける。`owner_id` は作るときだけ使い、後から変えても何もしない。
+会社（Org）。名前を変えると作り直しになる。消すと削除の予約になり、猶予の期間が過ぎると中身ごと消えるので、`lifecycle { prevent_destroy = true }` を付ける。`owner_id` は作るときだけ使い、後から変えても持ち主は変わらない。
 
 import の ID：`<id>`
 
