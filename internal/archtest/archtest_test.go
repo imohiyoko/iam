@@ -5,6 +5,7 @@
 //   - shared は authn、authz を import しない
 //   - account/state（アカウントが使えるかの判定）は shared だけに依存し、authz・shared は account を import しない（ADR 0129）
 //   - entitlements と IAM のモジュール（authn、account、authz）は互いを import しない（ADR 0131）
+//   - sdk は iam のほかのパッケージを import しない（ADR 0170）
 package archtest
 
 import (
@@ -33,6 +34,8 @@ var rules = []struct {
 	{"account/state", []string{"adapters", "server", "cmd", "authn", "authz", "entitlements", "internal/testkit"}},
 	// entitlements は IAM の外の領域で、IAM のモジュールを import しない。受け渡しは ID とイベントだけ（ADR 0131）。
 	{"entitlements", []string{"adapters", "server", "cmd", "authn", "authz", "account", "internal/testkit"}},
+	// SDK は使う側のプログラムに入るので、iam の中身を持ち込まない。型は API の定義から作る（ADR 0170）。
+	{"sdk", []string{"adapters", "server", "cmd", "authn", "authz", "account", "entitlements", "shared", "features", "internal"}},
 }
 
 // testAllowed は _test.go が例外として import してよいもの。

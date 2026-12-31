@@ -4,6 +4,7 @@
 
 ## 未公開
 
+- 管理 API の Go の SDK を足した（[sdk](sdk/README.md)、ADR 0170）。設定をコードで管理する道具の土台で、連携先・ロール・会社などを同じ形で作成・比較・変更できる
 - **変更**：本人の画面（`/account/`）と運営者の画面（`/console/`）が、ブラウザの言語に合わせて日本語か英語で出るようにした。今までは常に日本語だった。ログインの画面と同じく、どちらでもなければ英語（ADR 0167）
 - 読むだけの処理（イントロスペクション、UserInfo、認可の判定、一覧など）が、書き込みの順番を待たずに同時に進むようにした。インスタンスを足すと読み取りが速くなる。書き込みも、PostgreSQL との往復を減らして速くした（ADR 0166）
 - **変更**：メトリクス `iam_storage_transaction_wait_seconds`・`iam_storage_transaction_duration_seconds`・`iam_storage_transactions_in_flight` に、ラベル `kind`（`write`・`read`）を足した。アラートは [docs/prometheus-alerts.yaml](docs/prometheus-alerts.yaml) のものに替える

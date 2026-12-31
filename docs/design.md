@@ -37,6 +37,7 @@ iam/
 ├── server/     # HTTP（authn/authz を組み立てるだけ）、設定ファイル
 ├── cmd/iam/    # 設定を読みアダプタを選んで起動
 ├── api/        # OpenAPI の定義（公開 API・管理 API の契約の正）
+├── sdk/        # 管理 API の Go の SDK（iam のほかのパッケージを import しない。ADR 0170）
 ├── internal/archtest/  # モジュール境界の違反の検出
 └── spikes/     # 前提の検証（ADR 0040〜0043）
 ```
