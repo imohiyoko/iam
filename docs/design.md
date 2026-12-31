@@ -36,13 +36,14 @@ iam/
 ├── adapters/   # ポートの実装：storage/{sqlite,postgres,mysql} ephemeral/{memory,redis} notifier/{webhook,smtp,dev} keystore/{file,env,awskms,gcpkms,vault}
 ├── server/     # HTTP（authn/authz を組み立てるだけ）、設定ファイル
 ├── cmd/iam/    # 設定を読みアダプタを選んで起動
+├── cmd/terraform-provider-iam/  # 設定をコードで管理するプロバイダ（ADR 0171）
 ├── api/        # OpenAPI の定義（公開 API・管理 API の契約の正）
 ├── sdk/        # 管理 API の Go の SDK（iam のほかのパッケージを import しない。ADR 0170）
 ├── internal/archtest/  # モジュール境界の違反の検出
 └── spikes/     # 前提の検証（ADR 0040〜0043）
 ```
 
-- Go モジュールは、本体（ルート）、DB の Storage アダプタごと（`adapters/storage/sqlite` など）、`cmd/iam`、`spikes` に分ける（ADR 0015）。開発時は `go.work` で束ねる
+- Go モジュールは、本体（ルート）、DB の Storage アダプタごと（`adapters/storage/sqlite` など）、`cmd/iam`、`cmd/iam-cli`、`cmd/terraform-provider-iam`、`spikes` に分ける（ADR 0015）。開発時は `go.work` で束ねる
 - テーブル名は `authn_`・`account_`（ADR 0129 の移行の後）・`authz_`・`entitlements_`（ADR 0131）・`shared_` の接頭辞でモジュールを分ける（スキーマを持つ DB ではスキーマで分けてもよい）
 
 - authz が authn から受け取るのは principal の ID と Org の ID だけ。モジュール間の呼び出しは公開インターフェース経由のみ

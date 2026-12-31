@@ -239,6 +239,14 @@ func (a *API) TokenExchange(clientID string) Setting[TokenExchangePolicy, TokenE
 		path: "/v1/admin/clients/" + clientID + "/token-exchange", rules: rules{sets: []string{"audiences", "subject_clients"}}}
 }
 
+// ServiceAccountCredentials は、serviceAccountID のサービスアカウントの鍵。変更の口は無い。Secret は Create の応答にだけ入る。
+// Delete は無効化で、無効化したものは一覧に出さない。
+func (a *API) ServiceAccountCredentials(serviceAccountID string) Resource[ServiceAccountCredentialInput, ServiceAccountCredential] {
+	return Resource[ServiceAccountCredentialInput, ServiceAccountCredential]{api: a, err: check(serviceAccountID),
+		spec: spec{name: "サービスアカウントの鍵", path: "/v1/admin/service-accounts/" + serviceAccountID + "/credentials", list: "credentials", id: "id",
+			noGet: true, remove: "revoke", gone: func(m map[string]any) bool { return m["revoked_at"] != nil }}}
+}
+
 // NewServiceAccountCredential は、サービスアカウントの鍵を作る。Secret はこの応答にだけ入る。
 func (a *API) NewServiceAccountCredential(ctx context.Context, serviceAccountID string, in ServiceAccountCredentialInput) (ServiceAccountCredential, error) {
 	var out ServiceAccountCredential

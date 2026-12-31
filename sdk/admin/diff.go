@@ -82,7 +82,7 @@ func (r rules) diff(want, have any) ([]Change, error) {
 		for _, k := range r.trimmed {
 			tidy(m, k, strings.TrimSpace)
 		}
-		for _, k := range []string{"valid_from", "valid_until"} { // 望む内容にある時刻はこの 2 つだけ
+		for _, k := range []string{"valid_from", "valid_until", "expires_at"} { // 望む内容にある時刻はこれだけ
 			tidy(m, k, utc)
 		}
 		if r.normalize != nil {

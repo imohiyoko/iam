@@ -49,6 +49,7 @@ curl -H "Authorization: Bearer $(./iam-cli token)" https://api.example.com/…
 ## 設定をコードから変える
 
 管理 API を Go から呼ぶ SDK が [sdk](sdk/README.md) にあります。連携先・ロール・会社などを、今の内容と比べて違うところだけ直せます。
+Terraform・OpenTofu からは [プロバイダ](cmd/terraform-provider-iam/README.md) で使えます。
 
 ## 構成を選んでビルドする
 

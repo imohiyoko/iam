@@ -1,6 +1,6 @@
 # iam の SDK
 
-[`admin`](admin) は、iam の管理 API を Go から呼ぶ SDK。設定をコードで管理する道具（Terraform・OpenTofu のプロバイダなど）の土台にする。考え方は [ADR 0170](../docs/adr/0170-admin-sdk.md)。
+[`admin`](admin) は、iam の管理 API を Go から呼ぶ SDK。設定をコードで管理する道具（[Terraform・OpenTofu のプロバイダ](../cmd/terraform-provider-iam/README.md)など）の土台にする。考え方は [ADR 0170](../docs/adr/0170-admin-sdk.md)。
 
 ```sh
 go get github.com/imohiyoko/iam/sdk/admin
@@ -32,7 +32,7 @@ out, outcome, err := clients.Ensure(ctx, func(c admin.Client) bool { return c.Na
 | Group とメンバー | `Groups`・`GroupMembers` など | できる | |
 | 会社とドメイン | `Orgs`・`OrgDomains` | できない | 削除は予約 |
 | カスタム属性 | `Attributes` | できる | 型と暗号化は作り直す |
-| サービスアカウント | `ServiceAccounts` | できない | 鍵は `NewServiceAccountCredential` |
+| サービスアカウント | `ServiceAccounts` | できない | 鍵は `ServiceAccountCredentials` |
 | 外部の IdP | `Connections` | できる | 作成と変更は OIDC・OAuth だけ |
 | イベントの Webhook | `EventSubscriptions` | できる | |
 | 権限のカタログ | `PermissionCatalogs` | できる | |

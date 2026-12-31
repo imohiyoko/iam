@@ -9,5 +9,6 @@ use (
 	./adapters/storage/sqlite
 	./cmd/iam
 	./cmd/iam-cli
+	./cmd/terraform-provider-iam
 	./spikes
 )
