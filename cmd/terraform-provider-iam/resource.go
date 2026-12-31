@@ -41,16 +41,20 @@ func (r *iamResource) Metadata(_ context.Context, _ resource.MetadataRequest, re
 
 func (r *iamResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	merged := func(name string) bool { return slices.Contains(r.kind.merged, name) }
+	fixed := "変えると作り直す。"
+	if r.kind.keeps != "" {
+		fixed = "後から変えられない。"
+	}
 	attrs := map[string]schema.Attribute{"id": schema.StringAttribute{Computed: true, MarkdownDescription: "ID。"}}
 	for _, p := range r.kind.parents {
-		attrs[p.name] = schema.StringAttribute{Required: true, MarkdownDescription: p.doc + "変えると作り直す。"}
+		attrs[p.name] = schema.StringAttribute{Required: true, MarkdownDescription: p.doc + fixed}
 	}
 	for _, f := range r.kind.in.fields {
 		// 省ける項目を Computed にもするのは、取り込んだ値がコードで省いた既定の値と同じとき、差分にせず残すため。
 		m := mode{required: f.required, optional: !f.required, computed: !f.required, sensitive: slices.Contains(r.kind.secrets, f.name)}
 		d := describe(f)
 		if r.kind.ops.replaces(f.name) && !slices.Contains(r.kind.createOnly, f.name) {
-			d = sentence(d) + "変えると作り直す。"
+			d = sentence(d) + fixed
 		}
 		attrs[f.name] = f.typ.attribute(m, d, merged, f.name)
 	}
@@ -155,6 +159,11 @@ func (r *iamResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanReq
 	} else {
 		var replace []string
 		plan, replace = r.planUpdate(cfg, prior, want, d)
+		if len(replace) > 0 && r.kind.keeps != "" {
+			d.AddAttributeError(path.Root(replace[0]), r.kind.title+"は作り直せません",
+				r.kind.keeps+"ので、前のものが iam に残ります。新しく作るなら、別のリソースとして足してください。")
+			return
+		}
 		for _, name := range replace {
 			resp.RequiresReplace.Append(path.Root(name))
 		}
@@ -191,7 +200,7 @@ func (r *iamResource) warnOverwrite(ctx context.Context, cfg values, d *diag.Dia
 		return // まだ設定していない。ほかのエラーなら apply で分かる
 	}
 	l, err := r.kind.ops.compare(nil, have.in)
-	if err == nil && len(l) > 0 {
+	if err == nil && (len(l) > 0 || r.kind.absent) {
 		d.AddWarning(r.kind.title+"は、もう決めてあります", "apply すると、今の内容をこのコードで置き換えます。今の内容から始めるなら、先に import してください。")
 	}
 }
@@ -207,6 +216,22 @@ func (r *iamResource) planUpdate(cfg, prior values, want map[string]any, d *diag
 		d.AddError("比べられません", err.Error())
 		return nil, nil
 	}
+	// 今は効かないので違いにならない値も、ほかの項目を変えると効くことがある。そのときはコードの値にする。
+	next := maps.Clone(prior)
+	for _, f := range r.kind.in.fields {
+		if c := cfg[f.name]; !c.IsFullyKnown() || r.kind.ops.writeOnly(f.name) {
+			next[f.name] = c
+		} else {
+			next[f.name] = merge(f.typ, f.name, c, prior[f.name], l, r.kind.merged)
+		}
+	}
+	more, err := r.kind.ops.compare(want, r.inputs(next, d))
+	if err != nil {
+		d.AddError("比べられません", err.Error())
+		return nil, nil
+	}
+	l = append(l, more...)
+
 	plan := maps.Clone(prior)
 	var replace, changed []string
 	for _, p := range r.kind.parents {
@@ -347,7 +372,16 @@ func (r *iamResource) Update(ctx context.Context, req resource.UpdateRequest, re
 			return
 		}
 	}
-	resp.State.Raw = tftypes.NewValue(req.Plan.Raw.Type(), r.finish(plan, it))
+	out := r.finish(plan, it)
+	for _, o := range r.kind.outs {
+		// 計画のときは変わるかもしれなかったが、元の入力は変わらなかった。応答に無い秘密などは前の値を残す。
+		if out[o.name].IsNull() && !slices.ContainsFunc(o.after, func(f string) bool {
+			return differs(l, f) || r.kind.ops.writeOnly(f) && !plan[f].Equal(prior[f])
+		}) {
+			out[o.name] = prior[o.name]
+		}
+	}
+	resp.State.Raw = tftypes.NewValue(req.Plan.Raw.Type(), out)
 }
 
 func (r *iamResource) Read(ctx context.Context, req resource.ReadRequest, resp *resource.ReadResponse) {

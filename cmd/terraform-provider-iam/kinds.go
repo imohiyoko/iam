@@ -27,6 +27,8 @@ type kind struct {
 	merged []string
 	// setting は、いつも 1 つある設定か（作る・消すが無く、上書きと既定に戻すことになる）。
 	setting bool
+	// absent は、決めていなければ読めない設定か。読めたなら、中身が空でも決めてある。
+	absent bool
 	// keeps は、destroy しても iam に残ることの説明。空なら消える（設定なら既定に戻る）。
 	keeps string
 	ops   ops
@@ -375,7 +377,7 @@ func kinds() []kind {
 			func(a *admin.API, _ map[string]string) admin.Resource[admin.RealmInput, admin.Realm] {
 				return a.Realms()
 			}),
-		set(kind{name: "app_access", title: "使える人の絞り込み", doc: "連携先を使える会社・Group・人の絞り込み。3 つとも空なら「だれも使えない」。消すと絞り込みをやめ、全員が使えるようになる。",
+		set(kind{name: "app_access", absent: true, title: "使える人の絞り込み", doc: "連携先を使える会社・Group・人の絞り込み。3 つとも空なら「だれも使えない」。消すと絞り込みをやめ、全員が使えるようになる。",
 			parents: []parent{{"kind", "連携先の種類（`client`・`saml_sp`・`wsfed_rp`）。"}, {"app_id", "連携先の ID（`client` なら client_id）。"}}}, nil,
 			func(a *admin.API, p map[string]string) admin.Setting[admin.AppAccessInput, admin.AppAccess] {
 				return a.AppAccess(admin.AppKind(p["kind"]), p["app_id"])

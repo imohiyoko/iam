@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"math/big"
 	"reflect"
@@ -302,7 +304,13 @@ func (t *typ) fromJSON(v any) (tftypes.Value, error) {
 func decode(b []byte, v any) error {
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.UseNumber()
-	return d.Decode(v)
+	if err := d.Decode(v); err != nil {
+		return err
+	}
+	if _, err := d.Token(); err != io.EOF { // 続きを黙って捨てると、書いた条件が抜ける
+		return errors.New("JSON の値の後ろに余分な文字があります")
+	}
+	return nil
 }
 
 // toMap は SDK の値を JSON の項目の一覧にする。

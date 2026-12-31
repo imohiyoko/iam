@@ -64,7 +64,7 @@ import {
 - **state に秘密が入る。** `iam_client` の `client_secret`、`iam_service_account_credential` の `secret`、`iam_event_subscription` の `secret`、書いた `client_secret`。state は暗号化する（OpenTofu の state の暗号化など）
 - **会社とサービスアカウントは、名前を変えると作り直しになる。** iam に変更の口が無いため。`lifecycle { prevent_destroy = true }` を付ける
 - **いつも 1 つある設定**（`iam_org_settings`・`iam_personal_access_token_policy` など）は、最初の `apply` で今の内容を置き換える。もう決めてあれば `plan` が警告する。コードから消すと既定に戻る
-- **`iam_realm` と `iam_risk_type`** は、コードから消しても iam に残る。`iam_realm` で省いた項目は、今のまま変えない
+- **`iam_realm` と `iam_risk_type`** は、コードから消しても iam に残る。`slug` と `name` は後から変えられない。`iam_realm` で省いた項目は、今のまま変えない
 - 作成の途中で通信が切れると、できたのに state に無いことがある。連携先・会社・サービスアカウントは同じ名前で 2 つ作れるので、画面で確かめてから `import` する
 
 ## テスト

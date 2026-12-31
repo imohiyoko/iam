@@ -461,6 +461,13 @@ resource "iam_org_domain" "x" {
   allowed_scopes = []
   require_expiry = false
 }`, "もう決めてあります"},
+			{fmt.Sprintf(`resource "iam_app_access" "x" {
+  kind = "client"
+  app_id = %q
+  orgs = ["org_1"]
+  groups = []
+  users = []
+}`, byAddress["iam_client.api"].Values["id"]), "もう決めてあります"},
 		} {
 			c.write(t, "main.tf", head+x[0])
 			if out, _ := c.run(t, "plan", "-no-color"); !strings.Contains(out, x[1]) {
