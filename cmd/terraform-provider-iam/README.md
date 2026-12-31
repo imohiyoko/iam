@@ -54,6 +54,7 @@ import {
 ```
 
 コードは書かなくてもよい。`tofu plan -generate-config-out=generated.tf` が今の設定から書き出す。
+iam が返さない `iam_org` の `owner_id` と、`iam_connection` の `client_secret`・`preset` は空で書き出されるので、値を書き足す。
 
 取り込んだ後の `plan` には、違いだけが出る。省いた項目が iam の既定の値と同じとき、配列の順番や URL・証明書の書き方だけが違うときは、差分にならない。
 例外は iam が返さない項目（`iam_connection` の `client_secret` と `preset`、`iam_org` の `owner_id`）と、書いても効かない項目。state に入れるための更新が 1 回出る。

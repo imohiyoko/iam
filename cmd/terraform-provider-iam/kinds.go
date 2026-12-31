@@ -309,8 +309,8 @@ func kinds() []kind {
 			}),
 		{name: "group_member", title: "Group のメンバー", doc: "Group に直接入っている人・サービスアカウント・Group。変えると作り直す。",
 			parents: []parent{{"group_id", "Group の ID。"}}, in: typeOf(reflect.TypeFor[admin.GroupMemberInput](), ""), ops: memberOps{}},
-		res(kind{name: "org", title: "会社", createOnly: []string{"owner_id"}, doc: "会社（Org）。名前と持ち主は変えられず、変えると作り直しになる。消すと削除の予約になり、猶予の期間が過ぎると中身ごと消えるので、" +
-			"`lifecycle { prevent_destroy = true }` を付ける。`owner_id` は作るときだけ使い、後から変えても何もしない。"},
+		res(kind{name: "org", title: "会社", createOnly: []string{"owner_id"}, doc: "会社（Org）。名前を変えると作り直しになる。消すと削除の予約になり、猶予の期間が過ぎると中身ごと消えるので、" +
+			"`lifecycle { prevent_destroy = true }` を付ける。`owner_id` は作るときだけ使い、後から変えても持ち主は変わらない。"},
 			func(a *admin.API, _ map[string]string) admin.Resource[admin.OrgInput, admin.Org] { return a.Orgs() }),
 		res(kind{name: "org_domain", title: "会社のドメイン", doc: "会社のドメイン。`txt_name`・`txt_value` を DNS に置いた後の確かめは、画面か管理 API（`:verify`）で行う。", parents: org,
 			outs: []output{{name: "status", doc: "確かめの状態。"}, {name: "txt_name", doc: "所有の証明に置く TXT レコードの名前。"}, {name: "txt_value", doc: "TXT レコードの値。"}}},

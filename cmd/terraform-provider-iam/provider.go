@@ -60,6 +60,9 @@ func (iamProvider) Configure(ctx context.Context, req provider.ConfigureRequest,
 			return // 接続先がまだ決まらない。作る計画は立てられ、読むものがあれば api が断る
 		}
 	}
+	if c.AllowInsecureHTTP.IsUnknown() {
+		return
+	}
 	// 認証の方法は、書いてあればそれだけを使い、無ければ環境変数から選ぶ。混ぜると、どの権限で動いたかが分からなくなる。
 	key, secret, file := c.APIKey.ValueString(), c.ClientSecret.ValueString(), c.SubjectTokenFile.ValueString()
 	if key == "" && secret == "" && file == "" {

@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"net"
 	"net/http"
@@ -410,17 +411,17 @@ func TestAcceptance(t *testing.T) {
 			text = strings.Replace(text, r[0], r[1], 1)
 		}
 		main.write(t, "main.tf", text)
+		got := map[string]string{}
 		for _, x := range main.plan(t) {
-			want := "update"
-			switch x.Address {
-			case "iam_role_binding.ops":
-				want = "delete,create"
-			case "iam_client_token_exchange.shop":
-				want = "delete"
-			}
-			if a := strings.Join(x.Change.Actions, ","); a != want {
-				t.Errorf("%s: %s、%s のはず", x.Address, a, want)
-			}
+			got[x.Address] = strings.Join(x.Change.Actions, ",")
+		}
+		want := map[string]string{"iam_role_binding.ops": "delete,create", "iam_client_token_exchange.shop": "delete"}
+		for _, a := range []string{"iam_client.shop", "iam_connection.google", "iam_event_subscription.siem", "iam_org_settings.acme",
+			"iam_personal_access_token_policy.this", "iam_realm.acme", "iam_role.helpdesk", "iam_saml_service_provider.app"} {
+			want[a] = "update"
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("計画: %v、%v のはず", got, want)
 		}
 		main.must(t, "apply", "-auto-approve", "-no-color")
 		main.clean(t, "変えた後")
