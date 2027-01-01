@@ -127,16 +127,18 @@ func TestSpikeJWKSWithAKP(t *testing.T) {
 
 	// 4. go-jose（zitadel/oidc の RP が使う）で、AKP を含む JWKS を読めるか。
 	//    ES256 だけを使う既存の RP が、JWKS に AKP が混ざっても壊れないことが重要。
-	//    結果：go-jose v4.1.6 は未知の kty を含む JWKS 全体の読み込みを失敗させる。
-	//    この結果が変わったら ADR 0041 を見直す。
+	//    結果：go-jose v4.1.9 は AKP を読める。v4.1.6 は JWKS 全体の読み込みを失敗させていた（ADR 0041 の追記）。
 	var gj jose.JSONWebKeySet
 	err = json.Unmarshal(raw, &gj)
 	t.Logf("go-jose JSONWebKeySet unmarshal: err=%v", err)
-	if err == nil {
-		t.Fatal("go-jose now accepts JWKS with AKP keys; revisit ADR 0041")
+	if err != nil {
+		t.Fatalf("go-jose no longer reads a JWKS with AKP keys; revisit ADR 0041: %v", err)
+	}
+	if got := gj.Key("es256-1"); len(got) != 1 {
+		t.Fatalf("ES256 key next to AKP: got %d keys", len(got))
 	}
 
-	// 5. ES256 だけの JWKS なら go-jose で読める（分けて配る回避策の確認）。
+	// 5. ES256 だけの JWKS なら go-jose で読める（AKP を読めない古い版のために分けて配る回避策の確認）。
 	esOnly := buildJWKSOnly(t, &ec.PublicKey)
 	if err := json.Unmarshal(esOnly, &gj); err != nil || len(gj.Key("es256-1")) != 1 {
 		t.Fatalf("ES256-only JWKS: %v", err)
