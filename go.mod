@@ -21,7 +21,7 @@ require (
 	github.com/zitadel/oidc/v3 v3.56.0
 	github.com/zitadel/schema v1.3.2
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/crypto v0.61.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/oauth2 v0.38.0
 	golang.org/x/text v0.45.0
 )
