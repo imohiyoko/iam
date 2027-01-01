@@ -94,7 +94,7 @@ func TestSpikeMLDSAWithGoJoseOpaqueSigner(t *testing.T) {
 	}
 
 	// go-jose で検証（OpaqueVerifier）。
-	jws, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{AlgMLDSA65})
+	jws, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{AlgMLDSA65})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestSpikeMLDSAWithGoJoseOpaqueSigner(t *testing.T) {
 
 	// 改ざんを検出する。
 	tampered := parts[0] + "." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"usr_evil"}`)) + "." + parts[2]
-	jws, _ = jose.ParseSigned(tampered, []jose.SignatureAlgorithm{AlgMLDSA65})
+	jws, _ = jose.ParseSignedCompact(tampered, []jose.SignatureAlgorithm{AlgMLDSA65})
 	if _, err := jws.Verify(mldsaVerifier{key.PublicKey()}); err == nil {
 		t.Fatal("tampered token verified")
 	}
@@ -150,7 +150,7 @@ func TestSpikeMLDSAThroughZitadelSignerFromKey(t *testing.T) {
 	if _, ok := h["kid"]; ok {
 		t.Fatalf("kid unexpectedly present; ADR 0040 の回避策が不要になった可能性: %v", h)
 	}
-	jws, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{AlgMLDSA65})
+	jws, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{AlgMLDSA65})
 	if err != nil {
 		t.Fatal(err)
 	}
