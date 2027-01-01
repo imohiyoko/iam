@@ -36,6 +36,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # TypeScript 7 には、web/scripts/i18n.mjs が文の解析に使う JavaScript の API（createSourceFile）が無い。
+      # 代わりができて書き直すまで、6 のままにする
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       npm:
         patterns: ["*"]
