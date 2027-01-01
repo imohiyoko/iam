@@ -187,6 +187,9 @@ func TestNegotiateToken(t *testing.T) {
 		"negotiate  YWJj ": "abc",
 		"Negotiate":        "",
 		"Negotiate !!":     "",
+		"Negotiate YW\rJj": "",
+		"Negotiate YWI=":   "ab",
+		"Negotiate YWJ=":   "", // 余りのビットが 0 でない
 	} {
 		tok, ok := negotiateToken(h)
 		if !ok || string(tok) != want {
@@ -206,6 +209,7 @@ func TestNegotiateToken(t *testing.T) {
 func FuzzNegotiateToken(f *testing.F) {
 	f.Add("Negotiate YWJj")
 	f.Add("Bearer x")
+	f.Add("NegotiAte 0\r000")
 	f.Fuzz(func(t *testing.T, h string) {
 		tok, ok := negotiateToken(h)
 		if !ok {
