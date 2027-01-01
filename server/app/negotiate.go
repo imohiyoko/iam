@@ -31,10 +31,11 @@ func negotiateToken(h string) (token []byte, ok bool) {
 		return nil, false
 	}
 	rest = strings.TrimSpace(rest)
-	if rest == "" || len(rest) > maxNegotiateHeader {
+	// encoding/base64 は途中の改行を読み飛ばし、余りのビットも見ないので、別の書き方の同じトークンを受けないように断る
+	if rest == "" || len(rest) > maxNegotiateHeader || strings.ContainsAny(rest, "\r\n") {
 		return nil, true
 	}
-	b, err := base64.StdEncoding.DecodeString(rest)
+	b, err := base64.StdEncoding.Strict().DecodeString(rest)
 	if err != nil || len(b) == 0 {
 		return nil, true
 	}
