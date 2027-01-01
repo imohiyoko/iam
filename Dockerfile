@@ -5,7 +5,7 @@
 
 # 本人の画面（web/account）と運営者の画面（web/console）をビルドする（ADR 0144）。出力は環境によらないので、ビルドする側の
 # 環境で 1 度だけ動かす。
-FROM --platform=$BUILDPLATFORM node:22-bookworm-slim@sha256:c88745c2d38bc82ba20d2bdfdb18423b1d2b8968dbcfc6dbae140044ed14b31e AS web
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS web
 WORKDIR /src/web/account
 COPY web/account/package.json web/account/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
