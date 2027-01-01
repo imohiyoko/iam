@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/imohiyoko/iam v0.0.0
-	github.com/jackc/pgx/v5 v5.14.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/pressly/goose/v3 v3.30.2
 )
 
