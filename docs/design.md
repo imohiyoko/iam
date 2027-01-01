@@ -1506,7 +1506,7 @@ adapters: { storage: [postgres], ephemeral: [redis], notifier: [webhook], keysto
 
 - 変更ごと（`ci.yml`）：staticcheck、gosec、govulncheck
 - 毎週（`security.yml`）：CodeQL、ファジング（外から来る入力を読む `Fuzz…` を `scripts/fuzz.sh` で順に）、OSV-Scanner（npm の依存）
-- 依存の更新：Dependabot
+- 依存の更新：全リポジトリで使う版を 1 か所で決めてそろえる。コンテナのイメージは Dependabot
 - まだ無いもの：OpenSSF Scorecard、設定ファイルのファジング
 
 ### 13.5 脅威モデルと不変条件
