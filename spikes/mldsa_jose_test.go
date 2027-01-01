@@ -6,7 +6,6 @@ import (
 	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -25,8 +24,8 @@ type mldsaSigner struct {
 	key *mldsa.PrivateKey
 }
 
-// Public は nil を返す。go-jose は JSONWebKey.IsPublic が ECDSA / RSA / Ed25519 しか認めないため、
-// ML-DSA の公開鍵を JSONWebKey として返すと ErrNotPublic になる（スパイクで判明）。
+// Public は nil を返す（本体の署名器と同じ）。go-jose v4.1.6 は ML-DSA の公開鍵を JSONWebKey として返すと
+// ErrNotPublic にしていた。v4.1.9 は受け付ける（TestSpikeGoJoseAcceptsMLDSAPublicKey）。
 func (s mldsaSigner) Public() *jose.JSONWebKey        { return nil }
 func (s mldsaSigner) Algs() []jose.SignatureAlgorithm { return []jose.SignatureAlgorithm{AlgMLDSA65} }
 
@@ -94,7 +93,7 @@ func TestSpikeMLDSAWithGoJoseOpaqueSigner(t *testing.T) {
 	}
 
 	// go-jose で検証（OpaqueVerifier）。
-	jws, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{AlgMLDSA65})
+	jws, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{AlgMLDSA65})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +118,7 @@ func TestSpikeMLDSAWithGoJoseOpaqueSigner(t *testing.T) {
 
 	// 改ざんを検出する。
 	tampered := parts[0] + "." + base64.RawURLEncoding.EncodeToString([]byte(`{"sub":"usr_evil"}`)) + "." + parts[2]
-	jws, _ = jose.ParseSigned(tampered, []jose.SignatureAlgorithm{AlgMLDSA65})
+	jws, _ = jose.ParseSignedCompact(tampered, []jose.SignatureAlgorithm{AlgMLDSA65})
 	if _, err := jws.Verify(mldsaVerifier{key.PublicKey()}); err == nil {
 		t.Fatal("tampered token verified")
 	}
@@ -150,7 +149,7 @@ func TestSpikeMLDSAThroughZitadelSignerFromKey(t *testing.T) {
 	if _, ok := h["kid"]; ok {
 		t.Fatalf("kid unexpectedly present; ADR 0040 の回避策が不要になった可能性: %v", h)
 	}
-	jws, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{AlgMLDSA65})
+	jws, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{AlgMLDSA65})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,16 +158,16 @@ func TestSpikeMLDSAThroughZitadelSignerFromKey(t *testing.T) {
 	}
 }
 
-// OpaqueSigner.Public() に ML-DSA の公開鍵を入れた JSONWebKey を返すと拒否される。
+// OpaqueSigner.Public() に ML-DSA の公開鍵を入れた JSONWebKey を返せる（go-jose v4.1.9。v4.1.6 では ErrNotPublic だった）。
 type mldsaSignerWithPublic struct{ mldsaSigner }
 
 func (s mldsaSignerWithPublic) Public() *jose.JSONWebKey {
 	return &jose.JSONWebKey{Key: s.key.PublicKey(), KeyID: "mldsa-1", Algorithm: string(AlgMLDSA65)}
 }
 
-func TestSpikeGoJoseRejectsNonClassicPublicKey(t *testing.T) {
+func TestSpikeGoJoseAcceptsMLDSAPublicKey(t *testing.T) {
 	_, err := jose.NewSigner(jose.SigningKey{Algorithm: AlgMLDSA65, Key: mldsaSignerWithPublic{mldsaSigner{newKey(t)}}}, nil)
-	if !errors.Is(err, jose.ErrNotPublic) {
-		t.Fatalf("want ErrNotPublic, got %v", err)
+	if err != nil {
+		t.Fatalf("go-jose no longer accepts an ML-DSA public key; revisit ADR 0040: %v", err)
 	}
 }

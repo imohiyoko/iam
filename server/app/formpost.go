@@ -48,7 +48,7 @@ func formPostKey(realmID, sid, rid string) string {
 // フィーチャーが止まっていれば form_post の要求でもクエリで返す（complete は先にエラーにする）。
 func (s *oidcServer) authResponse(ctx context.Context, req provider.AuthRequest, response any, sid string) (*op.Redirect, error) {
 	if req.ResponseMode != string(responseModeFormPost) || !s.a.formPost {
-		u, err := op.AuthResponseURL(req.RedirectURI, oidc.ResponseTypeCode, oidc.ResponseModeQuery, response, s.responseEncoder())
+		u, err := op.AuthResponseURLWithIssuer(req.RedirectURI, oidc.ResponseTypeCode, oidc.ResponseModeQuery, response, s.responseEncoder(), "")
 		if err != nil {
 			return nil, err
 		}

@@ -38,3 +38,7 @@
 
 - `kid` を付けない：JWKS に複数の鍵（ES256 と ML-DSA-65、ローテーション中の新旧）が並ぶため、RP が鍵を選べなくなる
 - `Public()` に ECDSA などの偽の公開鍵を返して `IsPublic` を通す：JWKS や埋め込みの JWK に誤った鍵が出る危険があり採らない
+
+## 追記（2027-01-01）：go-jose v4.1.9 は ML-DSA の公開鍵を受け付ける
+
+go-jose v4.1.9 では、`OpaqueSigner.Public()` で ML-DSA の公開鍵を返しても `ErrNotPublic` にならない。本体の署名は今の経路（`Public()` は `nil`、`kid` は自前で付ける）のままで動くので、決定は変えない。自前の経路を減らせるかは、別に検討する。

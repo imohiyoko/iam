@@ -42,7 +42,7 @@ func TestSpikeRPLibrariesWithMixedJWKS(t *testing.T) {
 	})
 	t.Run("zitadel/oidc rp", func(t *testing.T) {
 		ks := rp.NewRemoteKeySet(srv.Client(), srv.URL)
-		jws, err := jose.ParseSigned(token, []jose.SignatureAlgorithm{jose.ES256})
+		jws, err := jose.ParseSignedCompact(token, []jose.SignatureAlgorithm{jose.ES256})
 		if err != nil {
 			t.Fatal(err)
 		}
